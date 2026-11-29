@@ -510,9 +510,11 @@ def boot_logo(W2=320, H2=240):
     heavy = ImageFont.truetype(FONTS + 'DejaVuSans-Bold.ttf', 52)
     thin = ImageFont.truetype(FONTS + 'DejaVuSans-ExtraLight.ttf', 64)
     sub = ImageFont.truetype(FONTS + 'DejaVuSans.ttf', 11)
-    d.text((22, 140), 'Apex', font=heavy, fill=(0, 0, 0), stroke_width=2, stroke_fill=(0, 0, 0))
-    d.text((214, 126), '97', font=thin, fill=(0, 0, 0), stroke_width=1, stroke_fill=(0, 0, 0))
-    d.text((30, 204), 'on APEX-DOS  -  Version 1.0', font=sub, fill=(0, 0, 0))
+    # "Apex" and "97" close together, the pair centred under the mark's side of the screen
+    ax = 40
+    d.text((ax, 140), 'Apex', font=heavy, fill=(0, 0, 0), stroke_width=2, stroke_fill=(0, 0, 0))
+    d.text((ax + 158, 126), '97', font=thin, fill=(0, 0, 0), stroke_width=2, stroke_fill=(0, 0, 0))
+    d.text((ax + 8, 204), 'on APEX-DOS  -  Version 1.0', font=sub, fill=(0, 0, 0))
     if (W2, H2) != (W_, H_): img = img.resize((W2, H2), Image.LANCZOS)
     img = dither(img)
     return img.resize((W2 * 2, H2 * 2), Image.NEAREST)

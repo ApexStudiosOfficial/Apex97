@@ -87,7 +87,9 @@ static void WizPaint(WIN *w)
             Clip = keep;
         }
     }
-    if (Page == PG_ANALYZE || Page == PG_READY) for (i = 0; i < NFound; i++) DrawText(&FontUi, tx + 8, c.y + (Page == PG_READY ? 130 : 222) + i * 15, Found[i], Sc.Text);
+    /* what Setup found: while it looks, the latest thing under the bar; then the lot */
+    if (Page == PG_ANALYZE && NFound) DrawTextFit(&FontUi, tx, c.y + 224, Found[NFound - 1], Sc.Text, c.w - 192);
+    if (Page == PG_READY) for (i = 0; i < NFound; i++) DrawTextFit(&FontUi, tx + 8, c.y + 130 + i * 15, Found[i], Sc.Text, c.w - 200);
     /* the line above the buttons */
     HLine(c.x + 10, c.y + c.h - 44, c.w - 20, Sc.Shadow);
     HLine(c.x + 10, c.y + c.h - 43, c.w - 20, Sc.Light);

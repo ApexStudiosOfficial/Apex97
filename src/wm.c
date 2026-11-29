@@ -600,7 +600,9 @@ void DrawCtrl(WIN *w, CTRL *c)
         break;
     case CT_LABEL:
         if (c->Flags & CF_SUNKEN) { DrawSunken(r, Sc.Window); r = RectInflate(r, -3); }
-        if (c->Flags & CF_RIGHT) DrawText(c->Flags & CF_BOLD ? &FontBold : &FontUi, r.x + r.w - TextWidth(&FontUi, c->Text) - 2, r.y + (r.h - FontUi.Height) / 2, c->Text, Sc.Text);
+        if (c->Flags & CF_FIT)               /* one line (a path): "..." if it's too long */
+            DrawTextFit(&FontUi, r.x + 1, r.y + (r.h - FontUi.Height) / 2, c->Long ? c->Long : c->Text, Sc.Text, r.w - 2);
+        else if (c->Flags & CF_RIGHT) DrawText(c->Flags & CF_BOLD ? &FontBold : &FontUi, r.x + r.w - TextWidth(&FontUi, c->Text) - 2, r.y + (r.h - FontUi.Height) / 2, c->Text, Sc.Text);
         else if (c->Flags & CF_CENTER) DrawTextCenter(c->Flags & CF_BOLD ? &FontBold : &FontUi, r, c->Text, Sc.Text);
         else if (!c->Long && r.h < 2 * FontUi.Height && strchr(c->Text, '&')) DrawUnderline(c->Flags & CF_BOLD ? &FontBold : &FontUi, r.x, r.y + (r.h - FontUi.Height) / 2, c->Text, grey ? Sc.Shadow : Sc.Text);
         else DrawTextWrap(c->Flags & CF_BOLD ? &FontBold : &FontUi, r, c->Long ? c->Long : c->Text, grey ? Sc.Shadow : Sc.Text, TRUE);
@@ -673,7 +675,7 @@ static BOOL Focusable(CTRL *c)
 static CTRL *PressedCtrl;
 static WIN *PressedCtrlWin;
 
-static void ComboPick(WIN *w, int Id);
+static void ComboPick(WIN *w, CTRL *c, int Id);
 static MENUITEM ComboItems[24];
 static CTRL *ComboCtrl;
 static WIN *ComboWin;
@@ -691,14 +693,13 @@ static void ComboOpen(WIN *w, CTRL *c)
     if (p && p->R.w < c->R.w) { p->R.w = c->R.w; WinLayout(p); InvalidateWin(p); }
 }
 
-static void ComboPick(WIN *w, int Id)
+static void ComboPick(WIN *w, CTRL *c, int Id)
 {
-    if (!ComboCtrl || ComboWin != w) return;
-    ComboCtrl->Value = Id - 30000;
-    ComboCtrl->Flags &= ~CF_OPEN;
-    CtrlInvalidate(w, ComboCtrl);
-    Notify(w, ComboCtrl->Id);
-    ComboCtrl = NULL;
+    if (!c || !w || !Exists(w)) return;
+    c->Value = Id - 30000;
+    c->Flags &= ~CF_OPEN;
+    CtrlInvalidate(w, c);
+    Notify(w, c->Id);
 }
 
 /* the mouse on a window's controls: TRUE if a control took it */
@@ -1054,8 +1055,12 @@ static void PopupChoose(WIN *p, int k)
     int id = it->Id;
     if (it->Flags & MF_GREY) return;
     if (it->Sub) { PopupSetHot(p, k); return; }
-    CloseMenus();
-    if (id >= 30000 && id < 30100 && owner) { ComboPick(owner, id); return; }
+    {   /* closing the menus forgets the combo box: it's kept for the pick */
+        CTRL *combo = ComboCtrl;
+        WIN *cw = ComboWin;
+        CloseMenus();
+        if (id >= 30000 && id < 30100 && owner) { if (cw == owner) ComboPick(owner, combo, id); return; }
+    }
     if (owner && owner->Command) owner->Command(owner, id);
 }
 
@@ -1428,18 +1433,21 @@ int MessageBox(WIN *Owner, const char *Title, const char *Text, int Icon, int Bu
 
 BOOL InputBox(WIN *Owner, const char *Title, const char *Prompt, char *Buf, int Len)
 {
-    WIN *w = WinCreate(Title, -1, 0, 0, 340, 136, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    /* the prompt is wrapped to the dialog's width; the dialog grows down to fit it */
+    int ph = DrawTextWrap(&FontUi, MkRect(0, 0, 330, 0), Prompt, 0, FALSE), r;
+    WIN *w;
     CTRL *e;
-    int r;
+    if (ph < FontUi.Height) ph = FontUi.Height;
+    w = WinCreate(Title, -1, 0, 0, 360, 120 + ph, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     if (!w) return FALSE;
     WinCenter(w);
     w->Owner = Owner; w->Command = DlgCommand; w->Close = DlgClose;
-    AddCtrl(w, CT_LABEL, 0, 12, 12, 310, 16, Prompt);
-    e = AddCtrl(w, CT_EDIT, 100, 12, 34, 308, 22, Buf);
+    AddCtrl(w, CT_LABEL, 0, 12, 12, 330, ph + 2, Prompt);
+    e = AddCtrl(w, CT_EDIT, 100, 12, 22 + ph, 328, 22, Buf);
     w->Focus = w->NCtrl - 1;
     e->SelFrom = 0;
-    AddCtrl(w, CT_BUTTON, ID_OK, 154, 70, 76, 23, "OK")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_CANCEL, 236, 70, 76, 23, "Cancel");
+    AddCtrl(w, CT_BUTTON, ID_OK, 174, 58 + ph, 76, 23, "OK")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_CANCEL, 256, 58 + ph, 76, 23, "Cancel");
     /* the text is read before the dialog goes */
     {
         static char keep[128];
@@ -1545,7 +1553,7 @@ BOOL FileDialog(WIN *Owner, BOOL Save, const char *Title, const char *Filter, ch
     WinCenter(w);
     w->Owner = Owner; w->Command = FdCommand; w->Close = DlgClose;
     AddCtrl(w, CT_LABEL, 0, 10, 10, 60, 16, Save ? "Save &in:" : "Look &in:");
-    AddCtrl(w, CT_LABEL, 201, 70, 8, 210, 20, Fd->Dir)->Flags |= CF_SUNKEN;
+    AddCtrl(w, CT_LABEL, 201, 70, 8, 210, 20, Fd->Dir)->Flags |= CF_SUNKEN | CF_FIT;
     AddCtrl(w, CT_BUTTON, 203, 288, 7, 44, 22, "A:");
     AddCtrl(w, CT_BUTTON, 204, 336, 7, 44, 22, "C:");
     AddCtrl(w, CT_LIST, 200, 10, 36, 370, 160, "");

@@ -53,6 +53,7 @@ typedef struct {
 #define CF_RIGHT    64
 #define CF_SUNKEN   128         /* a LABEL in a sunken box (Calculator's display, status bars) */
 #define CF_OPEN     256         /* COMBO: its list is open */
+#define CF_FIT      512         /* LABEL: one line, "..." if too long */
 
 /* ------------------------------------------------------------------ windows */
 #define WS_CAPTION   0x0001
