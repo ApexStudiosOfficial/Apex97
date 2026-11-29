@@ -215,22 +215,38 @@ void FrameRect(int x, int y, int w, int h, BYTE c)
     VLine(x, y + 1, h - 2, c); VLine(x + w - 1, y + 1, h - 2, c);
 }
 
+/* a run of one row inverted (clipped), straight in video memory */
+static void XorSpan(int x, int y, int w)
+{
+    DWORD off;
+    int x1 = x + w;
+    if (y < Clip.y || y >= Clip.y + Clip.h) return;
+    if (x < Clip.x) x = Clip.x;
+    if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
+    if (x1 <= x) return;
+    w = x1 - x;
+    off = (DWORD)y * Pitch + (DWORD)x;
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = 0x10000UL - o;
+        int n = (DWORD)w < room ? w : (int)room, i;
+        BYTE FAR *d = (BYTE FAR *)MK_FP(WinSeg, o);
+        SetBank((int)(off >> 16));
+        for (i = 0; i < n; i++) d[i] ^= 0x0F;
+        w -= n; off += n;
+    }
+}
+
+/* the dragging outline, 2 pixels thick: row by row from the top, so the video bank changes only a
+   few times (each change is a BIOS call) */
 void XorFrame(int x, int y, int w, int h)
 {
-    int i;
+    int r;
     RECT old = Clip;
     SetClip(MkRect(0, 0, ScreenW, ScreenH));
-    for (i = 0; i < w; i++) {
-        PutPixel(x + i, y, (BYTE)(GetPixel(x + i, y) ^ 0x0F));
-        PutPixel(x + i, y + 1, (BYTE)(GetPixel(x + i, y + 1) ^ 0x0F));
-        PutPixel(x + i, y + h - 1, (BYTE)(GetPixel(x + i, y + h - 1) ^ 0x0F));
-        PutPixel(x + i, y + h - 2, (BYTE)(GetPixel(x + i, y + h - 2) ^ 0x0F));
-    }
-    for (i = 2; i < h - 2; i++) {
-        PutPixel(x, y + i, (BYTE)(GetPixel(x, y + i) ^ 0x0F));
-        PutPixel(x + 1, y + i, (BYTE)(GetPixel(x + 1, y + i) ^ 0x0F));
-        PutPixel(x + w - 1, y + i, (BYTE)(GetPixel(x + w - 1, y + i) ^ 0x0F));
-        PutPixel(x + w - 2, y + i, (BYTE)(GetPixel(x + w - 2, y + i) ^ 0x0F));
+    for (r = y; r < y + h; r++) {
+        if (r < y + 2 || r >= y + h - 2) XorSpan(x, r, w);
+        else { XorSpan(x, r, 2); XorSpan(x + w - 2, r, 2); }
     }
     Clip = old;
 }
@@ -555,32 +571,33 @@ static void CursorDraw(void)
 {
     int i, j, hx, hy;
     RECT keep = Clip;
+    static BYTE row[16];
     HotSpot(CursorShape, &hx, &hy);
     CursorX = MouseX - hx; CursorY = MouseY - hy;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
     for (j = 0; j < 20; j++) {
-        int y = CursorY + j;
-        if (y < 0 || y >= ScreenH) continue;
+        int y = CursorY + j, x0 = MAX(CursorX, 0), x1 = MIN(CursorX + 16, ScreenW);
+        if (y < 0 || y >= ScreenH || x1 <= x0) continue;
+        ReadRow(x0, y, x1 - x0, (BYTE FAR *)Under + j * 16 + (x0 - CursorX));      /* what's under it, kept */
         for (i = 0; i < 16; i++) {
-            int x = CursorX + i;
             char p = Shapes[CursorShape][j][i];
-            if (x < 0 || x >= ScreenW) continue;
-            Under[j * 16 + i] = GetPixel(x, y);
-            if (p == 'X') PutPixel(x, y, C_BLACK);
-            else if (p == 'o') PutPixel(x, y, C_WHITE);
+            row[i] = p == 'X' ? C_BLACK : p == 'o' ? C_WHITE : C_CLEAR;
         }
+        BlitRow(CursorX, y, 16, (BYTE FAR *)row, TRUE);
     }
     Clip = keep;
 }
 
 static void CursorErase(void)
 {
-    int i, j;
+    int j;
     RECT keep = Clip;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
-    for (j = 0; j < 20; j++)
-        for (i = 0; i < 16; i++)
-            if (Shapes[CursorShape][j][i] != '.') PutPixel(CursorX + i, CursorY + j, Under[j * 16 + i]);
+    for (j = 0; j < 20; j++) {
+        int x0 = MAX(CursorX, 0), x1 = MIN(CursorX + 16, ScreenW);
+        if (CursorY + j < 0 || CursorY + j >= ScreenH || x1 <= x0) continue;
+        BlitRow(x0, CursorY + j, x1 - x0, (BYTE FAR *)Under + j * 16 + (x0 - CursorX), FALSE);
+    }
     Clip = keep;
 }
 
