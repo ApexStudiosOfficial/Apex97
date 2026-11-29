@@ -58,7 +58,8 @@ extern SCHEME Sc;
 /* ------------------------------------------------------------------ the screen */
 extern int ScreenW, ScreenH;
 extern RECT Clip;               /* every drawing call is cut to this */
-BOOL GfxInit(int Width);        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
+BOOL GfxInit(int Width);
+extern char GfxWhy[200];      /* why GfxInit failed */        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
 void GfxText(void);             /* back to 80x25 text */
 void GfxPalette(void);
 extern BOOL PalHold;

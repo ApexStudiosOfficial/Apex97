@@ -501,8 +501,11 @@ int main(int argc, char **argv)
         char res[96];
         sprintf(res, "%s\\APEX97.RES", HomeDir);
         if (!GfxInit(640)) {
-            printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
-                   "VirtualBox, VMware, QEMU and PCem's S3 and Cirrus cards have it.\n");
+        printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
+               "%s\n\n"
+               "Plain VGA can't show 256 colours at 640 x 480. S3, Cirrus Logic, 3Dfx and the\n"
+               "VirtualBox, VMware and QEMU cards have VESA; an older card may need a VESA\n"
+               "driver loaded first (a VESA TSR such as UNIVBE).\n", GfxWhy);
             return 1;
         }
         if (!ResLoad(res)) { SoundDone(); GfxText(); printf("Apex97 Setup can't read %s.\n", res); return 1; }

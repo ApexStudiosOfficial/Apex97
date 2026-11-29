@@ -587,8 +587,10 @@ int main(int argc, char **argv)
     SettingsLoad();
     if (!GfxInit(Set.Width) && !GfxInit(640)) {
         printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
-               "In VirtualBox, VMware, QEMU and PCem's S3 and Cirrus cards it's there;\n"
-               "with an older card, a VESA driver (such as UNIVBE) can add it.\n");
+               "%s\n\n"
+               "Plain VGA can't show 256 colours at 640 x 480. S3, Cirrus Logic, 3Dfx and the\n"
+               "VirtualBox, VMware and QEMU cards have VESA; an older card may need a VESA\n"
+               "driver loaded first (a VESA TSR such as UNIVBE).\n", GfxWhy);
         return 1;
     }
     {

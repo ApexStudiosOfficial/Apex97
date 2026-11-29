@@ -62,37 +62,64 @@ static BOOL ModeInfo(WORD m)
     return r.x.ax == 0x004F;
 }
 
+/* why GfxInit failed, for the message: what the VESA BIOS said */
+char GfxWhy[200];
+static WORD WinNo;              /* the window that's written through: 0 (A), or 1 (B) on cards whose A only reads */
+
 BOOL GfxInit(int Width)
 {
     union REGS r;
     struct SREGS s;
-    WORD found = 0, m;
-    int i, h = Width == 800 ? 600 : 480;
+    WORD found = 0, m, std = Width == 800 ? 0x103 : 0x101;
+    int i, h = Width == 800 ? 600 : 480, listed = 0;
+    BOOL known = FALSE;         /* the mode's size is known from its mode information */
     segread(&s);
+    GfxWhy[0] = 0;
+    memset(&Info, 0, sizeof(Info));
     memcpy(Info.Sig, "VBE2", 4);
     r.x.ax = 0x4F00;
     s.es = FP_SEG((void FAR *)&Info); r.x.di = FP_OFF((void FAR *)&Info);
     int86x(0x10, &r, &r, &s);
-    if (r.x.ax != 0x004F || memcmp(Info.Sig, "VESA", 4)) return FALSE;
-    /* the standard number first, then any mode of the right size in 256 colours */
-    m = Width == 800 ? 0x103 : 0x101;
-    if (ModeInfo(m) && (Mode.Attr & 1) && Mode.Bpp == 8 && Mode.W == Width) found = m;
-    for (i = 0; !found && Info.Modes && Info.Modes[i] != 0xFFFF && i < 200; i++) {
-        m = Info.Modes[i];
-        if (ModeInfo(m) && (Mode.Attr & 1) && Mode.Bpp == 8 && Mode.W == Width && Mode.H == h && Mode.Planes == 1) found = m;
+    if (r.x.ax != 0x004F || memcmp(Info.Sig, "VESA", 4)) {
+        sprintf(GfxWhy, "The video card has no VESA BIOS (INT 10h 4F00h gave %04Xh).", r.x.ax);
+        return FALSE;
     }
-    if (!found) return FALSE;
-    ModeInfo(found);
+    /* any mode of the right size in 256 colours, from the card's list (its own numbers come first,
+       then the standard one); a mode without the optional size information, or one whose size is
+       blank, counts if it's the standard number (101h, 103h): VESA 1.0 and 1.1 BIOSes leave it out */
+    for (i = 0; Info.Modes && Info.Modes[i] != 0xFFFF && i < 200; i++) {
+        m = Info.Modes[i];
+        if (m == std) listed = 1;
+        if (!ModeInfo(m) || !(Mode.Attr & 1)) continue;
+        if ((Mode.Attr & 2) && Mode.Bpp == 8 && Mode.W == Width && Mode.H == h && Mode.Planes <= 1 && Mode.Model != 3) { found = m; known = TRUE; break; }
+    }
+    if (!found && ModeInfo(std)) {
+        if ((Mode.Attr & 2) && Mode.W == Width && Mode.Bpp == 8) { found = std; known = TRUE; }
+        else if (!(Mode.Attr & 2) || !Mode.W) found = std;     /* the standard number, size left out */
+    }
+    if (!found && listed) found = std;
+    if (!found) {
+        sprintf(GfxWhy, "VESA %d.%d BIOS, but no %d x %d mode in 256 colours (%s).", Info.Version >> 8, Info.Version & 0xFF,
+                Width, h, listed ? "101h/103h listed, not usable" : "not in its list of modes");
+        return FALSE;
+    }
+    if (!ModeInfo(found)) memset(&Mode, 0, sizeof(Mode));
     r.x.ax = 0x4F02; r.x.bx = found;
     int86(0x10, &r, &r);
-    if (r.x.ax != 0x004F) return FALSE;
-    ScreenW = Mode.W; ScreenH = Mode.H;
-    Pitch = Mode.Pitch ? Mode.Pitch : (WORD)Mode.W;
-    WinSeg = Mode.SegA ? Mode.SegA : 0xA000;
-    BankStep = Mode.Gran ? (WORD)(64 / Mode.Gran) : 1;
+    if (r.x.ax != 0x004F) {
+        sprintf(GfxWhy, "VESA %d.%d BIOS: setting mode %Xh failed (%04Xh).", Info.Version >> 8, Info.Version & 0xFF, found, r.x.ax);
+        return FALSE;
+    }
+    ScreenW = known ? Mode.W : Width; ScreenH = known ? Mode.H : h;
+    Pitch = Mode.Pitch >= ScreenW ? Mode.Pitch : (WORD)ScreenW;
+    /* the window to draw through: A if it can be read and written, else B if that can */
+    WinNo = 0;
+    if ((Mode.WinA & 7) != 7 && (Mode.WinB & 7) == 7) WinNo = 1;
+    WinSeg = WinNo ? (Mode.SegB ? Mode.SegB : 0xA000) : (Mode.SegA ? Mode.SegA : 0xA000);
+    BankStep = Mode.Gran && Mode.Gran <= 64 ? (WORD)(64 / Mode.Gran) : 1;
     CurBank = -1;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
-    DisplayAttach(BankStep == 1 && !Mode.Gran ? 64 : Mode.Gran, (WORD)(Mode.WinFunc & 0xFFFF), (WORD)(Mode.WinFunc >> 16));
+    DisplayAttach(Mode.Gran && Mode.Gran <= 64 ? Mode.Gran : 64, WinNo ? 0 : (WORD)(Mode.WinFunc & 0xFFFF), WinNo ? 0 : (WORD)(Mode.WinFunc >> 16));
     GfxPalette();
     return TRUE;
 }
@@ -110,7 +137,7 @@ static int (__far *BankFn)(WORD, WORD, WORD, WORD);
 static void BiosBank(int b)
 {
     union REGS r;
-    r.x.ax = 0x4F05; r.x.bx = 0; r.x.dx = (WORD)(b * BankStep);
+    r.x.ax = 0x4F05; r.x.bx = WinNo; r.x.dx = (WORD)(b * BankStep);
     int86(0x10, &r, &r);
 }
 
