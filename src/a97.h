@@ -61,7 +61,6 @@ extern RECT Clip;               /* every drawing call is cut to this */
 BOOL GfxInit(int Width);        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
 void GfxText(void);             /* back to 80x25 text */
 void GfxPalette(void);
-void GfxPaletteLevel(int Level);   /* 0 black .. 16 the full palette: fading */
 extern BOOL PalHold;
 void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b);       /* 0..255 each */
 void SetClip(RECT r);
@@ -154,7 +153,6 @@ extern PIC LogoSmall, StartLogo, WizardArt;   /* the Start button's mark; the st
 BOOL ResLoad(const char *Path);
 BOOL ShowLogo(const char *Name);     /* LOGO.SYS and the shut-down screens, from HomeDir */
 void LogoTick(int Step);
-void LogoFade(int To);              /* 0 black .. 16 full, a step a tick */
 typedef struct { int W, H, Scale, BandRows; BYTE FAR *Band[16]; } BIGPIC;
 BOOL BigLoad(const char *Name, BIGPIC *p);
 void BigDraw(BIGPIC *p, int x, int y);

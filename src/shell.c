@@ -495,14 +495,11 @@ static void ShutDown(int How)
     }
     SettingsSave();
     CursorHide();
-    SoundPlay(SND_EXIT);
-    for (i = 15; i >= 0; i--) { DWORD t = Ticks(); GfxPaletteLevel(i); while (Ticks() == t) ; SoundTick(); }
-    SoundWait();
+    SoundPlayWait(SND_EXIT);
     ShowLogo("LOGOS.SYS");
     Wait(30);
-    if (How == 2) { LogoFade(0); SoundDone(); GfxText(); exit(0); }      /* APEX-DOS mode */
-    if (How == 1) { LogoFade(0); SoundDone(); GfxText(); Reboot(); }
-    LogoFade(0);
+    if (How == 2) { SoundDone(); GfxText(); exit(0); }      /* APEX-DOS mode */
+    if (How == 1) { SoundDone(); GfxText(); Reboot(); }
     ShowLogo("LOGOW.SYS");
     SoundDone();
     PowerOff();
@@ -592,18 +589,17 @@ int main(int argc, char **argv)
         BOOL mouse;
         sprintf(path, "%s\\APEX97.RES", HomeDir);
         SoundInit();
-        if (logo && ShowLogo("LOGO.SYS")) {             /* it fades in; the rest loads behind it */
+        if (logo && ShowLogo("LOGO.SYS")) {             /* the rest loads behind it */
             DWORD until = Ticks() + 64;
             ResLoad(path);
             mouse = MouseInit();
-            for (i = 16; Ticks() < until; i++) { DWORD t = Ticks(); LogoTick(i); while (Ticks() == t) ; }
-            LogoFade(0);
+            for (i = 0; Ticks() < until; i++) { DWORD t = Ticks(); LogoTick(i); while (Ticks() == t) ; }
         } else mouse = MouseInit();
         if (!FontUi.Bits && !ResLoad(path)) { SoundDone(); GfxText(); printf("Apex97 can't read %s.\n", path); return 1; }
-        /* the desktop is drawn while the screen is black, then comes up out of it with the sound */
+        /* the desktop is drawn behind the logo (its colours held back), then shown all at once */
         PalHold = TRUE;
         GfxPalette();
-        GfxPaletteLevel(0);
+        for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
         ApplyScheme();
         WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
         DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
@@ -617,10 +613,9 @@ int main(int argc, char **argv)
         ShellHook = ShellKey;
         Invalidate(MkRect(0, 0, ScreenW, ScreenH));
         Flush();
-        SoundPlay(SND_START);
-        for (i = 1; i <= 16; i++) { DWORD t = Ticks(); GfxPaletteLevel(i); while (Ticks() == t) ; SoundTick(); }
         PalHold = FALSE;
         GfxPalette();
+        SoundPlay(SND_START);
         CursorShow();
         if (!mouse)
             MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);

@@ -124,7 +124,7 @@ static const BYTE Base16[16][3] = {
     {128,128,128},{255,0,0},{0,255,0},{255,255,0},{0,0,255},{255,0,255},{0,255,255},{255,255,255}
 };
 static BYTE PalR[256], PalG[256], PalB[256];
-BOOL PalHold;            /* TRUE: GfxPalette only works the colours out (the screen is fading in) */
+BOOL PalHold;            /* TRUE: GfxPalette only works the colours out (the desktop is drawn behind the logo) */
 
 void GfxPalette(void)
 {
@@ -138,13 +138,6 @@ void GfxPalette(void)
         PalR[i] = r; PalG[i] = g; PalB[i] = b;
         if (!PalHold) SetPaletteEntry((BYTE)i, r, g, b);
     }
-}
-
-/* the palette faded: Level 0 (black) .. 16 (full) */
-void GfxPaletteLevel(int Level)
-{
-    int i;
-    for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, (BYTE)(PalR[i] * Level / 16), (BYTE)(PalG[i] * Level / 16), (BYTE)(PalB[i] * Level / 16));
 }
 
 BYTE NearestColor(BYTE r, BYTE g, BYTE b)

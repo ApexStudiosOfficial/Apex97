@@ -153,20 +153,8 @@ static void LogoPalette(void)
     LogoTick(LogoStep);
 }
 
-/* the logo's colours from Level 0 (black) to 16 (full), a step a tick: To < the level now fades out */
-void LogoFade(int To)
-{
-    while (LogoLevel != To) {
-        DWORD t = Ticks();
-        LogoLevel += To > LogoLevel ? 1 : -1;
-        LogoPalette();
-        LogoStep++;
-        while (Ticks() == t) ;
-    }
-}
-
 /* a start-up or shut-down screen: from HomeDir; at 800 x 600 the larger one (LOGO8.SYS...) fills the
-   screen. It comes up out of black. */
+   screen. */
 BOOL ShowLogo(const char *Name)
 {
     static PICHDR h;
@@ -198,9 +186,8 @@ BOOL ShowLogo(const char *Name)
     LogoHdr = h;
     LogoBar = h.Flags & 1;
     for (i = 0; i < 16; i++) { BarPal[i][0] = h.Pal[(240 + i) * 3]; BarPal[i][1] = h.Pal[(240 + i) * 3 + 1]; BarPal[i][2] = h.Pal[(240 + i) * 3 + 2]; }
-    LogoLevel = 0; LogoStep = 0;
-    if (h.Flags & 2) LogoLevel = 16;
-    else LogoFade(16);          /* fade in: about a second */
+    LogoLevel = 16; LogoStep = 0;
+    LogoPalette();              /* drawn in the dark, then shown all at once */
     return TRUE;
 }
 
