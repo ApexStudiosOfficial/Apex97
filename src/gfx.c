@@ -92,6 +92,7 @@ BOOL GfxInit(int Width)
     BankStep = Mode.Gran ? (WORD)(64 / Mode.Gran) : 1;
     CurBank = -1;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
+    DisplayAttach(BankStep == 1 && !Mode.Gran ? 64 : Mode.Gran, (WORD)(Mode.WinFunc & 0xFFFF), (WORD)(Mode.WinFunc >> 16));
     GfxPalette();
     return TRUE;
 }
@@ -103,13 +104,49 @@ void GfxText(void)
     int86(0x10, &r, &r);
 }
 
-static void SetBank(int b)
+/* banks: through the display driver if there is one (a register or two on the card), else the BIOS */
+static int (__far *BankFn)(WORD, WORD, WORD, WORD);
+
+static void BiosBank(int b)
 {
     union REGS r;
-    if (b == CurBank) return;
-    CurBank = b;
     r.x.ax = 0x4F05; r.x.bx = 0; r.x.dx = (WORD)(b * BankStep);
     int86(0x10, &r, &r);
+}
+
+static void SetBank(int b)
+{
+    if (b == CurBank) return;
+    CurBank = b;
+    if (BankFn) BankFn((WORD)b, 0, 0, 0);
+    else BiosBank(b);
+}
+
+/* takes on a display driver (Seg 0: none), if the banks it switches are the ones the BIOS switches:
+   bytes written through it at the start of banks 1 and 2 must read back through the BIOS */
+BOOL GfxTryBanks(WORD Seg)
+{
+    BYTE FAR *p = (BYTE FAR *)MK_FP(WinSeg, 0);
+    BYTE keep1, keep2, got1, got2;
+    BOOL ok;
+    BankFn = NULL;
+    CurBank = -1;
+    if (!Seg) return TRUE;
+    if ((DWORD)Pitch * ScreenH < 3UL * 65536UL) return FALSE;
+    BiosBank(1); keep1 = *p;
+    BiosBank(2); keep2 = *p;
+    {
+        int (__far *fn)(WORD, WORD, WORD, WORD) = (int (__far *)(WORD, WORD, WORD, WORD))MK_FP(Seg, ((WORD FAR *)MK_FP(Seg, 0x108))[1]);
+        fn(1, 0, 0, 0); *p = 0x5A;
+        fn(2, 0, 0, 0); *p = 0xA5;
+        BiosBank(1); got1 = *p; *p = keep1;
+        BiosBank(2); got2 = *p; *p = keep2;
+        ok = got1 == 0x5A && got2 == 0xA5;
+        if (ok) BankFn = fn;
+    }
+    BiosBank(0);
+    CurBank = 0;
+    return ok;
 }
 
 /* ------------------------------------------------------------------ the palette */

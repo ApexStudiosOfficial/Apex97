@@ -13,6 +13,8 @@
 """
 import math, os, struct, sys
 from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import icons95
 
 FONTS = '/usr/share/fonts/truetype/dejavu/'
 
@@ -24,6 +26,7 @@ for k in range(216): PAL.append((k // 36 * 51, k // 6 % 6 * 51, k % 6 * 51))
 for k in range(22): PAL.append((8 + k * 11,) * 3)
 PAL += [(0, 0, 0), (0, 0, 0)]
 CLEAR = 255
+icons95.PAL = PAL
 
 def nearest(rgb):
     r, g, b = rgb[:3]
@@ -566,16 +569,16 @@ def wizard_art():
     W_, H_ = 150, 250
     im = Image.new('RGBA', (W_, H_), (0, 128, 128, 255))
     d = ImageDraw.Draw(im)
-    big = ico_computer().resize((96, 96), Image.NEAREST)
+    big = icons95.make(0, 32).resize((96, 96), Image.NEAREST)
     im.paste(big, (28, 18), big)
-    fl = ico_floppy()
+    fl = icons95.make(5, 32)
     for i, (x, y) in enumerate([(14, 132), (52, 150), (92, 136), (30, 182), (76, 196)]):
         im.paste(fl, (x, y), fl)
     d.line([62, 128, 70, 110], fill=(255, 255, 255, 255), width=2)
     d.polygon([(66, 104), (76, 108), (70, 114)], fill=(255, 255, 255, 255))
     mk = Image.new('RGBA', (60, 60), (0, 0, 0, 0)); mark(ImageDraw.Draw(mk), 2, 2, 56)
     mk = mk.resize((22, 22), Image.LANCZOS)
-    im.paste(mk, (66, 40), mk)
+    im.paste(mk, (59, 38), mk)
     return im
 
 def banner():
@@ -604,10 +607,10 @@ def main():
     res += font_chunk(3, font(FONTS + 'DejaVuSerif-Bold.ttf', 19, first=32, last=126))      # Setup's headings
     res += font_chunk(4, font(FONTS + 'DejaVuSerif.ttf', 18, first=32, last=126))           # its title (drawn twice the size)
     previews = []
-    for i, fn in enumerate(ICONS):
-        im = fn()
+    for i in range(len(icons95.ICONS)):        # the icons: tools/icons95.py
+        im = icons95.make(i, 32)
         res += pic_chunk(2, i, 32, 32, quant(im))
-        sm = small(im)
+        sm = icons95.make(i, 16)
         res += pic_chunk(3, i, 16, 16, quant(sm))
         previews.append((im, sm))
     sm = start_mark()

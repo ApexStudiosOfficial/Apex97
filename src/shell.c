@@ -280,6 +280,7 @@ static void TaskTimer(WIN *w)
 static void TaskbarRepaint(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
 
 /* ------------------------------------------------------------------ Run, Help, About */
+static void OpenWelcome(void);
 static void RunDialog(void)
 {
     static char cmd[80];
@@ -293,6 +294,8 @@ static void RunDialog(void)
         if (!strcmp(up, "NOTEPAD")) { OpenNotepad(NULL); return; }
         if (!strcmp(up, "PAINT") || !strcmp(up, "PBRUSH") || !strcmp(up, "MSPAINT")) { OpenPaint(NULL); return; }
         if (!strcmp(up, "CALC")) { OpenCalc(); return; }
+        if (!strcmp(up, "WELCOME")) { OpenWelcome(); return; }
+        if (!strcmp(up, "SCANDISK")) { char sd[100]; sprintf(sd, "%s\\SCANDISK.EXE C:", HomeDir); RunDos(sd); return; }
         if (!strcmp(up, "MINES") || !strcmp(up, "WINMINE") || !strcmp(up, "MINESWEEPER")) { OpenMines(); return; }
         if (!strcmp(up, "CONTROL")) { OpenControlPanel(); return; }
         if (!strcmp(up, "EXPLORER")) { OpenExplorer("C:\\"); return; }
@@ -362,6 +365,8 @@ static const char * const Tips[] = {
     "Select a file and press DEL to put it in the Garbage Bin.",
     "Right-click the desktop to change the colours and the background.",
     "APEX-DOS Prompt lets you run DOS programs. Type EXIT to come back.",
+    "To see this Welcome box again, click Start, click Run, and type WELCOME.",
+    "ScanDisk checks your hard disk for problems. Click Start, click Run, and type SCANDISK.",
 };
 static int TipAt;
 
@@ -383,6 +388,7 @@ static void WelcomeCommand(WIN *w, int Id)
     if (Id == 1) { TipAt = (TipAt + 1) % (int)(sizeof(Tips) / sizeof(Tips[0])); InvalidateClient(w, 16, 42, w->Client.w - 140, 150); }
     if (Id == 2) OpenHelp();
     if (Id == 3) WinClose(w);
+    if (Id == 4) { Set.ShowTips = !FindCtrl(w, 4)->Value; SettingsSave(); }
 }
 
 static void OpenWelcome(void)
@@ -395,6 +401,7 @@ static void OpenWelcome(void)
     AddCtrl(w, CT_BUTTON, 3, 350, 42, 96, 23, "Close")->Flags |= CF_DEFAULT;
     AddCtrl(w, CT_BUTTON, 1, 350, 72, 96, 23, "&Next Tip");
     AddCtrl(w, CT_BUTTON, 2, 350, 102, 96, 23, "Apex97 &Help");
+    AddCtrl(w, CT_CHECK, 4, 16, 204, 300, 18, "&Don't show this on startup")->Value = !Set.ShowTips;
     TipAt = (int)(Ticks() % (sizeof(Tips) / sizeof(Tips[0])));
     WinShow(w);
 }
@@ -620,7 +627,7 @@ int main(int argc, char **argv)
         if (!mouse)
             MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
     }
-    OpenWelcome();
+    if (Set.ShowTips) OpenWelcome();
     RunLoop(&Quit);
     SoundDone();
     GfxText();

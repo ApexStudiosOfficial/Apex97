@@ -12,19 +12,34 @@ What you need
 - A Super VGA card with VESA 256-colour modes: VirtualBox, VMware, QEMU,
   86Box/PCem with an S3 or Cirrus card, and Apex Internal PC all have one.
 - A mouse (APEX-DOS Setup loads the CTMOUSE driver).
-- For sound: a Sound Blaster (16, Pro or 2.0) or a card that works like one.
-  In VirtualBox, set the VM's Audio Controller to "SoundBlaster 16"
-  (Settings, Audio); in VMware, add  sound.virtualDev = "sb16"  to the .vmx;
-  in QEMU, add  -device sb16 ; in 86Box/PCem, pick a Sound Blaster.
-  Without one, Apex97 plays its sounds on the PC speaker, which most virtual
-  machines keep silent.
+- For sound: a Sound Blaster Pro, 16 or AWE32, a Sound Blaster PCI 128, or an
+  AdLib Gold. In VirtualBox, set the VM's Audio Controller to
+  "SoundBlaster 16" (Settings, Audio); in VMware, add
+  sound.virtualDev = "sb16"  to the .vmx; in 86Box/PCem, pick one of those
+  cards. Without one, Apex97 plays its sounds on the PC speaker, which most
+  virtual machines keep silent.
+
+Drivers (on Disk 3)
+-------------------
+Setup finds your cards and Apex97 loads the right driver each time it starts:
+  S3.DRV        S3 Trio32, Trio64, ViRGE/DX
+  VOODOO3.DRV   3Dfx Voodoo3 2000 and 3000 (and the Voodoo Banshee)
+  VBE.DRV       any other VESA Super VGA card
+  SBLASTER.DRV  Sound Blaster Pro, Sound Blaster 16, Sound Blaster AWE32
+  ES1371.DRV    Sound Blaster PCI 128
+  ADLIBG.DRV    AdLib Gold (FM)
+A 3Dfx Voodoo2 is a 3D-only card: Apex97 lists it, and the desktop runs on
+the video card beside it. To pick a driver yourself, edit C:\APEX97\APEX97.INI
+(Display= and Sound=; AUTO finds them again at each start).
 
 Installing
 ----------
 1. Start the computer with APEX-DOS.
 2. Put APEX97_1.IMG (Apex97 Disk 1) in drive A:.
 3. At the C:\> prompt, type  A:SETUP  and press ENTER.
-4. Follow the Setup Wizard. It asks for Disk 2 (APEX97_2.IMG) when it needs it.
+4. Setup checks drive C with ScanDisk first (SETUP /IS skips it), then the
+   Setup Wizard starts. It asks for Disk 2 (APEX97_2.IMG) and Disk 3
+   (APEX97_3.IMG, the drivers) when it needs them.
 5. Restart: Apex97 starts by itself (unless you told Setup not to).
 
 To leave Apex97, click Start, then Shut Down. "Restart in APEX-DOS mode"

@@ -263,6 +263,7 @@ void SettingsLoad(void)
     FILE *f;
     char line[80];
     Set.Width = 640; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
+    Set.ShowTips = 1; strcpy(Set.Display, "AUTO"); strcpy(Set.Sound, "AUTO");
     f = fopen(IniPath(), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
@@ -274,6 +275,9 @@ void SettingsLoad(void)
         else if (sscanf(line, "DoubleClick=%d", &v) == 1 && v > 1 && v < 30) Set.DoubleClick = v;
         else if (sscanf(line, "Sounds=%d", &v) == 1) Set.Sounds = v != 0;
         else if (sscanf(line, "ShowClock=%d", &v) == 1) Set.ShowClock = v != 0;
+        else if (sscanf(line, "ShowTips=%d", &v) == 1) Set.ShowTips = v != 0;
+        else if (!strncmp(line, "Display=", 8)) sscanf(line + 8, "%12s", Set.Display);
+        else if (!strncmp(line, "Sound=", 6)) sscanf(line + 6, "%12s", Set.Sound);
     }
     fclose(f);
 }
@@ -282,8 +286,9 @@ void SettingsSave(void)
 {
     FILE *f = fopen(IniPath(), "w");
     if (!f) return;
-    fprintf(f, "[Apex97]\nWidth=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\n",
-            Set.Width, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock);
+    fprintf(f, "[Apex97]\nWidth=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\nShowTips=%d\n"
+               "; drivers: AUTO (found each start), BIOS / SPEAKER (none), or a .DRV file's name\nDisplay=%s\nSound=%s\n",
+            Set.Width, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock, Set.ShowTips, Set.Display, Set.Sound);
     fclose(f);
 }
 

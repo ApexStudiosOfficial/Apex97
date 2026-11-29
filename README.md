@@ -15,19 +15,36 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
   Minesweeper, Find, and the Control Panel (Display: background, colour schemes, 640x480 or 800x600; Mouse; Date/Time; Sounds; System).
 - **APEX-DOS Prompt**: Apex97 steps aside for DOS programs and comes back when they end.
 - **Shut Down**: shut down (with APM power-off and "It's now safe to turn off your computer"), restart, or restart in APEX-DOS mode.
-- **Setup**: a wizard in the style of 1995's, on two 1.44 MB floppy disks.
+- **Setup**: a wizard in the style of 1995's, on three 1.44 MB floppy disks. Like Windows 95 Setup it first runs a routine check of
+  drive C with Apex ScanDisk (`SETUP /IS` skips it), then finds the video and sound cards and installs their drivers.
+- **Drivers** (`.DRV`, on Disk 3), loaded at start-up for the cards found then (or the ones `APEX97.INI` names):
+
+  | Driver | Hardware | What it does |
+  | --- | --- | --- |
+  | `S3.DRV` | S3 Trio32, Trio64 (and V+), ViRGE/DX | banks switched in the chip's own registers (CR35, CR51) |
+  | `VOODOO3.DRV` | 3Dfx Voodoo3 2000 and 3000, Voodoo Banshee | banks switched in vgaInit1 |
+  | `VBE.DRV` | any VESA card | banks switched by a direct call to the VESA BIOS's window function |
+  | `SBLASTER.DRV` | Sound Blaster Pro, 16, AWE32 (and 2.0) | digital sound by auto-init DMA |
+  | `ES1371.DRV` | Sound Blaster PCI 128 (ES1370, ES1371, ES1373, CT5880) | digital sound by PCI bus-master DMA, AC'97 or AK4531 mixer |
+  | `ADLIBG.DRV` | AdLib Gold (and any AdLib/OPL2/OPL3 FM chip) | Apex97's tunes on FM |
+
+  A display driver is used only after a test shows its banks are the BIOS's; otherwise Apex97 falls back to `VBE.DRV`, then the BIOS.
+  A 3Dfx Voodoo2 (a 3D-only card, with no 2D part) is found and listed in System Properties; the desktop runs on the 2D card beside it.
 
 All of Apex97's pictures, icons and tunes are its own, drawn by `tools/mkassets.py`; the fonts are made from DejaVu Sans and Serif.
 
 Sound: Apex97's own digital sounds (start-up, shut-down, ding, error, in `APEX97.SND`, made by
-`tools/mksounds.py` from sine waves) play on a Sound Blaster 16, Pro or 2.0, found from `BLASTER` or the
-card itself. In VirtualBox set the Audio Controller to SoundBlaster 16; in VMware use
-`sound.virtualDev = "sb16"`; in QEMU `-device sb16`. Without one, short tunes play on the PC speaker.
+`tools/mksounds.py` from sine waves) play through the sound driver. In VirtualBox set the Audio Controller to
+SoundBlaster 16; in VMware use `sound.virtualDev = "sb16"`; in QEMU `-device sb16` (or `-device ES1370`, the
+Sound Blaster PCI 128's chip, or `-device adlib`). Without a sound card, short tunes play on the PC speaker.
+
+The icons are drawn by `tools/icons95.py` in the style of the mid-1990s: seen a little from above, lit from the top left, shaded and
+outlined, dithered into the palette.
 
 ## Installing
 
 Install APEX-DOS first. Then put `APEX97_1.IMG` in drive A:, type `A:SETUP` at the `C:\>` prompt, and follow the wizard. It asks for
-`APEX97_2.IMG` when it needs it.
+`APEX97_2.IMG` and `APEX97_3.IMG` (the drivers) when it needs them.
 
 ## How it works
 
@@ -44,7 +61,10 @@ window first, so nothing flickers without a back buffer.
 | `src/explorer.c` | My Computer, folders, the Garbage Bin, Find, opening files by kind |
 | `src/notepad.c`, `paint.c`, `calc.c` (and Minesweeper), `cpanel.c`, `run.c` | the programs |
 | `src/setup97.c` | the Setup Wizard |
-| `tools/mkassets.py` | every picture, icon and font |
+| `src/drv.c`, `src/sound.c` | finding the cards (PCI BIOS, ports), loading and calling drivers; the sounds |
+| `drivers/` | the drivers: `drv.h` (the interface), `drvhead.asm` (their header and entry points), one `.c` each |
+| `src/dos/scandisk.c` | Apex ScanDisk (the same program as APEX-DOS's) |
+| `tools/mkassets.py`, `icons95.py`, `mksounds.py` | every picture, icon, font and sound |
 
 ## Building
 

@@ -14,6 +14,7 @@
  */
 #include "wm.h"
 #include <direct.h>
+#include <process.h>
 #include <io.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -35,7 +36,7 @@ static char Dest[64] = "C:\\APEX97";
 static BOOL AutoStart = TRUE, MakeDocs = TRUE, Sounds = TRUE, Accepted = FALSE, Restart = TRUE;
 static int Progress;            /* 0..100 */
 static char Heading[48], Body[400], Status[80];
-static char Found[6][64];
+static char Found[8][64];
 static int NFound;
 static BOOL Done;
 
@@ -225,7 +226,15 @@ static void Analyze(void)
             while (Ticks() == t) Pump();
         }
         switch (i) {
-        case 0: { char n[64]; if (HasVesa(n)) sprintf(line, "Video: %s", n); else strcpy(line, "Video: no VESA Super VGA (Apex97 needs it)"); break; }
+        case 0: {
+            char n[64];
+            HWINFO h;
+            if (!HasVesa(n)) { strcpy(line, "Video: no VESA Super VGA (Apex97 needs it)"); break; }
+            DetectDisplay(&h);
+            if (strcmp(h.Driver, "VBE.DRV")) sprintf(line, "Video: %s (%s)", h.Name, h.Driver);
+            else sprintf(line, "Video: %s", n);
+            if (NFound < 8 && Detect3D(n)) { char l2[64]; sprintf(l2, "3D: %s", n); strcpy(Found[NFound++], l2); }
+            break; }
         case 1: strcpy(line, MousePresent() ? "Mouse: found" : "Mouse: none (load CTMOUSE)"); break;
         case 2: int86(0x12, &r, &r); sprintf(line, "Memory: %u KB conventional", r.x.ax); break;
         case 3: {
@@ -233,10 +242,10 @@ static void Analyze(void)
             if (_dos_getdiskfree(3, &d) == 0) sprintf(line, "Drive C: %lu KB free", (DWORD)d.avail_clusters * d.sectors_per_cluster * d.bytes_per_sector / 1024);
             else strcpy(line, "Drive C: not found");
             break; }
-        case 5: { const char *n = SoundCard(); if (n) sprintf(line, "Sound: %s", n); else strcpy(line, "Sound: PC speaker (no Sound Blaster found)"); break; }
+        case 5: { HWINFO h; DetectSound(&h); if (h.Driver[0]) sprintf(line, "Sound: %s (%s)", h.Name, h.Driver); else strcpy(line, "Sound: PC speaker (no sound card found)"); break; }
         case 4: strcpy(line, access("C:\\APEXDOS", 0) == 0 ? "APEX-DOS: found in C:\\APEXDOS" : "APEX-DOS: not found on drive C"); break;
         }
-        if (NFound < 6) strcpy(Found[NFound++], line);
+        if (NFound < 8) strcpy(Found[NFound++], line);
         InvalidateWin(Wiz);
     }
     Progress = 100;
@@ -334,7 +343,8 @@ static void WriteStartup(void)
         FILE *f;
         sprintf(ini, "%s\\APEX97.INI", Dest);
         f = fopen(ini, "w");
-        if (f) { fprintf(f, "[Apex97]\nWidth=640\nScheme=0\nDesktop=6\nPattern=0\nDoubleClick=8\nSounds=%d\nShowClock=1\n", Sounds ? 1 : 0); fclose(f); }
+        if (f) { fprintf(f, "[Apex97]\nWidth=640\nScheme=0\nDesktop=6\nPattern=0\nDoubleClick=8\nSounds=%d\nShowClock=1\nShowTips=1\n"
+                            "; drivers: AUTO (found each start), BIOS / SPEAKER (none), or a .DRV file's name\nDisplay=AUTO\nSound=AUTO\n", Sounds ? 1 : 0); fclose(f); }
     }
 }
 
@@ -448,17 +458,45 @@ static BOOL WizKey(WIN *w, int k)
 
 static BOOL WizClose(WIN *w) { (void)w; WizCommand(Wiz, ID_CANCELSETUP); return FALSE; }
 
+/* like Windows 95 Setup: before anything else, a routine check of drive C with ScanDisk (SETUP /IS skips it) */
+static BOOL RoutineCheck(void)
+{
+    char exe[96];
+    int rc, k;
+    sprintf(exe, "%s\\SCANDISK.EXE", HomeDir);
+    if (access(exe, 0)) strcpy(exe, "C:\\APEXDOS\\SCANDISK.EXE");
+    if (access(exe, 0)) return TRUE;
+    printf("\nPlease wait while Setup initializes.\n\n"
+           "Setup is now going to perform a routine check on your system.\n\n"
+           "To continue, press ENTER. To quit Setup, press ESC.\n");
+    while ((k = KeyRead()) != K_ENTER && k != K_ESC) ;
+    if (k == K_ESC) return FALSE;
+    rc = spawnl(P_WAIT, exe, exe, "C:", "/SETUP", NULL);
+    if (rc == 1) {
+        printf("\nScanDisk found problems on drive C. It's best to fix them before you\n"
+               "install Apex97.\n\n"
+               "To fix them now, press ENTER. To go on without fixing them, press SPACE.\n"
+               "To quit Setup, press ESC.\n");
+        while ((k = KeyRead()) != K_ENTER && k != K_ESC && (k & 0xFF) != ' ') ;
+        if (k == K_ESC) return FALSE;
+        if (k == K_ENTER) spawnl(P_WAIT, exe, exe, "C:", "/NOSURFACE", NULL);
+    }
+    return TRUE;
+}
+
 int main(int argc, char **argv)
 {
     char *s;
     WIN *desk;
-    (void)argc;
+    int i;
     strncpy(HomeDir, argv[0], sizeof(HomeDir) - 1);
     s = strrchr(HomeDir, '\\');
     if (s) *s = 0; else getcwd(HomeDir, sizeof(HomeDir));
     Source[0] = HomeDir[0];
     Set.Sounds = 1; Set.DoubleClick = 8; Set.Desktop = C_NAVY;
     if (!ReadInf()) { printf("Apex97 Setup can't find SETUP.INF. Run SETUP from Apex97 Disk 1.\n"); return 1; }
+    for (i = 1; i < argc && stricmp(argv[i], "/IS"); i++) ;
+    if (i >= argc && !RoutineCheck()) { printf("\nApex97 Setup was cancelled.\n"); return 1; }
     {
         char res[96];
         sprintf(res, "%s\\APEX97.RES", HomeDir);

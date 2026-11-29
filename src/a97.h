@@ -167,12 +167,35 @@ typedef struct {
     int DoubleClick;        /* ticks */
     int Sounds;
     int ShowClock;
+    int ShowTips;           /* the Welcome box at start-up */
+    char Display[13];       /* the display driver: AUTO, BIOS, or S3.DRV, VOODOO3.DRV, VBE.DRV */
+    char Sound[13];         /* the sound driver: AUTO, SPEAKER, or SBLASTER.DRV, ES1371.DRV, ADLIBG.DRV */
 } SETTINGS;
 extern SETTINGS Set;
 extern char HomeDir[80];    /* where APEX97.EXE is */
 void SettingsLoad(void);
 void SettingsSave(void);
 void ApplyScheme(void);
+
+/* ------------------------------------------------------------------ drivers (drv.c) and the hardware */
+typedef struct {
+    char Driver[13];        /* the .DRV that drives it ("" none) */
+    char Name[48];
+    BYTE Bus, DevFn;        /* on the PCI bus (DevFn 0xFF: not PCI) */
+    WORD Vendor, Device, Io, Irq;
+} HWINFO;
+BOOL PciPresent(void);
+WORD PciRead16(BYTE Bus, BYTE DevFn, BYTE Reg);
+void PciWrite16(BYTE Bus, BYTE DevFn, BYTE Reg, WORD v);
+void DetectDisplay(HWINFO *h);          /* the 2D card */
+BOOL Detect3D(char *Name);              /* a 3D-only card (a Voodoo or Voodoo2) */
+void DetectSound(HWINFO *h);
+WORD DrvLoad(const char *Name);         /* from HomeDir: its segment, or 0 */
+void DrvFree(WORD Seg);
+int DrvCall(WORD Seg, int Entry, WORD a, WORD b, WORD c, WORD d);
+void FAR *DrvIrqEntry(WORD Seg);
+extern char DisplayName[48], SoundName[48];
+void DisplayAttach(WORD Gran, WORD WinOff, WORD WinSeg);   /* gfx.c, after each mode set */
 
 /* ------------------------------------------------------------------ sound */
 void SoundInit(void);

@@ -362,18 +362,19 @@ static DWORD XmsKB(void)
 
 static void OpenSystem(void)
 {
-    char m[400], cpu[32];
+    char m[600], cpu[32];
     union REGS r;
     unsigned kb;
     int86(0x12, &r, &r);
     kb = r.x.ax;
     sprintf(cpu, "%s", CpuType() == 486 ? "80486 or later" : "80386");
     {
-        char dos[32];
+        char dos[32], three[64] = "";
+        if (Detect3D(three + 10)) memcpy(three, "\n\n3D:\n    ", 10);
         r.x.ax = 0x3000; intdos(&r, &r);
         sprintf(dos, "%u.%u", r.h.al, r.h.ah);
-        sprintf(m, "System:\n    Apex97 " APEX97_VERSION "\n    APEX-DOS 1.0 (reports DOS %s)\n\nComputer:\n    %s processor\n    %u KB conventional memory\n    %lu KB extended memory (XMS) in all\n\nDisplay:\n    %d x %d, 256 colours (VESA)\n\nMouse: %s",
-                dos, cpu, kb, XmsKB(), ScreenW, ScreenH, MouseX || MouseY ? "found" : "found");
+        sprintf(m, "System:\n    Apex97 " APEX97_VERSION "\n    APEX-DOS 1.0 (reports DOS %s)\n\nComputer:\n    %s processor\n    %u KB conventional memory\n    %lu KB extended memory (XMS) in all\n\nDisplay:\n    %s\n    %d x %d, 256 colours\n\nSound:\n    %s%s\n\nMouse: %s",
+                dos, cpu, kb, XmsKB(), DisplayName, ScreenW, ScreenH, SoundName, three, MousePresent() ? "found" : "none");
     }
     MessageBox(NULL, "System Properties", m, ICO_SYSTEM, MB_OK);
 }
