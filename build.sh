@@ -54,7 +54,7 @@ DISK3="VBE.DRV S3.DRV VOODOO3.DRV SBLASTER.DRV ES1371.DRV ADLIBG.DRV"
     for f in $DISK2; do echo "2,$f,$(stat -c %s $S/$f)"; done
     for f in $DISK3; do echo "3,$f,$(stat -c %s $S/$f)"; done
 } | sed 's/$/\r/' > $S/SETUP.INF
-python3 tools/mkfloppy.py $DISKS/APEX97_1.IMG --label "APEX97 1" $S/DISK1.TAG $S/SETUP.EXE $S/SETUP.INF $S/SETUPBG.SYS $S/COPYING $(for f in $DISK1; do echo $S/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEX97_1.IMG --label "APEX97 1" $S/DISK1.TAG $S/SETUP.EXE $S/SETUP.INF $S/S3.DRV $S/SETUPBG.SYS $S/COPYING $(for f in $DISK1; do echo $S/$f; done)
 python3 tools/mkfloppy.py $DISKS/APEX97_2.IMG --label "APEX97 2" $S/DISK2.TAG $(for f in $DISK2; do echo $S/$f; done)
 python3 tools/mkfloppy.py $DISKS/APEX97_3.IMG --label "APEX97 3" $S/DISK3.TAG $(for f in $DISK3; do echo $S/$f; done)
 cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT

@@ -11,6 +11,9 @@
  *     0 Init(DISPINFO far *)  1 if this is the card it drives (and the driver works on it)
  *     1 SetBank(WORD bank)    bank in 64 KB units
  *     2 Done()
+ *     3 SetMode(WORD width)   640 or 800: sets 256 colours itself, for a card whose BIOS has no VESA
+ *                             (Apex97 has set BIOS mode 13h first); 0 if it can't (S3.DRV can)
+ *     4 Leave()               before the BIOS sets a text mode again, after SetMode
  *   Sound drivers (KIND_SOUND):
  *     0 Init(SNDINFO far *)   1 if the card is there
  *     1 Play(BYTE far *data, WORD length, WORD rate)   8-bit unsigned mono (CAP_PCM)

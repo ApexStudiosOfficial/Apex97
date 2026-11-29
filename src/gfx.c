@@ -4,6 +4,7 @@
  */
 #include "a97.h"
 #include <bios.h>
+#include "../drivers/drv.h"
 
 int ScreenW, ScreenH;
 RECT Clip;
@@ -65,6 +66,43 @@ static BOOL ModeInfo(WORD m)
 /* why GfxInit failed, for the message: what the VESA BIOS said */
 char GfxWhy[200];
 static WORD WinNo;              /* the window that's written through: 0 (A), or 1 (B) on cards whose A only reads */
+static WORD NativeSeg;          /* a display driver that set the mode itself (no VESA BIOS) */
+static int (__far *BankFn)(WORD, WORD, WORD, WORD);
+char NativeName[48];
+
+/* no VESA BIOS: a driver for the card may set the mode itself (S3.DRV does, for S3 cards) */
+static BOOL NativeInit(int Width)
+{
+    static DISPINFO info;
+    HWINFO hw;
+    union REGS r;
+    WORD seg = NativeSeg;
+    if (!seg) {
+        DetectDisplay(&hw);
+        if (!hw.Driver[0] || !stricmp(hw.Driver, "VBE.DRV")) return FALSE;
+        if (!(seg = DrvLoad(hw.Driver))) {
+            sprintf(GfxWhy + strlen(GfxWhy), "\nIt's a %s: %s, which Apex97 can drive itself, isn't here.", hw.Name, hw.Driver);
+            return FALSE;
+        }
+        memset(&info, 0, sizeof(info));
+        info.PciBus = hw.Bus; info.PciDevFn = hw.DevFn; info.PciVendor = hw.Vendor; info.PciDevice = hw.Device; info.PciIo = hw.Io;
+        if (!DrvCall(seg, 0, FP_OFF((void FAR *)&info), FP_SEG((void FAR *)&info), 0, 0)) { DrvFree(seg); return FALSE; }
+        sprintf(NativeName, "%Fs (mode set by Apex97)", (char FAR *)info.Name);
+    }
+    r.x.ax = 0x0013;                    /* a plain VGA graphics mode to start from */
+    int86(0x10, &r, &r);
+    if (!DrvCall(seg, 3, (WORD)Width, 0, 0, 0)) { DrvFree(seg); NativeSeg = 0; return FALSE; }
+    NativeSeg = seg;
+    ScreenW = Width; ScreenH = Width == 800 ? 600 : 480;
+    Pitch = (WORD)Width;
+    WinNo = 0; WinSeg = 0xA000; BankStep = 1;
+    BankFn = (int (__far *)(WORD, WORD, WORD, WORD))MK_FP(seg, ((WORD FAR *)MK_FP(seg, 0x108))[1]);
+    CurBank = -1;
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+    strcpy(DisplayName, NativeName);
+    GfxPalette();
+    return TRUE;
+}
 
 BOOL GfxInit(int Width)
 {
@@ -82,7 +120,7 @@ BOOL GfxInit(int Width)
     int86x(0x10, &r, &r, &s);
     if (r.x.ax != 0x004F || memcmp(Info.Sig, "VESA", 4)) {
         sprintf(GfxWhy, "The video card has no VESA BIOS (INT 10h 4F00h gave %04Xh).", r.x.ax);
-        return FALSE;
+        return NativeInit(Width);
     }
     /* any mode of the right size in 256 colours, from the card's list (its own numbers come first,
        then the standard one); a mode without the optional size information, or one whose size is
@@ -101,7 +139,7 @@ BOOL GfxInit(int Width)
     if (!found) {
         sprintf(GfxWhy, "VESA %d.%d BIOS, but no %d x %d mode in 256 colours (%s).", Info.Version >> 8, Info.Version & 0xFF,
                 Width, h, listed ? "101h/103h listed, not usable" : "not in its list of modes");
-        return FALSE;
+        return NativeInit(Width);
     }
     if (!ModeInfo(found)) memset(&Mode, 0, sizeof(Mode));
     r.x.ax = 0x4F02; r.x.bx = found;
@@ -127,12 +165,12 @@ BOOL GfxInit(int Width)
 void GfxText(void)
 {
     union REGS r;
+    if (NativeSeg) { BankFn = NULL; DrvCall(NativeSeg, 4, 0, 0, 0, 0); }
     r.x.ax = 0x0003;
     int86(0x10, &r, &r);
 }
 
 /* banks: through the display driver if there is one (a register or two on the card), else the BIOS */
-static int (__far *BankFn)(WORD, WORD, WORD, WORD);
 
 static void BiosBank(int b)
 {
