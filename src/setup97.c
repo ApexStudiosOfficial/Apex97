@@ -1,0 +1,489 @@
+/*
+ * setup97.c - Apex97 Setup: the wizard that installs Apex97 from its floppy disks.
+ *
+ * It looks the way setup programs did in 1995: a dithered blue backdrop with "Apex97 Setup" in big
+ * letters, and one wizard window with a picture down its left, < Back, Next > and Cancel:
+ *
+ *   Welcome - License - Folder - Options - Analyzing your computer - Ready - Copying files - Finished
+ *
+ * SETUP.INF on Disk 1 lists the files ("disk,NAME,size"); a disk is known by its DISKn.TAG file.
+ * Setup needs APEX-DOS on drive C (it checks), VESA Super VGA and preferably the mouse driver;
+ * everything also works from the keyboard (Tab, Enter, Esc, Alt+B / Alt+N).
+ *
+ * Apex97 is free software under the GNU GPL, version 2 or later.
+ */
+#include "wm.h"
+#include <direct.h>
+#include <io.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <ctype.h>
+
+/* what the shared code expects from a program */
+char FAR *Clipboard;
+unsigned ClipLen;
+void ShellResize(void) {}
+
+enum { PG_WELCOME, PG_LICENSE, PG_FOLDER, PG_OPTIONS, PG_ANALYZE, PG_READY, PG_COPY, PG_DONE };
+enum { ID_BACK = 900, ID_NEXT, ID_CANCELSETUP, ID_ACCEPT, ID_DECLINE, ID_DIR, ID_AUTO, ID_DOCS, ID_SOUNDS, ID_RESTART, ID_NORESTART };
+
+static BIGPIC Back;
+static WIN *Wiz;
+static int Page;
+static char Source[4] = "A:";
+static char Dest[64] = "C:\\APEX97";
+static BOOL AutoStart = TRUE, MakeDocs = TRUE, Sounds = TRUE, Accepted = FALSE, Restart = TRUE;
+static int Progress;            /* 0..100 */
+static char Heading[48], Body[400], Status[80];
+static char Found[6][64];
+static int NFound;
+static BOOL Done;
+
+typedef struct { int Disk; char Name[13]; DWORD Size; } SFILE;
+static SFILE Files[64];
+static int NFiles;
+static DWORD Total;
+
+/* ------------------------------------------------------------------ the backdrop */
+static void BackPaint(WIN *w)
+{
+    (void)w;
+    if (Back.Band[0]) BigDraw(&Back, (ScreenW - Back.W * Back.Scale) / 2, (ScreenH - Back.H * Back.Scale) / 2);
+    else FillRect(Clip.x, Clip.y, Clip.w, Clip.h, C_NAVY);
+    if (FontTitle.Bits && Clip.y < 60) {   /* the title, big, with a shadow */
+        DrawTextScaled(&FontTitle, 16, 6, "Apex97 Setup", CUBE(0, 0, 1), 2);
+        DrawTextScaled(&FontTitle, 13, 3, "Apex97 Setup", C_WHITE, 2);
+    }
+}
+
+/* ------------------------------------------------------------------ the wizard window */
+#define WZ_W 480
+#define WZ_H 340
+static void Rebuild(void);
+
+static void WizPaint(WIN *w)
+{
+    RECT c = w->Client;
+    int tx = c.x + 178, i;
+    FillRect(c.x, c.y, c.w, c.h, Sc.Face);
+    /* the picture, sunk into the page */
+    Bevel1(c.x + 12, c.y + 12, 154, 254, TRUE);
+    DrawPic(&WizardArt, c.x + 14, c.y + 14);
+    /* the heading, big, then the words */
+    DrawText(FontBig.Bits ? &FontBig : &FontBold, tx, c.y + 12, Heading, Sc.Text);
+    DrawTextWrap(&FontUi, MkRect(tx, c.y + 46, c.w - 190, 150), Body, Sc.Text, TRUE);
+    if (Page == PG_ANALYZE || Page == PG_COPY) {
+        RECT bar = MkRect(tx, c.y + 196, c.w - 192, 20);
+        char pct[8];
+        int fill = (int)((long)(bar.w - 4) * Progress / 100);
+        DrawText(&FontUi, tx, c.y + 178, Page == PG_COPY ? Status : "Progress...", Sc.Text);
+        DrawSunken(bar, C_WHITE);
+        FillRect(bar.x + 2, bar.y + 2, fill, bar.h - 4, C_NAVY);
+        sprintf(pct, "%d%%", Progress);
+        {   /* the percentage, white where the bar is under it */
+            RECT keep = Clip, left = MkRect(bar.x + 2, bar.y, fill, bar.h), cl;
+            DrawTextCenter(&FontUi, bar, pct, C_BLACK);
+            if (RectAnd(&cl, &keep, &left)) { SetClip(cl); DrawTextCenter(&FontUi, bar, pct, C_WHITE); }
+            Clip = keep;
+        }
+    }
+    if (Page == PG_ANALYZE || Page == PG_READY) for (i = 0; i < NFound; i++) DrawText(&FontUi, tx + 8, c.y + (Page == PG_READY ? 130 : 222) + i * 15, Found[i], Sc.Text);
+    /* the line above the buttons */
+    HLine(c.x + 10, c.y + c.h - 44, c.w - 20, Sc.Shadow);
+    HLine(c.x + 10, c.y + c.h - 43, c.w - 20, Sc.Light);
+}
+
+static void Pump(void)
+{
+    /* keeps the screen and the mouse going during long work */
+    MouseRead();
+    Flush();
+}
+
+static void SetPage(int p);
+
+static BOOL ConfirmCancel(void)
+{
+    return MessageBox(Wiz, "Exit Setup", "Apex97 is not completely set up on your computer.\n\nIf you exit now, you will need to run Setup again\nto install Apex97. Are you sure you want to exit?", ICO_WARN, MB_YESNO) == ID_YES;
+}
+
+/* ------------------------------------------------------------------ the pages */
+static void Buttons(BOOL BackOn, const char *NextText, BOOL NextOn, BOOL CancelOn)
+{
+    CTRL *b;
+    RECT c = Wiz->Client;
+    b = AddCtrl(Wiz, CT_BUTTON, ID_BACK, c.w - 266, c.h - 34, 80, 23, "< &Back"); if (!BackOn) b->Flags |= CF_GREY;
+    b = AddCtrl(Wiz, CT_BUTTON, ID_NEXT, c.w - 186, c.h - 34, 80, 23, NextText); b->Flags |= CF_DEFAULT; if (!NextOn) b->Flags |= CF_GREY;
+    b = AddCtrl(Wiz, CT_BUTTON, ID_CANCELSETUP, c.w - 94, c.h - 34, 80, 23, "Cancel"); if (!CancelOn) b->Flags |= CF_GREY;
+    Wiz->Focus = NextOn ? Wiz->NCtrl - 2 : (CancelOn ? Wiz->NCtrl - 1 : -1);
+}
+
+static void Rebuild(void)
+{
+    CTRL *c;
+    int x = 178;
+    Wiz->NCtrl = 0; Wiz->Focus = -1;
+    NFound = Page == PG_READY ? NFound : 0;
+    switch (Page) {
+    case PG_WELCOME:
+        strcpy(Heading, "Welcome to Apex97 Setup");
+        strcpy(Body, "This wizard installs Apex97 on your computer.\n\n"
+                     "Apex97 is a desktop for APEX-DOS: windows, a Start menu, a taskbar, and programs like "
+                     "Notepad, Paint, Calculator and Minesweeper.\n\n"
+                     "Setup takes a few minutes. You'll need the Apex97 floppy disks.\n\n"
+                     "To continue, click Next.");
+        Buttons(FALSE, "&Next >", TRUE, TRUE);
+        break;
+    case PG_LICENSE:
+        strcpy(Heading, "License Agreement");
+        strcpy(Body, "Please read this agreement:");
+        c = AddCtrl(Wiz, CT_LABEL, 0, x, 64, 284, 136, "Apex97 is free software: you can give it to others and change it under the terms of the GNU General Public License, version 2 or (as you choose) any later version.\n\nIt comes WITHOUT ANY WARRANTY, not even of being fit for a particular purpose. The licence is in COPYING on Disk 1.");
+        c->Flags |= CF_SUNKEN;
+        c = AddCtrl(Wiz, CT_RADIO, ID_ACCEPT, x, 206, 280, 18, "I &accept the agreement"); c->Value = Accepted;
+        c = AddCtrl(Wiz, CT_RADIO, ID_DECLINE, x, 226, 280, 18, "I &don't accept the agreement"); c->Value = !Accepted;
+        Buttons(TRUE, "&Next >", Accepted, TRUE);
+        break;
+    case PG_FOLDER:
+        strcpy(Heading, "Choose Folder");
+        strcpy(Body, "Setup will install Apex97 in this folder.\n\nTo install it somewhere else, type the name of another folder on drive C.");
+        AddCtrl(Wiz, CT_LABEL, 0, x, 140, 200, 16, "&Folder:");
+        AddCtrl(Wiz, CT_EDIT, ID_DIR, x, 158, 270, 22, Dest);
+        Buttons(TRUE, "&Next >", TRUE, TRUE);
+        Wiz->Focus = 1;
+        break;
+    case PG_OPTIONS:
+        strcpy(Heading, "Setup Options");
+        strcpy(Body, "Choose how you'd like Apex97 set up.");
+        c = AddCtrl(Wiz, CT_CHECK, ID_AUTO, x, 74, 280, 18, "&Start Apex97 when the computer starts"); c->Value = AutoStart;
+        AddCtrl(Wiz, CT_LABEL, 0, x + 18, 94, 262, 30, "Like Windows 95: the computer goes straight to the desktop. You can still use APEX-DOS.");
+        c = AddCtrl(Wiz, CT_CHECK, ID_DOCS, x, 134, 280, 18, "Make a &My Documents folder (C:\\MYDOCS)"); c->Value = MakeDocs;
+        c = AddCtrl(Wiz, CT_CHECK, ID_SOUNDS, x, 160, 280, 18, "&Play sounds on the PC speaker"); c->Value = Sounds;
+        Buttons(TRUE, "&Next >", TRUE, TRUE);
+        break;
+    case PG_ANALYZE:
+        strcpy(Heading, "Analyzing Your Computer");
+        strcpy(Body, "Setup is checking to see what kind of hardware is in your computer.\n\n"
+                     "Note: This takes only a moment. If nothing happens for a long time, turn your computer off and on, and run Setup again.");
+        Buttons(FALSE, "&Next >", FALSE, FALSE);
+        break;
+    case PG_READY:
+        strcpy(Heading, "Start Copying Files");
+        sprintf(Body, "Setup has finished checking your computer and is ready to install Apex97 in %s.\n\nThis is what it found:", Dest);
+        Buttons(TRUE, "&Next >", TRUE, TRUE);
+        break;
+    case PG_COPY:
+        strcpy(Heading, "Copying Files");
+        strcpy(Body, "Setup is copying the Apex97 files to your computer.\n\nWhile you wait: Apex97's Start button is at the bottom left of the screen. Everything starts from there.");
+        Buttons(FALSE, "&Next >", FALSE, TRUE);
+        break;
+    case PG_DONE:
+        strcpy(Heading, "Apex97 Setup Is Complete");
+        strcpy(Body, AutoStart ? "Apex97 is installed. When your computer restarts, Apex97 starts by itself.\n\nRemove any disks from the floppy drive first."
+                                : "Apex97 is installed. To start it, type C:\\APEX97\\APEX97 at the APEX-DOS prompt.\n\nRemove any disks from the floppy drive first.");
+        c = AddCtrl(Wiz, CT_RADIO, ID_RESTART, x, 150, 280, 18, "&Yes, restart my computer now."); c->Value = Restart;
+        c = AddCtrl(Wiz, CT_RADIO, ID_NORESTART, x, 170, 280, 18, "N&o, I'll restart it later."); c->Value = !Restart;
+        Buttons(FALSE, "&Finish", TRUE, FALSE);
+        break;
+    }
+    InvalidateWin(Wiz);
+}
+
+/* ------------------------------------------------------------------ analyzing */
+static BOOL HasVesa(char *Name)
+{
+    static BYTE info[512];
+    union REGS r;
+    struct SREGS s;
+    segread(&s);
+    memcpy(info, "VBE2", 4);
+    r.x.ax = 0x4F00; s.es = FP_SEG((void FAR *)info); r.x.di = FP_OFF((void FAR *)info);
+    int86x(0x10, &r, &r, &s);
+    if (r.x.ax != 0x004F) return FALSE;
+    {
+        char FAR *oem = *(char FAR * FAR *)(info + 6);
+        int i;
+        for (i = 0; i < 40 && oem && oem[i] >= 32; i++) Name[i] = oem[i];
+        Name[i] = 0;
+        sprintf(Name + strlen(Name), " (%u KB)", *(WORD *)(info + 18) * 64);
+    }
+    return TRUE;
+}
+
+static void Analyze(void)
+{
+    int i, k;
+    for (i = 0; i < 5; i++) {
+        char line[64] = "";
+        union REGS r;
+        for (k = 0; k < 20; k++) {
+            DWORD t = Ticks();
+            Progress = i * 20 + k;
+            InvalidateClient(Wiz, 170, 170, 300, 50);
+            Pump();
+            while (Ticks() == t) Pump();
+        }
+        switch (i) {
+        case 0: { char n[64]; if (HasVesa(n)) sprintf(line, "Video: %s", n); else strcpy(line, "Video: no VESA Super VGA (Apex97 needs it)"); break; }
+        case 1: r.x.ax = 0; int86(0x33, &r, &r); strcpy(line, r.x.ax == 0xFFFF ? "Mouse: found" : "Mouse: none (load CTMOUSE)"); break;
+        case 2: int86(0x12, &r, &r); sprintf(line, "Memory: %u KB conventional", r.x.ax); break;
+        case 3: {
+            struct diskfree_t d;
+            if (_dos_getdiskfree(3, &d) == 0) sprintf(line, "Drive C: %lu KB free", (DWORD)d.avail_clusters * d.sectors_per_cluster * d.bytes_per_sector / 1024);
+            else strcpy(line, "Drive C: not found");
+            break; }
+        case 4: strcpy(line, access("C:\\APEXDOS", 0) == 0 ? "APEX-DOS: found in C:\\APEXDOS" : "APEX-DOS: not found on drive C"); break;
+        }
+        if (NFound < 6) strcpy(Found[NFound++], line);
+        InvalidateWin(Wiz);
+    }
+    Progress = 100;
+    InvalidateWin(Wiz);
+}
+
+/* ------------------------------------------------------------------ copying */
+static BOOL ReadInf(void)
+{
+    char path[24], line[80];
+    FILE *f;
+    sprintf(path, "%s\\SETUP.INF", Source);
+    f = fopen(path, "r");
+    if (!f) return FALSE;
+    while (fgets(line, sizeof(line), f) && NFiles < 64) {
+        unsigned d;
+        char n[14];
+        unsigned long sz;
+        if (line[0] == ';' || line[0] == '[') continue;
+        if (sscanf(line, "%u,%13[^,],%lu", &d, n, &sz) != 3) continue;
+        Files[NFiles].Disk = d; strcpy(Files[NFiles].Name, n); Files[NFiles].Size = sz;
+        Total += sz;
+        NFiles++;
+    }
+    fclose(f);
+    return NFiles > 0;
+}
+
+static BOOL InsertDisk(int Disk)
+{
+    char tag[24], m[160];
+    sprintf(tag, "%s\\DISK%d.TAG", Source, Disk);
+    while (access(tag, 0) != 0) {
+        sprintf(m, "Please insert the disk labeled 'Apex97 Disk %d'\ninto drive %c:, and then click OK.", Disk, Source[0]);
+        if (MessageBox(Wiz, "Insert Disk", m, ICO_FLOPPY, MB_OKCANCEL) != ID_OK) {
+            if (ConfirmCancel()) return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static BOOL CopyOne(const char *From, const char *To, DWORD *Done_, DWORD Base)
+{
+    static char buf[4096];
+    int in = open(From, O_RDONLY | O_BINARY), out;
+    if (in < 0) return FALSE;
+    out = open(To, O_WRONLY | O_BINARY | O_CREAT | O_TRUNC, S_IREAD | S_IWRITE);
+    if (out < 0) { close(in); return FALSE; }
+    for (;;) {
+        int n = read(in, buf, sizeof(buf));
+        if (n <= 0) break;
+        if (write(out, buf, n) != n) { close(in); close(out); return FALSE; }
+        *Done_ += n;
+        Progress = (int)((Base + *Done_) * 100 / (Total ? Total : 1));
+        InvalidateClient(Wiz, 170, 170, 300, 50);
+        Pump();
+    }
+    {
+        unsigned date, time;
+        _dos_getftime(in, &date, &time);
+        _dos_setftime(out, date, time);
+    }
+    close(in); close(out);
+    return TRUE;
+}
+
+static void WriteStartup(void)
+{
+    /* AUTOEXEC.BAT: the mouse driver if it's missing, and Apex97 at the end */
+    FILE *in = fopen("C:\\AUTOEXEC.BAT", "r"), *out;
+    static char lines[40][100];
+    int n = 0, i;
+    BOOL mouse = FALSE;
+    if (in) {
+        while (n < 40 && fgets(lines[n], sizeof(lines[n]), in)) {
+            char up[100];
+            strcpy(up, lines[n]); strupr(up);
+            if (strstr(up, "APEX97.EXE") || strstr(up, "REM APEX97")) continue;     /* an older Apex97 line */
+            if (strstr(up, "CTMOUSE")) mouse = TRUE;
+            n++;
+        }
+        fclose(in);
+        remove("C:\\AUTOEXEC.A97");
+        rename("C:\\AUTOEXEC.BAT", "C:\\AUTOEXEC.A97");
+    }
+    out = fopen("C:\\AUTOEXEC.BAT", "w");
+    if (!out) return;
+    if (!n) fprintf(out, "@ECHO OFF\nPROMPT $P$G\nPATH C:\\APEXDOS\n");
+    for (i = 0; i < n; i++) fputs(lines[i], out);
+    if (!mouse && access("C:\\APEXDOS\\CTMOUSE.COM", 0) == 0) fprintf(out, "LH C:\\APEXDOS\\CTMOUSE.COM\n");
+    if (AutoStart) fprintf(out, "REM Apex97 starts here (Apex97 Setup put this in)\n%s\\APEX97.EXE\n", Dest);
+    fclose(out);
+    {   /* Apex97's settings: sounds on or off */
+        char ini[96];
+        FILE *f;
+        sprintf(ini, "%s\\APEX97.INI", Dest);
+        f = fopen(ini, "w");
+        if (f) { fprintf(f, "[Apex97]\nWidth=640\nScheme=0\nDesktop=6\nPattern=0\nDoubleClick=8\nSounds=%d\nShowClock=1\n", Sounds ? 1 : 0); fclose(f); }
+    }
+}
+
+static BOOL CopyFiles(void)
+{
+    int i, disk = 1;
+    DWORD base = 0;
+    char from[32], to[96];
+    _mkdir(Dest);
+    for (i = 0; i < NFiles; i++) {
+        DWORD done = 0;
+        if (Files[i].Disk != disk) {
+            if (!InsertDisk(Files[i].Disk)) return FALSE;
+            disk = Files[i].Disk;
+        }
+        sprintf(Status, "Copying %s...", Files[i].Name);
+        InvalidateClient(Wiz, 170, 170, 300, 50);
+        sprintf(from, "%s\\%s", Source, Files[i].Name);
+        sprintf(to, "%s\\%s", Dest, Files[i].Name);
+        while (!CopyOne(from, to, &done, base)) {
+            char m[160];
+            int r;
+            sprintf(m, "Setup couldn't copy %s.\n\nCheck that the right disk is in drive %c: and that drive C\nhas space left, then click Yes to try again (No skips it).", Files[i].Name, Source[0]);
+            r = MessageBox(Wiz, "Copying Files", m, ICO_ERROR, MB_YESNOCANCEL);
+            if (r == ID_NO) break;
+            if (r == ID_CANCEL && ConfirmCancel()) return FALSE;
+            done = 0;
+        }
+        base += Files[i].Size;
+    }
+    strcpy(Status, "Finishing up...");
+    InvalidateWin(Wiz);
+    Pump();
+    if (MakeDocs) _mkdir("C:\\MYDOCS");
+    WriteStartup();
+    Progress = 100;
+    return TRUE;
+}
+
+/* ------------------------------------------------------------------ moving between pages */
+static void SetPage(int p)
+{
+    Page = p;
+    Rebuild();
+    Flush();
+    if (p == PG_ANALYZE) { Analyze(); SetPage(PG_READY); return; }
+    if (p == PG_COPY) {
+        Progress = 0;
+        if (!CopyFiles()) { Done = TRUE; return; }
+        SetPage(PG_DONE);
+    }
+}
+
+static void Restart_(void)
+{
+    void (__far *reset)(void) = (void (__far *)(void))MK_FP(0xFFFF, 0);
+    *(WORD __far *)MK_FP(0x40, 0x72) = 0x1234;
+    _disable();
+    reset();
+}
+
+static void WizCommand(WIN *w, int Id)
+{
+    CTRL *c;
+    (void)w;
+    switch (Id) {
+    case ID_ACCEPT: case ID_DECLINE:
+        Accepted = Id == ID_ACCEPT;
+        c = FindCtrl(Wiz, ID_NEXT);
+        if (Accepted) c->Flags &= ~CF_GREY; else c->Flags |= CF_GREY;
+        CtrlInvalidate(Wiz, c);
+        if (Accepted) { int i; for (i = 0; i < Wiz->NCtrl; i++) if (Wiz->Ctrl[i].Id == ID_NEXT) Wiz->Focus = i; InvalidateWin(Wiz); }
+        break;
+    case ID_AUTO: AutoStart = FindCtrl(Wiz, ID_AUTO)->Value; break;
+    case ID_DOCS: MakeDocs = FindCtrl(Wiz, ID_DOCS)->Value; break;
+    case ID_SOUNDS: Sounds = FindCtrl(Wiz, ID_SOUNDS)->Value; break;
+    case ID_RESTART: case ID_NORESTART: Restart = Id == ID_RESTART; break;
+    case ID_BACK:
+        if (Page == PG_READY) SetPage(PG_OPTIONS);
+        else if (Page > PG_WELCOME) SetPage(Page - 1);
+        break;
+    case ID_NEXT:
+        if ((c = FindCtrl(Wiz, ID_NEXT)) && (c->Flags & CF_GREY)) break;
+        if (Page == PG_FOLDER) {
+            char *d = FindCtrl(Wiz, ID_DIR)->Buf;
+            strupr(d);
+            if (strlen(d) < 4 || d[0] != 'C' || d[1] != ':' || d[2] != '\\') { MessageBox(Wiz, "Choose Folder", "Type a folder on drive C, such as C:\\APEX97.", ICO_WARN, MB_OK); break; }
+            strncpy(Dest, d, sizeof(Dest) - 1);
+        }
+        if (Page == PG_DONE) {
+            Done = TRUE;
+            if (Restart) { GfxText(); Restart_(); }
+            break;
+        }
+        SetPage(Page + 1);
+        break;
+    case ID_CANCELSETUP: case ID_CANCEL:
+        if ((c = FindCtrl(Wiz, ID_CANCELSETUP)) && (c->Flags & CF_GREY)) break;
+        if (ConfirmCancel()) Done = TRUE;
+        break;
+    }
+}
+
+static BOOL WizKey(WIN *w, int k)
+{
+    (void)w;
+    if (k == K_ESC) { WizCommand(Wiz, ID_CANCELSETUP); return TRUE; }
+    if (k == 0x3000 || k == 0x3100) { WizCommand(Wiz, k == 0x3000 ? ID_BACK : ID_NEXT); return TRUE; }     /* Alt+B, Alt+N */
+    return FALSE;
+}
+
+static BOOL WizClose(WIN *w) { (void)w; WizCommand(Wiz, ID_CANCELSETUP); return FALSE; }
+
+int main(int argc, char **argv)
+{
+    char *s;
+    WIN *desk;
+    (void)argc;
+    strncpy(HomeDir, argv[0], sizeof(HomeDir) - 1);
+    s = strrchr(HomeDir, '\\');
+    if (s) *s = 0; else getcwd(HomeDir, sizeof(HomeDir));
+    Source[0] = HomeDir[0];
+    Set.Sounds = 1; Set.DoubleClick = 8; Set.Desktop = C_NAVY;
+    if (!ReadInf()) { printf("Apex97 Setup can't find SETUP.INF. Run SETUP from Apex97 Disk 1.\n"); return 1; }
+    {
+        char res[96];
+        sprintf(res, "%s\\APEX97.RES", HomeDir);
+        if (!GfxInit(640)) {
+            printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
+                   "VirtualBox, VMware, QEMU and PCem's S3 and Cirrus cards have it.\n");
+            return 1;
+        }
+        if (!ResLoad(res)) { GfxText(); printf("Apex97 Setup can't read %s.\n", res); return 1; }
+    }
+    ApplyScheme();
+    Sc.Desktop = C_NAVY;
+    SoundInit();
+    WorkArea = MkRect(0, 0, ScreenW, ScreenH);
+    BigLoad("SETUPBG.SYS", &Back);        /* (without it, plain blue) */
+    desk = WinCreate("", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
+    desk->Paint = BackPaint;
+    DesktopWin = desk;
+    WinShow(desk);
+    Wiz = WinCreate("Apex97 Setup Wizard", -1, (ScreenW - WZ_W) / 2, (ScreenH - WZ_H) / 2 + 16, WZ_W, WZ_H, WS_CAPTION | WS_DIALOG | WS_CLOSEBOX | WS_NOTASK);
+    Wiz->Paint = WizPaint; Wiz->Command = WizCommand; Wiz->Key = WizKey; Wiz->Close = WizClose;
+    WinShow(Wiz);
+    Rebuild();
+    Flush();
+    CursorShow();
+    if (!MouseInit()) { /* the keyboard works too */ }
+    RunLoop(&Done);
+    GfxText();
+    printf(Page == PG_DONE ? "Apex97 Setup is complete. Restart the computer to start Apex97.\n" : "Apex97 Setup was cancelled.\n");
+    return 0;
+}

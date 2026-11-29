@@ -1,0 +1,289 @@
+/*
+ * res.c - Apex97's resources (APEX97.RES: fonts, icons), the start and shut-down screens
+ * (LOGO.SYS, LOGOS.SYS, LOGOW.SYS) and the settings (APEX97.INI).
+ */
+#include "a97.h"
+#include <malloc.h>
+
+FONT FontUi, FontBold, FontFixed, FontBig, FontTitle;
+PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
+PIC LogoSmall, StartLogo, WizardArt;
+SETTINGS Set;
+char HomeDir[80];
+
+static BOOL ReadN(FILE *f, void FAR *Dst, DWORD n)
+{
+    static char buf[1024];
+    BYTE FAR *d = (BYTE FAR *)Dst;
+    while (n > 0) {
+        size_t k = n > sizeof(buf) ? sizeof(buf) : (size_t)n;
+        if (fread(buf, 1, k, f) != k) return FALSE;
+        _fmemcpy(d, buf, k);
+        d += k; n -= k;
+    }
+    return TRUE;
+}
+
+/* (count, value) pairs into W x H pixels */
+static BOOL LoadPic(FILE *f, DWORD Len, PIC *p)
+{
+    WORD wh[2];
+    DWORD n, at = 0;
+    if (fread(wh, 2, 2, f) != 2) return FALSE;
+    p->W = wh[0]; p->H = wh[1];
+    n = (DWORD)p->W * p->H;
+    p->Bits = (BYTE FAR *)_fmalloc((size_t)n);
+    if (!p->Bits) return FALSE;
+    Len -= 4;
+    while (Len >= 2) {
+        int cnt = fgetc(f), val = fgetc(f);
+        if (cnt < 0 || val < 0) return FALSE;
+        Len -= 2;
+        while (cnt-- > 0 && at < n) p->Bits[at++] = (BYTE)val;
+    }
+    return TRUE;
+}
+
+static BOOL LoadFont(FILE *f, DWORD Len, FONT *ft)
+{
+    WORD ha[2];
+    if (fread(ha, 2, 2, f) != 2) return FALSE;
+    ft->Height = ha[0]; ft->Ascent = ha[1];
+    if (fread(ft->Width, 1, 256, f) != 256) return FALSE;
+    if (fread(ft->Offset, 2, 256, f) != 256) return FALSE;
+    Len -= 4 + 256 + 512;
+    ft->Bits = (BYTE FAR *)_fmalloc((size_t)Len);
+    if (!ft->Bits) return FALSE;
+    return ReadN(f, ft->Bits, Len);
+}
+
+BOOL ResLoad(const char *Path)
+{
+    FILE *f = fopen(Path, "rb");
+    char sig[8];
+    if (!f) return FALSE;
+    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97RES01", 8)) { fclose(f); return FALSE; }
+    for (;;) {
+        WORD kind, id;
+        DWORD len;
+        long next;
+        if (fread(&kind, 2, 1, f) != 1 || fread(&id, 2, 1, f) != 1 || fread(&len, 4, 1, f) != 1) break;
+        next = ftell(f) + (long)len;
+        switch (kind) {
+        case 1: LoadFont(f, len, id == 0 ? &FontUi : id == 1 ? &FontBold : id == 2 ? &FontFixed : id == 3 ? &FontBig : &FontTitle); break;
+        case 2: if (id < ICO_COUNT) LoadPic(f, len, &Icon32[id]); break;
+        case 3: if (id < ICO_COUNT) LoadPic(f, len, &Icon16[id]); break;
+        case 4: LoadPic(f, len, id == 0 ? &LogoSmall : id == 1 ? &StartLogo : &WizardArt); break;
+        }
+        fseek(f, next, SEEK_SET);
+    }
+    fclose(f);
+    return FontUi.Bits != NULL;
+}
+
+/* ------------------------------------------------------------------ the start and shut-down screens, pictures */
+/* A97LOGO2: W, H, Scale (2: each pixel shown 2 x 2), Flags (1 a moving bar, 2 Apex97's own palette),
+   the palette, then the pixels LZSS-packed (see tools/mkassets.py) */
+typedef struct {
+    FILE *F;
+    BYTE Ring[4096];
+    int Pos, Flags, Bits, CopyLeft, CopyFrom;
+} LZ;
+
+static void LzByte(LZ *z, BYTE b) { z->Ring[z->Pos] = b; z->Pos = (z->Pos + 1) & 4095; }
+
+static BOOL LzRead(LZ *z, BYTE *Out, int n)
+{
+    while (n > 0) {
+        if (z->CopyLeft) {
+            BYTE b = z->Ring[z->CopyFrom];
+            z->CopyFrom = (z->CopyFrom + 1) & 4095;
+            z->CopyLeft--;
+            LzByte(z, b);
+            *Out++ = b; n--;
+            continue;
+        }
+        if (!z->Bits) {
+            int f = fgetc(z->F);
+            if (f < 0) return FALSE;
+            z->Flags = f; z->Bits = 8;
+        }
+        z->Bits--;
+        if (z->Flags & 1) {
+            int b = fgetc(z->F);
+            if (b < 0) return FALSE;
+            LzByte(z, (BYTE)b);
+            *Out++ = (BYTE)b; n--;
+        } else {
+            int lo = fgetc(z->F), hi = fgetc(z->F), off;
+            if (lo < 0 || hi < 0) return FALSE;
+            off = lo | ((hi >> 4) << 8);
+            z->CopyLeft = (hi & 15) + 3;
+            z->CopyFrom = (z->Pos - off) & 4095;
+        }
+        z->Flags >>= 1;
+    }
+    return TRUE;
+}
+
+typedef struct { WORD W, H; BYTE Scale, Flags; BYTE Pal[768]; } PICHDR;
+
+static FILE *PicOpen(const char *Name, PICHDR *h)
+{
+    char path[96], sig[8];
+    FILE *f;
+    if (strchr(Name, '\\')) strcpy(path, Name); else sprintf(path, "%s\\%s", HomeDir, Name);
+    f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97LOGO2", 8) || fread(h, sizeof(*h), 1, f) != 1 || h->W > 640 || !h->Scale) { fclose(f); return NULL; }
+    return f;
+}
+
+static int LogoBar;         /* the logo's moving strip: its palette is turned */
+static BYTE BarPal[16][3];
+
+BOOL ShowLogo(const char *Name)
+{
+    static PICHDR h;
+    static LZ z;
+    static BYTE row[640], wide[1280];
+    FILE *f = PicOpen(Name, &h);
+    int y, i, ox, oy;
+    if (!f) return FALSE;
+    memset(&z, 0, sizeof(z));
+    z.F = f;
+    if (!(h.Flags & 2)) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
+    SetClip(MkRect(0, 0, ScreenW, ScreenH));
+    FillRect(0, 0, ScreenW, ScreenH, 0);
+    ox = (ScreenW - h.W * h.Scale) / 2; oy = (ScreenH - h.H * h.Scale) / 2;
+    for (y = 0; y < h.H; y++) {
+        int k;
+        if (!LzRead(&z, row, h.W)) break;
+        if (h.Scale == 2) { for (i = 0; i < h.W; i++) wide[2 * i] = wide[2 * i + 1] = row[i]; }
+        for (k = 0; k < h.Scale; k++) BlitRow(ox, oy + y * h.Scale + k, h.W * h.Scale, h.Scale == 2 ? (BYTE FAR *)wide : (BYTE FAR *)row, FALSE);
+    }
+    fclose(f);
+    if (!(h.Flags & 2)) for (i = 1; i <= 8; i++) {        /* fade in */
+        DWORD t = Ticks();
+        int k;
+        for (k = 0; k < 256; k++) SetPaletteEntry((BYTE)k, (BYTE)(h.Pal[k * 3] * i / 8), (BYTE)(h.Pal[k * 3 + 1] * i / 8), (BYTE)(h.Pal[k * 3 + 2] * i / 8));
+        while (Ticks() == t) ;
+    }
+    LogoBar = h.Flags & 1;
+    for (i = 0; i < 16; i++) { BarPal[i][0] = h.Pal[(240 + i) * 3]; BarPal[i][1] = h.Pal[(240 + i) * 3 + 1]; BarPal[i][2] = h.Pal[(240 + i) * 3 + 2]; }
+    return TRUE;
+}
+
+/* a big picture kept in memory (Setup's backdrop): in bands of up to 64 KB */
+BOOL BigLoad(const char *Name, BIGPIC *p)
+{
+    static PICHDR h;
+    static LZ z;
+    FILE *f = PicOpen(Name, &h);
+    int y;
+    memset(p, 0, sizeof(*p));
+    if (!f) return FALSE;
+    memset(&z, 0, sizeof(z));
+    z.F = f;
+    p->W = h.W; p->H = h.H; p->Scale = h.Scale;
+    p->BandRows = (int)(60000L / h.W);
+    for (y = 0; y < h.H; y++) {
+        int band = y / p->BandRows;
+        static BYTE row[640];
+        if (band >= 16) break;
+        if (!p->Band[band]) {
+            p->Band[band] = (BYTE FAR *)_fmalloc((size_t)p->BandRows * h.W);
+            if (!p->Band[band]) { BigFree(p); fclose(f); return FALSE; }
+        }
+        if (!LzRead(&z, row, h.W)) break;
+        _fmemcpy(p->Band[band] + (DWORD)(y % p->BandRows) * h.W, row, h.W);
+    }
+    fclose(f);
+    return TRUE;
+}
+
+void BigDraw(BIGPIC *p, int x, int y)
+{
+    static BYTE wide[1280];
+    int j, i;
+    for (j = MAX(Clip.y, y); j < MIN(Clip.y + Clip.h, y + p->H * p->Scale); j++) {
+        int sy = (j - y) / p->Scale;
+        BYTE FAR *src = p->Band[sy / p->BandRows] + (DWORD)(sy % p->BandRows) * p->W;
+        if (!p->Band[sy / p->BandRows]) continue;
+        if (p->Scale == 2) { for (i = 0; i < p->W; i++) wide[2 * i] = wide[2 * i + 1] = src[i]; BlitRow(x, j, p->W * 2, (BYTE FAR *)wide, FALSE); }
+        else BlitRow(x, j, p->W, src, FALSE);
+    }
+}
+
+void BigFree(BIGPIC *p)
+{
+    int i;
+    for (i = 0; i < 16; i++) if (p->Band[i]) { _ffree(p->Band[i]); p->Band[i] = NULL; }
+}
+
+/* one step of the logo's moving bar */
+void LogoTick(int Step)
+{
+    int i;
+    if (!LogoBar) return;
+    for (i = 0; i < 16; i++) {
+        int k = (i + 16 - Step % 16) % 16;
+        SetPaletteEntry((BYTE)(240 + i), BarPal[k][0], BarPal[k][1], BarPal[k][2]);
+    }
+}
+
+/* ------------------------------------------------------------------ settings */
+static const char *IniPath(void)
+{
+    static char p[96];
+    sprintf(p, "%s\\APEX97.INI", HomeDir);
+    return p;
+}
+
+void SettingsLoad(void)
+{
+    FILE *f;
+    char line[80];
+    Set.Width = 640; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
+    f = fopen(IniPath(), "r");
+    if (!f) return;
+    while (fgets(line, sizeof(line), f)) {
+        int v;
+        if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800)) Set.Width = v;
+        else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 5) Set.Scheme = v;
+        else if (sscanf(line, "Desktop=%d", &v) == 1 && v >= 0 && v < 254) Set.Desktop = (BYTE)v;
+        else if (sscanf(line, "Pattern=%d", &v) == 1 && v >= 0 && v < 8) Set.Pattern = v;
+        else if (sscanf(line, "DoubleClick=%d", &v) == 1 && v > 1 && v < 30) Set.DoubleClick = v;
+        else if (sscanf(line, "Sounds=%d", &v) == 1) Set.Sounds = v != 0;
+        else if (sscanf(line, "ShowClock=%d", &v) == 1) Set.ShowClock = v != 0;
+    }
+    fclose(f);
+}
+
+void SettingsSave(void)
+{
+    FILE *f = fopen(IniPath(), "w");
+    if (!f) return;
+    fprintf(f, "[Apex97]\nWidth=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\n",
+            Set.Width, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock);
+    fclose(f);
+}
+
+/* the colour schemes: Apex Standard (grey and navy, the classic look), Teal, Slate, Rose, High Contrast */
+void ApplyScheme(void)
+{
+    Sc.Face = C_SILVER; Sc.Light = C_WHITE; Sc.Shadow = C_GREY; Sc.Dark = C_BLACK; Sc.Text = C_BLACK;
+    Sc.Window = C_WHITE; Sc.WindowText = C_BLACK; Sc.Menu = C_SILVER; Sc.MenuText = C_BLACK;
+    Sc.Title = C_NAVY; Sc.TitleRight = CUBE(0, 2, 4); Sc.TitleText = C_WHITE;
+    Sc.InactiveTitle = C_GREY; Sc.InactiveRight = CUBE(3, 3, 3); Sc.InactiveText = C_SILVER;
+    Sc.Highlight = C_NAVY; Sc.HighlightText = C_WHITE;
+    switch (Set.Scheme) {
+    case 1: Sc.Title = C_TEAL; Sc.TitleRight = CUBE(0, 4, 4); Sc.Highlight = C_TEAL; break;
+    case 2: Sc.Face = CUBE(3, 3, 4); Sc.Shadow = CUBE(1, 1, 2); Sc.Menu = Sc.Face; Sc.Title = CUBE(1, 1, 2); Sc.TitleRight = CUBE(2, 3, 4); Sc.Highlight = CUBE(1, 1, 2); break;
+    case 3: Sc.Face = CUBE(5, 4, 4); Sc.Shadow = CUBE(3, 2, 2); Sc.Menu = Sc.Face; Sc.Title = C_MAROON; Sc.TitleRight = CUBE(4, 1, 2); Sc.Highlight = C_MAROON; break;
+    case 4: Sc.Face = C_BLACK; Sc.Light = C_WHITE; Sc.Shadow = C_WHITE; Sc.Dark = C_WHITE; Sc.Text = C_WHITE; Sc.Window = C_BLACK;
+            Sc.WindowText = C_WHITE; Sc.Menu = C_BLACK; Sc.MenuText = C_WHITE; Sc.Title = C_PURPLE; Sc.TitleRight = C_PURPLE;
+            Sc.Highlight = C_TEAL; Sc.InactiveTitle = C_GREEN; Sc.InactiveRight = C_GREEN; Sc.InactiveText = C_WHITE; break;
+    }
+    Sc.Desktop = Set.Desktop;
+}

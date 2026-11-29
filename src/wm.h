@@ -1,0 +1,154 @@
+/*
+ * wm.h - Apex97's windows: frames, menus, controls, dialogs and the event loop.
+ */
+#ifndef WM_H
+#define WM_H
+#include "a97.h"
+
+#define FRAME   4               /* the sizing border, Windows 95 style */
+#define CAPTION 18
+#define MENUH   19
+#define TASKH   28              /* the taskbar */
+#define MAXWIN  32
+#define MAXCTRL 28
+
+typedef struct WIN WIN;
+
+/* ------------------------------------------------------------------ menus */
+typedef struct MENU MENU;
+typedef struct {
+    const char *Text;           /* NULL ends the list; "-" a separator; "&File" underlines the F */
+    int Id;
+    int Icon;                   /* -1: none */
+    MENU *Sub;                  /* a submenu */
+    int Flags;                  /* MF_GREY, MF_CHECK, MF_RADIO */
+} MENUITEM;
+struct MENU { const char *Title; MENUITEM *Items; };
+#define MF_GREY  1
+#define MF_CHECK 2
+#define MF_RADIO 4
+#define MF_BIG   8              /* the Start menu's big items */
+
+/* ------------------------------------------------------------------ controls */
+enum { CT_BUTTON, CT_LABEL, CT_EDIT, CT_CHECK, CT_RADIO, CT_LIST, CT_GROUP, CT_ICON, CT_COMBO, CT_SLIDER, CT_BOX, CT_SWATCH };   /* SWATCH: a colour (Value) to pick; Flags CF_DEFAULT when chosen */
+typedef struct {
+    int Type, Id;
+    RECT R;                     /* in the client area */
+    char Text[64];
+    char *Long;                 /* a LABEL's text when it's longer than Text holds */
+    int Value;                  /* checked; the list's selection; the slider's position */
+    int Flags;                  /* CF_DEFAULT, CF_GREY, CF_HIDDEN, CF_PASSWORD, CF_BOLD, CF_CENTER */
+    char *Buf; int BufLen;      /* EDIT: the text (and how much it holds); */
+    int Caret, Scroll, SelFrom; /* EDIT: the caret, the first shown character, the selection's other end */
+    const char **Items; int Count, Top;     /* LIST, COMBO */
+    const int *Icons;           /* LIST: an icon each (or NULL) */
+    int Min, Max;               /* SLIDER */
+} CTRL;
+#define CF_DEFAULT  1
+#define CF_GREY     2
+#define CF_HIDDEN   4
+#define CF_PASSWORD 8
+#define CF_BOLD     16
+#define CF_CENTER   32
+#define CF_RIGHT    64
+#define CF_SUNKEN   128         /* a LABEL in a sunken box (Calculator's display, status bars) */
+#define CF_OPEN     256         /* COMBO: its list is open */
+
+/* ------------------------------------------------------------------ windows */
+#define WS_CAPTION   0x0001
+#define WS_SIZE      0x0002
+#define WS_MINBOX    0x0004
+#define WS_MAXBOX    0x0008
+#define WS_CLOSEBOX  0x0010
+#define WS_POPUP     0x0020     /* no frame: menus, the Start menu */
+#define WS_TOPMOST   0x0040     /* the taskbar */
+#define WS_DESKTOP   0x0080
+#define WS_NOTASK    0x0100     /* no taskbar button */
+#define WS_DIALOG    0x0200     /* a dialog: a thin frame, no minimize or maximize */
+#define WS_TOOL      0x0400     /* a small caption (Paint's tools) */
+#define WS_NORMAL    (WS_CAPTION | WS_SIZE | WS_MINBOX | WS_MAXBOX | WS_CLOSEBOX)
+
+enum { M_DOWN, M_UP, M_MOVE, M_DBL, M_RDOWN, M_RUP, M_DRAG };    /* the mouse, in client coordinates */
+
+struct WIN {
+    RECT R;                     /* the whole window, on the screen */
+    RECT Client;                /* its inside, on the screen (worked out by WinLayout) */
+    char Title[64];
+    int Icon, Flags;
+    BOOL Minimized, Maximized, Visible;
+    RECT Restore;
+    MENU *Menu;                 /* the menu bar: MENU entries up to one with Title NULL */
+    CTRL Ctrl[MAXCTRL];
+    int NCtrl, Focus;
+    int MinW, MinH;
+    void (*Paint)(WIN *w);                      /* draws the client area (Clip is already set) */
+    void (*Mouse)(WIN *w, int Ev, int x, int y);
+    BOOL (*Key)(WIN *w, int Key);               /* TRUE if it used the key */
+    void (*Command)(WIN *w, int Id);            /* menus and controls */
+    void (*Timer)(WIN *w);                      /* every tick (18 a second) if set */
+    BOOL (*Close)(WIN *w);                      /* FALSE: stay open */
+    void (*Destroy)(WIN *w);
+    void (*Resized)(WIN *w);
+    void FAR *Data;
+    WIN *Owner;                 /* a dialog's window; a popup menu's window */
+    int Result;                 /* a dialog's answer */
+    int Tag;                    /* the program's own use */
+    /* popup menus */
+    MENUITEM *Items;
+    int Hot, ItemH;
+    WIN *SubPopup;
+};
+
+extern WIN *Wins[MAXWIN];
+extern int NWins;
+extern WIN *Active, *DesktopWin, *TaskbarWin;
+extern BOOL Quit;
+extern RECT WorkArea;           /* the screen without the taskbar */
+
+WIN *WinCreate(const char *Title, int Icon, int x, int y, int w, int h, int Flags);
+void WinLayout(WIN *w);
+void WinShow(WIN *w);
+void WinClose(WIN *w);          /* asks Close() first */
+void WinDestroy(WIN *w);
+void WinActivate(WIN *w);
+void WinMove(WIN *w, int x, int y, int ww, int hh);
+void WinMinimize(WIN *w);
+void WinMaximize(WIN *w, BOOL On);
+void WinRestore(WIN *w);
+void WinSetTitle(WIN *w, const char *Title);
+void WinCenter(WIN *w);
+void Invalidate(RECT r);
+void InvalidateWin(WIN *w);
+void InvalidateClient(WIN *w, int x, int y, int ww, int hh);    /* client coordinates */
+void Flush(void);
+void RunLoop(BOOL *Done);       /* the event loop, until *Done */
+int RunModal(WIN *w);           /* until w closes; its Result */
+void SetDefaultCursor(int Shape);
+extern void (*ShellHook)(int Key);      /* the shell's keys (the Start menu) */
+extern void (*TaskbarChanged)(void);
+
+/* controls */
+CTRL *AddCtrl(WIN *w, int Type, int Id, int x, int y, int ww, int hh, const char *Text);
+CTRL *FindCtrl(WIN *w, int Id);
+void CtrlSetText(WIN *w, int Id, const char *Text);
+void CtrlInvalidate(WIN *w, CTRL *c);
+void EditSet(CTRL *c, const char *Text);
+void DrawCtrl(WIN *w, CTRL *c);
+void DrawButton(RECT r, const char *Text, BOOL Pressed, BOOL Default, BOOL Focus, BOOL Grey);
+void DrawCheck(int x, int y, BOOL On, BOOL Radio, BOOL Grey);
+void DrawScrollbar(RECT r, BOOL Vertical, long Pos, long Range, long Page);
+int ScrollbarHit(RECT r, BOOL Vertical, int x, int y, long Pos, long Range, long Page);   /* -1 up, 1 down, -2 page up, 2 page down, 3 thumb */
+void DrawSunken(RECT r, BYTE Fill);
+
+/* menus */
+WIN *PopupMenu(WIN *Owner, MENUITEM *Items, int x, int y, int Banner);   /* Banner: the Start menu's side banner width */
+void CloseMenus(void);
+extern WIN *OpenMenu;
+
+/* dialogs */
+enum { MB_OK = 1, MB_OKCANCEL = 2, MB_YESNO = 3, MB_YESNOCANCEL = 4 };
+enum { ID_OK = 1, ID_CANCEL = 2, ID_YES = 6, ID_NO = 7 };
+int MessageBox(WIN *Owner, const char *Title, const char *Text, int Icon, int Buttons);
+BOOL InputBox(WIN *Owner, const char *Title, const char *Prompt, char *Buf, int Len);
+BOOL FileDialog(WIN *Owner, BOOL Save, const char *Title, const char *Filter, char *Path);
+#endif

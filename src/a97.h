@@ -1,0 +1,182 @@
+/*
+ * a97.h - Apex97: a 16-bit desktop in the style of Windows 95, running on APEX-DOS.
+ *
+ * Real mode, OpenWatcom large model. 640x480 (or 800x600) in 256 colours through VESA BIOS
+ * banked video memory; a software mouse cursor over INT 33h; one EXE holding the desktop and
+ * its programs, drawing straight to the screen (each window only where nothing covers it).
+ *
+ * Apex97 is free software under the GNU GPL, version 2 or later.
+ */
+#ifndef A97_H
+#define A97_H
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dos.h>
+#include <i86.h>
+#include <conio.h>
+#include <malloc.h>
+
+#define APEX97_VERSION "1.0"
+#define FAR __far
+typedef unsigned char  BYTE;
+typedef unsigned short WORD;
+typedef unsigned long  DWORD;
+typedef int BOOL;
+#define TRUE  1
+#define FALSE 0
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
+
+typedef struct { int x, y, w, h; } RECT;
+RECT MkRect(int x, int y, int w, int h);
+BOOL RectHit(const RECT *r, int x, int y);
+BOOL RectAnd(RECT *out, const RECT *a, const RECT *b);     /* FALSE if they don't overlap */
+BOOL RectOverlap(const RECT *a, const RECT *b);
+RECT RectUnion(const RECT *a, const RECT *b);
+RECT RectInflate(RECT r, int d);
+
+/* ------------------------------------------------------------------ colours: the palette indexes */
+/* 0-15 the 16 classic colours, 16-231 a 6x6x6 cube, 232-253 greys, 254 the logo's moving bar, 255 see-through */
+enum {
+    C_BLACK, C_MAROON, C_GREEN, C_OLIVE, C_NAVY, C_PURPLE, C_TEAL, C_SILVER,
+    C_GREY, C_RED, C_LIME, C_YELLOW, C_BLUE, C_FUCHSIA, C_AQUA, C_WHITE,
+    C_CUBE = 16, C_GREYS = 232, C_ANIM = 254, C_CLEAR = 255
+};
+#define CUBE(r, g, b) (C_CUBE + (r) * 36 + (g) * 6 + (b))       /* r, g, b: 0..5 */
+BYTE NearestColor(BYTE r, BYTE g, BYTE b);
+
+/* the colour scheme (Control Panel's Display can change it) */
+typedef struct {
+    BYTE Desktop, Face, Light, Shadow, Dark, Text, Title, TitleText, InactiveTitle, InactiveText,
+         Highlight, HighlightText, Window, WindowText, Menu, MenuText, TitleRight, InactiveRight;
+} SCHEME;
+extern SCHEME Sc;
+
+/* ------------------------------------------------------------------ the screen */
+extern int ScreenW, ScreenH;
+extern RECT Clip;               /* every drawing call is cut to this */
+BOOL GfxInit(int Width);        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
+void GfxText(void);             /* back to 80x25 text */
+void GfxPalette(void);
+void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b);       /* 0..255 each */
+void SetClip(RECT r);
+void FillRect(int x, int y, int w, int h, BYTE c);
+void HLine(int x, int y, int w, BYTE c);
+void VLine(int x, int y, int h, BYTE c);
+void PutPixel(int x, int y, BYTE c);
+BYTE GetPixel(int x, int y);
+void FrameRect(int x, int y, int w, int h, BYTE c);
+void XorFrame(int x, int y, int w, int h);                   /* the dragging outline (drawn twice: gone) */
+void DotFrame(int x, int y, int w, int h, BYTE c);          /* the focus rectangle */
+void Bevel(int x, int y, int w, int h, BOOL Sunken);        /* a 2-pixel 3D edge, Windows 95 style */
+void Bevel1(int x, int y, int w, int h, BOOL Sunken);       /* a 1-pixel one */
+void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear);   /* 8-bit pixels; C_CLEAR skipped if Clear */
+void ReadRow(int x, int y, int w, BYTE FAR *Dst);
+void Line(int x0, int y0, int x1, int y1, BYTE c);
+void Ellipse(int x, int y, int w, int h, BYTE c, BOOL Filled);
+void FloodFill(int x, int y, BYTE c, RECT Area);
+
+/* ------------------------------------------------------------------ pictures: icons, bitmaps */
+typedef struct { int W, H; BYTE FAR *Bits; } PIC;
+void DrawPic(const PIC *p, int x, int y);
+void DrawPicDim(const PIC *p, int x, int y, BYTE Tint);      /* selected icons: every other pixel tinted */
+
+/* ------------------------------------------------------------------ text */
+typedef struct {
+    int Height, Ascent;
+    BYTE Width[256];
+    WORD Offset[256];       /* into Bits: each glyph's columns, Height bits each (packed rows) */
+    BYTE FAR *Bits;
+} FONT;
+extern FONT FontUi, FontBold, FontFixed, FontBig, FontTitle;     /* FontBig: Setup's serif headings */
+int TextWidth(const FONT *f, const char *s);
+int TextWidthN(const FONT *f, const char *s, int n);
+void DrawText(const FONT *f, int x, int y, const char *s, BYTE c);      /* y: the top of the line */
+void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c);
+void DrawTextFit(const FONT *f, int x, int y, const char *s, BYTE c, int MaxW);   /* "..." if too long */
+void DrawTextScaled(const FONT *f, int x, int y, const char *s, BYTE c, int Scale);   /* each dot Scale x Scale */
+void DrawTextCenter(const FONT *f, RECT r, const char *s, BYTE c);
+int DrawTextWrap(const FONT *f, RECT r, const char *s, BYTE c, BOOL Draw);       /* returns the height used */
+void DrawUnderline(const FONT *f, int x, int y, const char *s, BYTE c);  /* "&File": the F underlined */
+
+/* ------------------------------------------------------------------ the mouse and keyboard */
+extern int MouseX, MouseY, MouseButtons;
+BOOL MouseInit(void);
+void MouseRead(void);
+void CursorShow(void);
+void CursorHide(void);
+void CursorSet(int Shape);              /* CUR_ARROW, CUR_WAIT, CUR_SIZEH... */
+enum { CUR_ARROW, CUR_WAIT, CUR_IBEAM, CUR_SIZEWE, CUR_SIZENS, CUR_SIZENWSE, CUR_SIZENESW, CUR_CROSS, CUR_COUNT };
+int KeyRead(void);                      /* 0 if none; otherwise the BIOS scan code << 8 | ASCII */
+int KeyShift(void);                     /* the BIOS shift flags */
+DWORD Ticks(void);                      /* 18.2 a second */
+#define K_ENTER 0x1C0D
+#define K_ESC   0x011B
+#define K_TAB   0x0F09
+#define K_STAB  0x0F00
+#define K_BACK  0x0E08
+#define K_UP    0x4800
+#define K_DOWN  0x5000
+#define K_LEFT  0x4B00
+#define K_RIGHT 0x4D00
+#define K_HOME  0x4700
+#define K_END   0x4F00
+#define K_PGUP  0x4900
+#define K_PGDN  0x5100
+#define K_DEL   0x5300
+#define K_INS   0x5200
+#define K_F1    0x3B00
+#define K_F2    0x3C00
+#define K_F4    0x3E00
+#define K_F5    0x3F00
+#define K_ALTF4 0x6B00
+#define K_CTRLESC 0x011B
+#define SHIFT_ANY 0x03
+#define SHIFT_CTRL 0x04
+#define SHIFT_ALT 0x08
+
+/* ------------------------------------------------------------------ resources (APEX97.RES) */
+enum {
+    ICO_COMPUTER, ICO_BIN, ICO_BINFULL, ICO_FOLDER, ICO_FOLDEROPEN, ICO_FLOPPY, ICO_HARDDISK, ICO_DOC, ICO_TEXT,
+    ICO_APP, ICO_BAT, ICO_IMAGE, ICO_NOTEPAD, ICO_PAINT, ICO_CALC, ICO_MINES, ICO_DOS, ICO_CPANEL, ICO_DISPLAY,
+    ICO_MOUSE, ICO_CLOCK, ICO_SYSTEM, ICO_EXPLORER, ICO_HELP, ICO_RUN, ICO_SHUTDOWN, ICO_PROGRAMS, ICO_DOCUMENTS,
+    ICO_SETTINGS, ICO_FIND, ICO_INFO, ICO_WARN, ICO_ERROR, ICO_QUESTION, ICO_SOLITAIRE, ICO_SOUND, ICO_KEYBOARD,
+    ICO_COUNT
+};
+extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
+extern PIC LogoSmall, StartLogo, WizardArt;   /* the Start button's mark; the start and shut-down screens */
+BOOL ResLoad(const char *Path);
+BOOL ShowLogo(const char *Name);     /* LOGO.SYS and the shut-down screens, from HomeDir */
+void LogoTick(int Step);
+typedef struct { int W, H, Scale, BandRows; BYTE FAR *Band[16]; } BIGPIC;
+BOOL BigLoad(const char *Name, BIGPIC *p);
+void BigDraw(BIGPIC *p, int x, int y);
+void BigFree(BIGPIC *p);
+
+/* ------------------------------------------------------------------ settings (APEX97.INI) */
+typedef struct {
+    int Width;              /* 640 or 800 */
+    int Scheme;             /* 0 Apex Standard, 1 Teal, 2 Slate, 3 Rose, 4 High Contrast */
+    BYTE Desktop;           /* the desktop colour */
+    int Pattern;            /* 0 none, 1.. a pattern */
+    int DoubleClick;        /* ticks */
+    int Sounds;
+    int ShowClock;
+} SETTINGS;
+extern SETTINGS Set;
+extern char HomeDir[80];    /* where APEX97.EXE is */
+void SettingsLoad(void);
+void SettingsSave(void);
+void ApplyScheme(void);
+
+/* ------------------------------------------------------------------ sound */
+void SoundInit(void);
+void SoundPlay(int Which);  /* SND_START, SND_EXIT, SND_DING, SND_ERROR */
+void SoundStop(void);
+void SoundTick(void);
+void SoundPlayWait(int Which);
+enum { SND_START, SND_EXIT, SND_DING, SND_ERROR, SND_COUNT };
+#endif

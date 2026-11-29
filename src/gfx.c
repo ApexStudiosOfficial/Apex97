@@ -1,0 +1,636 @@
+/*
+ * gfx.c - Apex97's screen: VESA 256-colour modes through banked video memory, the palette,
+ * clipped drawing, text, pictures and a software mouse cursor.
+ */
+#include "a97.h"
+#include <bios.h>
+
+int ScreenW, ScreenH;
+RECT Clip;
+SCHEME Sc;
+static WORD Pitch, WinSeg = 0xA000, BankStep = 1;
+static int CurBank = -1;
+
+/* ------------------------------------------------------------------ rectangles */
+RECT MkRect(int x, int y, int w, int h) { RECT r; r.x = x; r.y = y; r.w = w; r.h = h; return r; }
+BOOL RectHit(const RECT *r, int x, int y) { return x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h; }
+BOOL RectAnd(RECT *o, const RECT *a, const RECT *b)
+{
+    int x0 = MAX(a->x, b->x), y0 = MAX(a->y, b->y);
+    int x1 = MIN(a->x + a->w, b->x + b->w), y1 = MIN(a->y + a->h, b->y + b->h);
+    if (x1 <= x0 || y1 <= y0) { o->x = o->y = o->w = o->h = 0; return FALSE; }
+    o->x = x0; o->y = y0; o->w = x1 - x0; o->h = y1 - y0;
+    return TRUE;
+}
+BOOL RectOverlap(const RECT *a, const RECT *b) { RECT t; return RectAnd(&t, a, b); }
+RECT RectUnion(const RECT *a, const RECT *b)
+{
+    RECT r;
+    int x1, y1;
+    if (a->w <= 0 || a->h <= 0) return *b;
+    if (b->w <= 0 || b->h <= 0) return *a;
+    r.x = MIN(a->x, b->x); r.y = MIN(a->y, b->y);
+    x1 = MAX(a->x + a->w, b->x + b->w); y1 = MAX(a->y + a->h, b->y + b->h);
+    r.w = x1 - r.x; r.h = y1 - r.y;
+    return r;
+}
+RECT RectInflate(RECT r, int d) { r.x -= d; r.y -= d; r.w += 2 * d; r.h += 2 * d; return r; }
+
+/* ------------------------------------------------------------------ the video mode */
+#pragma pack(1)
+typedef struct {
+    char Sig[4]; WORD Version; DWORD Oem; DWORD Caps; WORD FAR *Modes; WORD Memory;
+    BYTE Rest[492];
+} VBE_INFO;
+typedef struct {
+    WORD Attr; BYTE WinA, WinB; WORD Gran, WinSize, SegA, SegB; DWORD WinFunc; WORD Pitch;
+    WORD W, H; BYTE CharW, CharH, Planes, Bpp, Banks, Model, BankSize, Pages, Res;
+    BYTE Rest[225];
+} VBE_MODE;
+#pragma pack()
+static VBE_INFO Info;
+static VBE_MODE Mode;
+
+static BOOL ModeInfo(WORD m)
+{
+    union REGS r;
+    struct SREGS s;
+    segread(&s);
+    r.x.ax = 0x4F01; r.x.cx = m;
+    s.es = FP_SEG((void FAR *)&Mode); r.x.di = FP_OFF((void FAR *)&Mode);
+    int86x(0x10, &r, &r, &s);
+    return r.x.ax == 0x004F;
+}
+
+BOOL GfxInit(int Width)
+{
+    union REGS r;
+    struct SREGS s;
+    WORD found = 0, m;
+    int i, h = Width == 800 ? 600 : 480;
+    segread(&s);
+    memcpy(Info.Sig, "VBE2", 4);
+    r.x.ax = 0x4F00;
+    s.es = FP_SEG((void FAR *)&Info); r.x.di = FP_OFF((void FAR *)&Info);
+    int86x(0x10, &r, &r, &s);
+    if (r.x.ax != 0x004F || memcmp(Info.Sig, "VESA", 4)) return FALSE;
+    /* the standard number first, then any mode of the right size in 256 colours */
+    m = Width == 800 ? 0x103 : 0x101;
+    if (ModeInfo(m) && (Mode.Attr & 1) && Mode.Bpp == 8 && Mode.W == Width) found = m;
+    for (i = 0; !found && Info.Modes && Info.Modes[i] != 0xFFFF && i < 200; i++) {
+        m = Info.Modes[i];
+        if (ModeInfo(m) && (Mode.Attr & 1) && Mode.Bpp == 8 && Mode.W == Width && Mode.H == h && Mode.Planes == 1) found = m;
+    }
+    if (!found) return FALSE;
+    ModeInfo(found);
+    r.x.ax = 0x4F02; r.x.bx = found;
+    int86(0x10, &r, &r);
+    if (r.x.ax != 0x004F) return FALSE;
+    ScreenW = Mode.W; ScreenH = Mode.H;
+    Pitch = Mode.Pitch ? Mode.Pitch : (WORD)Mode.W;
+    WinSeg = Mode.SegA ? Mode.SegA : 0xA000;
+    BankStep = Mode.Gran ? (WORD)(64 / Mode.Gran) : 1;
+    CurBank = -1;
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+    GfxPalette();
+    return TRUE;
+}
+
+void GfxText(void)
+{
+    union REGS r;
+    r.x.ax = 0x0003;
+    int86(0x10, &r, &r);
+}
+
+static void SetBank(int b)
+{
+    union REGS r;
+    if (b == CurBank) return;
+    CurBank = b;
+    r.x.ax = 0x4F05; r.x.bx = 0; r.x.dx = (WORD)(b * BankStep);
+    int86(0x10, &r, &r);
+}
+
+/* ------------------------------------------------------------------ the palette */
+void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b)
+{
+    outp(0x3C8, i);
+    outp(0x3C9, r >> 2); outp(0x3C9, g >> 2); outp(0x3C9, b >> 2);
+}
+
+static const BYTE Base16[16][3] = {
+    {0,0,0},{128,0,0},{0,128,0},{128,128,0},{0,0,128},{128,0,128},{0,128,128},{192,192,192},
+    {128,128,128},{255,0,0},{0,255,0},{255,255,0},{0,0,255},{255,0,255},{0,255,255},{255,255,255}
+};
+static BYTE PalR[256], PalG[256], PalB[256];
+
+void GfxPalette(void)
+{
+    int i;
+    for (i = 0; i < 256; i++) {
+        BYTE r, g, b;
+        if (i < 16) { r = Base16[i][0]; g = Base16[i][1]; b = Base16[i][2]; }
+        else if (i < C_GREYS) { int k = i - C_CUBE; r = (BYTE)(k / 36 * 51); g = (BYTE)(k / 6 % 6 * 51); b = (BYTE)(k % 6 * 51); }
+        else if (i < C_ANIM) { r = g = b = (BYTE)(8 + (i - C_GREYS) * 11); }
+        else { r = 0; g = 0; b = 0; }
+        PalR[i] = r; PalG[i] = g; PalB[i] = b;
+        SetPaletteEntry((BYTE)i, r, g, b);
+    }
+}
+
+BYTE NearestColor(BYTE r, BYTE g, BYTE b)
+{
+    int i, best = 0;
+    long bd = 0x7FFFFFFFL;
+    for (i = 0; i < C_ANIM; i++) {
+        long dr = (long)PalR[i] - r, dg = (long)PalG[i] - g, db = (long)PalB[i] - b;
+        long d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return (BYTE)best;
+}
+
+/* ------------------------------------------------------------------ drawing */
+void SetClip(RECT r)
+{
+    RECT s = MkRect(0, 0, ScreenW, ScreenH);
+    RectAnd(&Clip, &r, &s);
+}
+
+/* a run of pixels on one row, already clipped */
+static void Span(int x, int y, int w, BYTE c)
+{
+    DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = 0x10000UL - o;
+        int n = (DWORD)w < room ? w : (int)room;
+        SetBank((int)(off >> 16));
+        _fmemset(MK_FP(WinSeg, o), c, n);
+        w -= n; off += n;
+    }
+}
+
+void HLine(int x, int y, int w, BYTE c)
+{
+    int x1 = x + w;
+    if (y < Clip.y || y >= Clip.y + Clip.h) return;
+    if (x < Clip.x) x = Clip.x;
+    if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
+    if (x1 > x) Span(x, y, x1 - x, c);
+}
+
+void FillRect(int x, int y, int w, int h, BYTE c)
+{
+    RECT r = MkRect(x, y, w, h), o;
+    int j;
+    if (!RectAnd(&o, &r, &Clip)) return;
+    for (j = 0; j < o.h; j++) Span(o.x, o.y + j, o.w, c);
+}
+
+void PutPixel(int x, int y, BYTE c)
+{
+    DWORD off;
+    if (!RectHit(&Clip, x, y)) return;
+    off = (DWORD)y * Pitch + (DWORD)x;
+    SetBank((int)(off >> 16));
+    *(BYTE FAR *)MK_FP(WinSeg, (WORD)(off & 0xFFFF)) = c;
+}
+
+BYTE GetPixel(int x, int y)
+{
+    DWORD off;
+    if (x < 0 || y < 0 || x >= ScreenW || y >= ScreenH) return 0;
+    off = (DWORD)y * Pitch + (DWORD)x;
+    SetBank((int)(off >> 16));
+    return *(BYTE FAR *)MK_FP(WinSeg, (WORD)(off & 0xFFFF));
+}
+
+void VLine(int x, int y, int h, BYTE c) { FillRect(x, y, 1, h, c); }
+void FrameRect(int x, int y, int w, int h, BYTE c)
+{
+    HLine(x, y, w, c); HLine(x, y + h - 1, w, c);
+    VLine(x, y + 1, h - 2, c); VLine(x + w - 1, y + 1, h - 2, c);
+}
+
+void XorFrame(int x, int y, int w, int h)
+{
+    int i;
+    RECT old = Clip;
+    SetClip(MkRect(0, 0, ScreenW, ScreenH));
+    for (i = 0; i < w; i++) {
+        PutPixel(x + i, y, (BYTE)(GetPixel(x + i, y) ^ 0x0F));
+        PutPixel(x + i, y + 1, (BYTE)(GetPixel(x + i, y + 1) ^ 0x0F));
+        PutPixel(x + i, y + h - 1, (BYTE)(GetPixel(x + i, y + h - 1) ^ 0x0F));
+        PutPixel(x + i, y + h - 2, (BYTE)(GetPixel(x + i, y + h - 2) ^ 0x0F));
+    }
+    for (i = 2; i < h - 2; i++) {
+        PutPixel(x, y + i, (BYTE)(GetPixel(x, y + i) ^ 0x0F));
+        PutPixel(x + 1, y + i, (BYTE)(GetPixel(x + 1, y + i) ^ 0x0F));
+        PutPixel(x + w - 1, y + i, (BYTE)(GetPixel(x + w - 1, y + i) ^ 0x0F));
+        PutPixel(x + w - 2, y + i, (BYTE)(GetPixel(x + w - 2, y + i) ^ 0x0F));
+    }
+    Clip = old;
+}
+
+void DotFrame(int x, int y, int w, int h, BYTE c)
+{
+    int i;
+    for (i = 0; i < w; i += 2) { PutPixel(x + i, y, c); PutPixel(x + i, y + h - 1, c); }
+    for (i = 0; i < h; i += 2) { PutPixel(x, y + i, c); PutPixel(x + w - 1, y + i, c); }
+}
+
+void Bevel(int x, int y, int w, int h, BOOL Sunken)
+{
+    if (!Sunken) {
+        HLine(x, y, w - 1, Sc.Face); VLine(x, y, h - 1, Sc.Face);
+        HLine(x + 1, y + 1, w - 3, Sc.Light); VLine(x + 1, y + 1, h - 3, Sc.Light);
+        HLine(x, y + h - 1, w, Sc.Dark); VLine(x + w - 1, y, h, Sc.Dark);
+        HLine(x + 1, y + h - 2, w - 2, Sc.Shadow); VLine(x + w - 2, y + 1, h - 2, Sc.Shadow);
+    } else {
+        HLine(x, y, w - 1, Sc.Shadow); VLine(x, y, h - 1, Sc.Shadow);
+        HLine(x + 1, y + 1, w - 3, Sc.Dark); VLine(x + 1, y + 1, h - 3, Sc.Dark);
+        HLine(x, y + h - 1, w, Sc.Light); VLine(x + w - 1, y, h, Sc.Light);
+        HLine(x + 1, y + h - 2, w - 2, Sc.Face); VLine(x + w - 2, y + 1, h - 2, Sc.Face);
+    }
+}
+
+void Bevel1(int x, int y, int w, int h, BOOL Sunken)
+{
+    BYTE a = Sunken ? Sc.Shadow : Sc.Light, b = Sunken ? Sc.Light : Sc.Shadow;
+    HLine(x, y, w - 1, a); VLine(x, y, h - 1, a);
+    HLine(x, y + h - 1, w, b); VLine(x + w - 1, y, h, b);
+}
+
+void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
+{
+    int x1 = x + w, skip = 0;
+    DWORD off;
+    if (y < Clip.y || y >= Clip.y + Clip.h) return;
+    if (x < Clip.x) { skip = Clip.x - x; x = Clip.x; }
+    if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
+    if (x1 <= x) return;
+    Src += skip;
+    w = x1 - x;
+    off = (DWORD)y * Pitch + (DWORD)x;
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = 0x10000UL - o;
+        int n = (DWORD)w < room ? w : (int)room, i;
+        BYTE FAR *d = (BYTE FAR *)MK_FP(WinSeg, o);
+        SetBank((int)(off >> 16));
+        if (!Clear) _fmemcpy(d, Src, n);
+        else for (i = 0; i < n; i++) if (Src[i] != C_CLEAR) d[i] = Src[i];
+        Src += n; w -= n; off += n;
+    }
+}
+
+void ReadRow(int x, int y, int w, BYTE FAR *Dst)
+{
+    DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = 0x10000UL - o;
+        int n = (DWORD)w < room ? w : (int)room;
+        SetBank((int)(off >> 16));
+        _fmemcpy(Dst, MK_FP(WinSeg, o), n);
+        Dst += n; w -= n; off += n;
+    }
+}
+
+void Line(int x0, int y0, int x1, int y1, BYTE c)
+{
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        int e2;
+        PutPixel(x0, y0, c);
+        if (x0 == x1 && y0 == y1) break;
+        e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+void Ellipse(int x, int y, int w, int h, BYTE c, BOOL Filled)
+{
+    long a = w / 2, b = h / 2, cx = x + a, cy = y + b;
+    long px, py, a2 = a * a, b2 = b * b;
+    if (a <= 0 || b <= 0) { FillRect(x, y, MAX(w, 1), MAX(h, 1), c); return; }
+    for (py = -b; py <= b; py++) {
+        /* the half-width of this row: a * sqrt(1 - py^2 / b^2) */
+        long t = a2 - a2 * py * py / b2, lo = 0, hi = a;
+        while (lo < hi) { long m = (lo + hi + 1) / 2; if (m * m <= t) lo = m; else hi = m - 1; }
+        px = lo;
+        if (Filled) HLine((int)(cx - px), (int)(cy + py), (int)(2 * px + 1), c);
+        else {
+            PutPixel((int)(cx - px), (int)(cy + py), c);
+            PutPixel((int)(cx + px), (int)(cy + py), c);
+        }
+    }
+    if (!Filled) {      /* the top and bottom need filling in where the curve is flat */
+        for (px = -a; px <= a; px++) {
+            long t = b2 - b2 * px * px / a2, lo = 0, hi = b;
+            while (lo < hi) { long m = (lo + hi + 1) / 2; if (m * m <= t) lo = m; else hi = m - 1; }
+            PutPixel((int)(cx + px), (int)(cy - lo), c);
+            PutPixel((int)(cx + px), (int)(cy + lo), c);
+        }
+    }
+}
+
+/* scanline flood fill, inside Area (screen coordinates) */
+void FloodFill(int x, int y, BYTE c, RECT Area)
+{
+    static int stack[1200][2];
+    int sp = 0;
+    BYTE old;
+    RECT keep = Clip;
+    if (!RectHit(&Area, x, y)) return;
+    old = GetPixel(x, y);
+    if (old == c) return;
+    SetClip(Area);
+    stack[sp][0] = x; stack[sp][1] = y; sp++;
+    while (sp > 0) {
+        int lx, rx, i;
+        sp--;
+        x = stack[sp][0]; y = stack[sp][1];
+        if (GetPixel(x, y) != old) continue;
+        lx = x; rx = x;
+        while (lx > Area.x && GetPixel(lx - 1, y) == old) lx--;
+        while (rx < Area.x + Area.w - 1 && GetPixel(rx + 1, y) == old) rx++;
+        HLine(lx, y, rx - lx + 1, c);
+        for (i = -1; i <= 1; i += 2) {
+            int ny = y + i, xx;
+            BOOL in = FALSE;
+            if (ny < Area.y || ny >= Area.y + Area.h) continue;
+            for (xx = lx; xx <= rx; xx++) {
+                BOOL m = GetPixel(xx, ny) == old;
+                if (m && !in && sp < 1200) { stack[sp][0] = xx; stack[sp][1] = ny; sp++; }
+                in = m;
+            }
+        }
+    }
+    Clip = keep;
+}
+
+/* ------------------------------------------------------------------ pictures */
+void DrawPic(const PIC *p, int x, int y)
+{
+    int j;
+    if (!p->Bits) return;
+    for (j = 0; j < p->H; j++) BlitRow(x, y + j, p->W, p->Bits + (DWORD)j * p->W, TRUE);
+}
+
+void DrawPicDim(const PIC *p, int x, int y, BYTE Tint)
+{
+    int i, j;
+    static BYTE row[64];
+    if (!p->Bits || p->W > 64) return;
+    for (j = 0; j < p->H; j++) {
+        const BYTE FAR *s = p->Bits + (DWORD)j * p->W;
+        for (i = 0; i < p->W; i++) row[i] = s[i] != C_CLEAR && ((i + j) & 1) ? Tint : s[i];
+        BlitRow(x, y + j, p->W, (BYTE FAR *)row, TRUE);
+    }
+}
+
+/* ------------------------------------------------------------------ text */
+int TextWidthN(const FONT *f, const char *s, int n)
+{
+    int w = 0;
+    for (; n > 0 && *s; s++, n--) w += f->Width[(BYTE)*s];
+    return w;
+}
+int TextWidth(const FONT *f, const char *s) { return TextWidthN(f, s, 0x7FFF); }
+
+static void Glyph(const FONT *f, int x, int y, BYTE ch, BYTE c)
+{
+    int w = f->Width[ch], bpr = (w + 7) / 8, j;
+    const BYTE FAR *g = f->Bits + f->Offset[ch];
+    if (!w || x >= Clip.x + Clip.w || x + w <= Clip.x || y >= Clip.y + Clip.h || y + f->Height <= Clip.y) return;
+    for (j = 0; j < f->Height; j++, g += bpr) {
+        int i = 0;
+        while (i < w) {
+            int run;
+            if (!(g[i >> 3] & (0x80 >> (i & 7)))) { i++; continue; }
+            run = i;
+            while (i < w && (g[i >> 3] & (0x80 >> (i & 7)))) i++;
+            HLine(x + run, y + j, i - run, c);
+        }
+    }
+}
+
+void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
+{
+    if (!f->Bits) return;
+    for (; n > 0 && *s; s++, n--) {
+        Glyph(f, x, y, (BYTE)*s, c);
+        x += f->Width[(BYTE)*s];
+        if (x >= Clip.x + Clip.w) break;
+    }
+}
+void DrawText(const FONT *f, int x, int y, const char *s, BYTE c) { DrawTextN(f, x, y, s, 0x7FFF, c); }
+
+void DrawTextScaled(const FONT *f, int x, int y, const char *s, BYTE c, int Scale)
+{
+    for (; *s; s++) {
+        BYTE ch = (BYTE)*s;
+        int w = f->Width[ch], bpr = (w + 7) / 8, i, j;
+        const BYTE FAR *g = f->Bits + f->Offset[ch];
+        for (j = 0; j < f->Height; j++, g += bpr)
+            for (i = 0; i < w; i++) if (g[i >> 3] & (0x80 >> (i & 7))) FillRect(x + i * Scale, y + j * Scale, Scale, Scale, c);
+        x += w * Scale;
+    }
+}
+
+void DrawTextFit(const FONT *f, int x, int y, const char *s, BYTE c, int MaxW)
+{
+    int n = (int)strlen(s), dots = TextWidth(f, "...");
+    if (TextWidth(f, s) <= MaxW) { DrawText(f, x, y, s, c); return; }
+    while (n > 0 && TextWidthN(f, s, n) + dots > MaxW) n--;
+    DrawTextN(f, x, y, s, n, c);
+    DrawText(f, x + TextWidthN(f, s, n), y, "...", c);
+}
+
+void DrawTextCenter(const FONT *f, RECT r, const char *s, BYTE c)
+{
+    DrawText(f, r.x + (r.w - TextWidth(f, s)) / 2, r.y + (r.h - f->Height) / 2, s, c);
+}
+
+/* words wrapped to r.w; '\n' starts a new line */
+int DrawTextWrap(const FONT *f, RECT r, const char *s, BYTE c, BOOL Draw)
+{
+    int y = r.y;
+    while (*s) {
+        int n = 0, last = 0;
+        while (s[n] && s[n] != '\n') {
+            if (s[n] == ' ') last = n;
+            if (TextWidthN(f, s, n + 1) > r.w) { if (last) n = last; break; }
+            n++;
+        }
+        if (!n && s[0] && s[0] != '\n') n = 1;
+        if (Draw) DrawTextN(f, r.x, y, s, n, c);
+        y += f->Height + 1;
+        s += n;
+        if (*s == ' ' || *s == '\n') s++;
+    }
+    return y - r.y;
+}
+
+/* "&File": draws "File" with the F underlined */
+void DrawUnderline(const FONT *f, int x, int y, const char *s, BYTE c)
+{
+    const char *amp = strchr(s, '&');
+    if (!amp) { DrawText(f, x, y, s, c); return; }
+    DrawTextN(f, x, y, s, (int)(amp - s), c);
+    x += TextWidthN(f, s, (int)(amp - s));
+    if (amp[1]) {
+        int w = f->Width[(BYTE)amp[1]];
+        DrawTextN(f, x, y, amp + 1, 1, c);
+        HLine(x, y + f->Ascent + 1, w - 1, c);
+        DrawText(f, x + w, y, amp + 2, c);
+    }
+}
+
+/* ------------------------------------------------------------------ the mouse cursor */
+int MouseX, MouseY, MouseButtons;
+static int CursorDepth = 1, CursorX, CursorY, CursorShape;
+static BYTE Under[20 * 16];
+static BOOL HaveMouse;
+
+/* 16 x 20: '.' see-through, 'X' black, 'o' white */
+static const char * const Shapes[CUR_COUNT][21] = {
+    {   /* the arrow */
+        "Xo..............", "XXo.............", "XoXo............", "XooXo...........", "XoooXo..........",
+        "XooooXo.........", "XoooooXo........", "XooooooXo.......", "XoooooooXo......", "XooooooooXo.....",
+        "XoooooXXXXXo....", "XooXooXo........", "XoXoXooXo.......", "XXo.XooXo.......", "Xo...XooXo......",
+        "o....XooXo......", ".....XXXX.......", "................", "................", "................", "00" },
+    {   /* the hourglass */
+        "XXXXXXXXXXXo....", "XoooooooooXo....", ".XoooooooXo.....", ".XoXoXoXoXo.....", ".XooXoXoXoo.....",
+        "..XooXoXo.......", "...XooXo........", "....XoXo........", "....XooXo.......", "...XooooXo......",
+        "..XooooooXo.....", ".XooooXoooXo....", ".XoooXoXooXo....", ".XooXoXoXoXo....", "XoooooooooXo....",
+        "XXXXXXXXXXXo....", "................", "................", "................", "................", "00" },
+    {   /* the I-beam */
+        "XXX.XXX.........", "...X............", "...X............", "...X............", "...X............",
+        "...X............", "...X............", "...X............", "...X............", "...X............",
+        "...X............", "...X............", "...X............", "...X............", "XXX.XXX.........",
+        "................", "................", "................", "................", "................", "37" },
+    {   /* left-right */
+        "................", "................", "................", "................", "...X......X.....",
+        "..XX......XX....", ".XoXXXXXXXXoX...", "XoooooooooooX...", ".XoXXXXXXXXoX...", "..XX......XX....",
+        "...X......X.....", "................", "................", "................", "................",
+        "................", "................", "................", "................", "................", "C7" },
+    {   /* up-down */
+        "....X...........", "...XoX..........", "..XoooX.........", ".XXXoXXX........", "...XoX..........",
+        "...XoX..........", "...XoX..........", "...XoX..........", "...XoX..........", "...XoX..........",
+        ".XXXoXXX........", "..XoooX.........", "...XoX..........", "....X...........", "................",
+        "................", "................", "................", "................", "................", "46" },
+    {   /* diagonal \ */
+        "XXXXXX..........", "XooooX..........", "XoooX...........", "XooXoX..........", "XoX.XoX.........",
+        "XX...XoX........", ".......XoX...XX.", "........XoX.XoX.", ".........XoXooX.", "..........XoooX.",
+        ".........XooooX.", ".........XXXXXX.", "................", "................", "................",
+        "................", "................", "................", "................", "................", "75" },
+    {   /* diagonal / */
+        ".........XXXXXX.", ".........XooooX.", "..........XoooX.", ".........XoXooX.", "........XoX.XoX.",
+        ".......XoX...XX.", "XX...XoX........", "XoX.XoX.........", "XooXoX..........", "XoooX...........",
+        "XooooX..........", "XXXXXX..........", "................", "................", "................",
+        "................", "................", "................", "................", "................", "75" },
+    {   /* crosshair */
+        ".......X........", ".......X........", ".......X........", ".......X........", ".......X........",
+        ".......X........", "................", "XXXXXX...XXXXXX.", "................", ".......X........",
+        ".......X........", ".......X........", ".......X........", ".......X........", ".......X........",
+        "................", "................", "................", "................", "................", "77" },
+};
+
+static void HotSpot(int Shape, int *hx, int *hy)
+{
+    const char *h = Shapes[Shape][20];
+    *hx = h[0] >= 'A' ? h[0] - 'A' + 10 : h[0] - '0';
+    *hy = h[1] >= 'A' ? h[1] - 'A' + 10 : h[1] - '0';
+}
+
+static void CursorDraw(void)
+{
+    int i, j, hx, hy;
+    RECT keep = Clip;
+    HotSpot(CursorShape, &hx, &hy);
+    CursorX = MouseX - hx; CursorY = MouseY - hy;
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+    for (j = 0; j < 20; j++) {
+        int y = CursorY + j;
+        if (y < 0 || y >= ScreenH) continue;
+        for (i = 0; i < 16; i++) {
+            int x = CursorX + i;
+            char p = Shapes[CursorShape][j][i];
+            if (x < 0 || x >= ScreenW) continue;
+            Under[j * 16 + i] = GetPixel(x, y);
+            if (p == 'X') PutPixel(x, y, C_BLACK);
+            else if (p == 'o') PutPixel(x, y, C_WHITE);
+        }
+    }
+    Clip = keep;
+}
+
+static void CursorErase(void)
+{
+    int i, j;
+    RECT keep = Clip;
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+    for (j = 0; j < 20; j++)
+        for (i = 0; i < 16; i++)
+            if (Shapes[CursorShape][j][i] != '.') PutPixel(CursorX + i, CursorY + j, Under[j * 16 + i]);
+    Clip = keep;
+}
+
+void CursorHide(void) { if (CursorDepth++ == 0) CursorErase(); }
+void CursorShow(void) { if (CursorDepth > 0 && --CursorDepth == 0) CursorDraw(); }
+void CursorSet(int Shape)
+{
+    if (Shape == CursorShape) return;
+    CursorHide();
+    CursorShape = Shape;
+    CursorShow();
+}
+
+BOOL MouseInit(void)
+{
+    union REGS r;
+    r.x.ax = 0;
+    int86(0x33, &r, &r);
+    HaveMouse = r.x.ax == 0xFFFF;
+    if (!HaveMouse) return FALSE;
+    r.x.ax = 7; r.x.cx = 0; r.x.dx = ScreenW - 1; int86(0x33, &r, &r);
+    r.x.ax = 8; r.x.cx = 0; r.x.dx = ScreenH - 1; int86(0x33, &r, &r);
+    r.x.ax = 4; r.x.cx = ScreenW / 2; r.x.dx = ScreenH / 2; int86(0x33, &r, &r);
+    r.x.ax = 0x0F; r.x.cx = 8; r.x.dx = 8; int86(0x33, &r, &r);     /* mickeys per 8 pixels */
+    MouseX = ScreenW / 2; MouseY = ScreenH / 2;
+    return TRUE;
+}
+
+void MouseRead(void)
+{
+    union REGS r;
+    int x, y;
+    if (!HaveMouse) return;
+    r.x.ax = 3;
+    int86(0x33, &r, &r);
+    x = r.x.cx; y = r.x.dx;
+    MouseButtons = r.x.bx & 3;
+    if (x != MouseX || y != MouseY) {
+        if (CursorDepth == 0) { CursorErase(); MouseX = x; MouseY = y; CursorDraw(); }
+        else { MouseX = x; MouseY = y; }
+    }
+}
+
+int KeyRead(void)
+{
+    unsigned k;
+    if (!_bios_keybrd(_NKEYBRD_READY)) return 0;
+    k = _bios_keybrd(_NKEYBRD_READ);
+    if ((k & 0xFF) == 0xE0) k &= 0xFF00;       /* the grey keys */
+    return (int)k;
+}
+
+int KeyShift(void) { return *(BYTE FAR *)MK_FP(0x40, 0x17); }
+DWORD Ticks(void) { return *(volatile DWORD FAR *)MK_FP(0x40, 0x6C); }

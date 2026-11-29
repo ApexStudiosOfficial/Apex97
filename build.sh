@@ -1,0 +1,47 @@
+#!/bin/bash
+# build.sh - builds Apex97: APEX97.EXE (the desktop and its programs), SETUP.EXE (the Setup Wizard),
+# the pictures and fonts, then the floppy disks and a zip of them.
+#
+#   ./tools/get-toolchain.sh     once (OpenWatcom and UPX into ./toolchain)
+#   ./build.sh                   everything, into build/
+set -e
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+VERSION=1.0
+[ "$1" = clean ] && { rm -rf build; exit 0; }
+TOOLS="${TOOLS:-$ROOT/toolchain}"
+export WATCOM="$TOOLS/ow" PATH="$TOOLS/ow/binl64:$TOOLS/upx:$PATH" INCLUDE="$TOOLS/ow/h"
+for t in wcc wlink upx python3; do command -v $t >/dev/null || { echo "build.sh: $t is missing (run tools/get-toolchain.sh)"; exit 1; }; done
+OBJ=build/obj; OUT=build/files; DISKS=build/disks
+rm -rf build && mkdir -p $OBJ $OUT $DISKS
+echo "Apex97 $VERSION"
+echo "  pictures and fonts"
+python3 -W ignore tools/mkassets.py $OUT >/dev/null
+CFLAGS="-q -bt=dos -ml -os -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
+COMMON="gfx wm res sound"
+PROGRAM="shell explorer notepad paint calc cpanel run"
+echo "  compiling"
+for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
+wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
+wlink system dos option quiet option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
+upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE >/dev/null
+cp disks/README.TXT $OUT/ && sed -i 's/\r*$/\r/' $OUT/README.TXT
+cp COPYING $OUT/COPYING
+echo "  floppy disks"
+S=$OBJ/stage && mkdir -p $S && cp $OUT/* $S/
+echo "Apex97 $VERSION Disk 1" > $S/DISK1.TAG
+echo "Apex97 $VERSION Disk 2" > $S/DISK2.TAG
+# what Setup installs, disk by disk (Disk 1 also has Setup itself)
+DISK1="APEX97.RES README.TXT"
+DISK2="APEX97.EXE LOGO.SYS LOGOS.SYS LOGOW.SYS"
+{
+    echo "; SETUP.INF - the Apex97 $VERSION files: disk,name,size"
+    echo "[files]"
+    for f in $DISK1; do echo "1,$f,$(stat -c %s $S/$f)"; done
+    for f in $DISK2; do echo "2,$f,$(stat -c %s $S/$f)"; done
+} | sed 's/$/\r/' > $S/SETUP.INF
+python3 tools/mkfloppy.py $DISKS/APEX97_1.IMG --label "APEX97 1" $S/DISK1.TAG $S/SETUP.EXE $S/SETUP.INF $S/SETUPBG.SYS $S/COPYING $(for f in $DISK1; do echo $S/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEX97_2.IMG --label "APEX97 2" $S/DISK2.TAG $(for f in $DISK2; do echo $S/$f; done)
+cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT
+( cd $DISKS && rm -f ../Apex97-$VERSION-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex97-$VERSION-Floppies.zip APEX97_1.IMG APEX97_2.IMG README.TXT )
+echo "Done: build/disks/APEX97_1.IMG, APEX97_2.IMG and build/Apex97-$VERSION-Floppies.zip"
