@@ -149,8 +149,8 @@ static void OpenDisplay(void)
     AddCtrl(w, CT_LABEL, 0, 202, 166, 60, 16, "&Scheme:");
     c = AddCtrl(w, CT_COMBO, 11, 202, 182, 156, 22, ""); c->Items = SchemeNames; c->Count = 5; c->Value = Set.Scheme;
     AddCtrl(w, CT_GROUP, 0, 192, 212, 176, 50, "Screen area");
-    c = AddCtrl(w, CT_RADIO, 30, 200, 230, 82, 18, "640 by 480"); c->Value = Set.Width == 640;
-    c = AddCtrl(w, CT_RADIO, 31, 284, 230, 82, 18, "800 by 600"); c->Value = Set.Width == 800;
+    c = AddCtrl(w, CT_RADIO, 30, 200, 230, 82, 18, "640 x 480"); c->Value = Set.Width == 640;
+    c = AddCtrl(w, CT_RADIO, 31, 284, 230, 82, 18, "800 x 600"); c->Value = Set.Width == 800;
     AddCtrl(w, CT_BUTTON, ID_OK, 120, 344, 76, 23, "OK")->Flags |= CF_DEFAULT;
     AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 344, 76, 23, "Cancel");
     AddCtrl(w, CT_BUTTON, 3, 288, 344, 76, 23, "&Apply");

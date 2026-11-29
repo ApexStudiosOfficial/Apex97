@@ -17,6 +17,7 @@ rm -rf build && mkdir -p $OBJ $OUT $DISKS
 echo "Apex97 $VERSION"
 echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
+python3 tools/mksounds.py $OUT
 CFLAGS="-q -bt=dos -ml -os -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
 COMMON="gfx wm res sound"
 PROGRAM="shell explorer notepad paint calc cpanel run"
@@ -33,7 +34,7 @@ echo "Apex97 $VERSION Disk 1" > $S/DISK1.TAG
 echo "Apex97 $VERSION Disk 2" > $S/DISK2.TAG
 # what Setup installs, disk by disk (Disk 1 also has Setup itself)
 DISK1="APEX97.RES README.TXT"
-DISK2="APEX97.EXE LOGO.SYS LOGOS.SYS LOGOW.SYS"
+DISK2="APEX97.EXE APEX97.SND LOGO.SYS LOGOS.SYS LOGOW.SYS LOGO8.SYS LOGOS8.SYS LOGOW8.SYS"
 {
     echo "; SETUP.INF - the Apex97 $VERSION files: disk,name,size"
     echo "[files]"

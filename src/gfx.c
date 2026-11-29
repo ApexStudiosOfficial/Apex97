@@ -124,6 +124,7 @@ static const BYTE Base16[16][3] = {
     {128,128,128},{255,0,0},{0,255,0},{255,255,0},{0,0,255},{255,0,255},{0,255,255},{255,255,255}
 };
 static BYTE PalR[256], PalG[256], PalB[256];
+BOOL PalHold;            /* TRUE: GfxPalette only works the colours out (the screen is fading in) */
 
 void GfxPalette(void)
 {
@@ -135,8 +136,15 @@ void GfxPalette(void)
         else if (i < C_ANIM) { r = g = b = (BYTE)(8 + (i - C_GREYS) * 11); }
         else { r = 0; g = 0; b = 0; }
         PalR[i] = r; PalG[i] = g; PalB[i] = b;
-        SetPaletteEntry((BYTE)i, r, g, b);
+        if (!PalHold) SetPaletteEntry((BYTE)i, r, g, b);
     }
+}
+
+/* the palette faded: Level 0 (black) .. 16 (full) */
+void GfxPaletteLevel(int Level)
+{
+    int i;
+    for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, (BYTE)(PalR[i] * Level / 16), (BYTE)(PalG[i] * Level / 16), (BYTE)(PalB[i] * Level / 16));
 }
 
 BYTE NearestColor(BYTE r, BYTE g, BYTE b)
@@ -593,6 +601,10 @@ void CursorSet(int Shape)
     CursorShow();
 }
 
+/* The pointer moves by the mouse's own counts (INT 33h function 0Bh) rather than by the position the
+   driver works out: in a VESA mode the driver doesn't know, it rounds that to a text-mode grid of 8 pixels
+   and keeps to a range it chose itself. So Apex97 adds up the movement itself, pixel by pixel. */
+static int MouseFracX, MouseFracY;
 BOOL MouseInit(void)
 {
     union REGS r;
@@ -600,22 +612,36 @@ BOOL MouseInit(void)
     int86(0x33, &r, &r);
     HaveMouse = r.x.ax == 0xFFFF;
     if (!HaveMouse) return FALSE;
+    CursorHide();                               /* it may be on the screen already: moved, not copied */
     r.x.ax = 7; r.x.cx = 0; r.x.dx = ScreenW - 1; int86(0x33, &r, &r);
     r.x.ax = 8; r.x.cx = 0; r.x.dx = ScreenH - 1; int86(0x33, &r, &r);
-    r.x.ax = 4; r.x.cx = ScreenW / 2; r.x.dx = ScreenH / 2; int86(0x33, &r, &r);
-    r.x.ax = 0x0F; r.x.cx = 8; r.x.dx = 8; int86(0x33, &r, &r);     /* mickeys per 8 pixels */
+    r.x.ax = 0x0B; int86(0x33, &r, &r);         /* forget any movement so far */
     MouseX = ScreenW / 2; MouseY = ScreenH / 2;
+    MouseFracX = MouseFracY = 0;
+    CursorShow();
     return TRUE;
 }
+
+BOOL MousePresent(void) { return HaveMouse; }
+
+/* one pixel a count: the mouse driver (and the PS/2 mouse itself) already speeds up quick moves */
+static int Accel(int d, int *frac) { (void)frac; return d; }
 
 void MouseRead(void)
 {
     union REGS r;
     int x, y;
     if (!HaveMouse) return;
+    r.x.ax = 0x0B;
+    int86(0x33, &r, &r);
+    x = MouseX + Accel((short)r.x.cx, &MouseFracX);
+    y = MouseY + Accel((short)r.x.dx, &MouseFracY);
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= ScreenW) x = ScreenW - 1;
+    if (y >= ScreenH) y = ScreenH - 1;
     r.x.ax = 3;
     int86(0x33, &r, &r);
-    x = r.x.cx; y = r.x.dx;
     MouseButtons = r.x.bx & 3;
     if (x != MouseX || y != MouseY) {
         if (CursorDepth == 0) { CursorErase(); MouseX = x; MouseY = y; CursorDraw(); }

@@ -19,6 +19,11 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
 
 All of Apex97's pictures, icons and tunes are its own, drawn by `tools/mkassets.py`; the fonts are made from DejaVu Sans and Serif.
 
+Sound: Apex97's own digital sounds (start-up, shut-down, ding, error, in `APEX97.SND`, made by
+`tools/mksounds.py` from sine waves) play on a Sound Blaster 16, Pro or 2.0, found from `BLASTER` or the
+card itself. In VirtualBox set the Audio Controller to SoundBlaster 16; in VMware use
+`sound.virtualDev = "sb16"`; in QEMU `-device sb16`. Without one, short tunes play on the PC speaker.
+
 ## Installing
 
 Install APEX-DOS first. Then put `APEX97_1.IMG` in drive A:, type `A:SETUP` at the `C:\>` prompt, and follow the wizard. It asks for

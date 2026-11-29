@@ -12,6 +12,12 @@ What you need
 - A Super VGA card with VESA 256-colour modes: VirtualBox, VMware, QEMU,
   86Box/PCem with an S3 or Cirrus card, and Apex Internal PC all have one.
 - A mouse (APEX-DOS Setup loads the CTMOUSE driver).
+- For sound: a Sound Blaster (16, Pro or 2.0) or a card that works like one.
+  In VirtualBox, set the VM's Audio Controller to "SoundBlaster 16"
+  (Settings, Audio); in VMware, add  sound.virtualDev = "sb16"  to the .vmx;
+  in QEMU, add  -device sb16 ; in 86Box/PCem, pick a Sound Blaster.
+  Without one, Apex97 plays its sounds on the PC speaker, which most virtual
+  machines keep silent.
 
 Installing
 ----------

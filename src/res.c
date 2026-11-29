@@ -135,20 +135,52 @@ static FILE *PicOpen(const char *Name, PICHDR *h)
     if (strchr(Name, '\\')) strcpy(path, Name); else sprintf(path, "%s\\%s", HomeDir, Name);
     f = fopen(path, "rb");
     if (!f) return NULL;
-    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97LOGO2", 8) || fread(h, sizeof(*h), 1, f) != 1 || h->W > 640 || !h->Scale) { fclose(f); return NULL; }
+    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97LOGO2", 8) || fread(h, sizeof(*h), 1, f) != 1 || h->W > 800 || !h->Scale) { fclose(f); return NULL; }
     return f;
 }
 
 static int LogoBar;         /* the logo's moving strip: its palette is turned */
 static BYTE BarPal[16][3];
+static PICHDR LogoHdr;      /* the screen showing now: its palette, for fading */
+static int LogoLevel = 16, LogoStep;
 
+static void LogoPalette(void)
+{
+    int k;
+    BYTE *p = LogoHdr.Pal;
+    if (LogoHdr.Flags & 2) return;
+    for (k = 0; k < 240; k++, p += 3) SetPaletteEntry((BYTE)k, (BYTE)(p[0] * LogoLevel / 16), (BYTE)(p[1] * LogoLevel / 16), (BYTE)(p[2] * LogoLevel / 16));
+    LogoTick(LogoStep);
+}
+
+/* the logo's colours from Level 0 (black) to 16 (full), a step a tick: To < the level now fades out */
+void LogoFade(int To)
+{
+    while (LogoLevel != To) {
+        DWORD t = Ticks();
+        LogoLevel += To > LogoLevel ? 1 : -1;
+        LogoPalette();
+        LogoStep++;
+        while (Ticks() == t) ;
+    }
+}
+
+/* a start-up or shut-down screen: from HomeDir; at 800 x 600 the larger one (LOGO8.SYS...) fills the
+   screen. It comes up out of black. */
 BOOL ShowLogo(const char *Name)
 {
     static PICHDR h;
     static LZ z;
     static BYTE row[640], wide[1280];
-    FILE *f = PicOpen(Name, &h);
+    FILE *f = NULL;
     int y, i, ox, oy;
+    if (ScreenW >= 800) {
+        char big[16], *dot;
+        strcpy(big, Name);
+        dot = strchr(big, '.');
+        if (dot) { memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(big, &h); }
+    }
+    if (!f) f = PicOpen(Name, &h);
     if (!f) return FALSE;
     memset(&z, 0, sizeof(z));
     z.F = f;
@@ -163,14 +195,12 @@ BOOL ShowLogo(const char *Name)
         for (k = 0; k < h.Scale; k++) BlitRow(ox, oy + y * h.Scale + k, h.W * h.Scale, h.Scale == 2 ? (BYTE FAR *)wide : (BYTE FAR *)row, FALSE);
     }
     fclose(f);
-    if (!(h.Flags & 2)) for (i = 1; i <= 8; i++) {        /* fade in */
-        DWORD t = Ticks();
-        int k;
-        for (k = 0; k < 256; k++) SetPaletteEntry((BYTE)k, (BYTE)(h.Pal[k * 3] * i / 8), (BYTE)(h.Pal[k * 3 + 1] * i / 8), (BYTE)(h.Pal[k * 3 + 2] * i / 8));
-        while (Ticks() == t) ;
-    }
+    LogoHdr = h;
     LogoBar = h.Flags & 1;
     for (i = 0; i < 16; i++) { BarPal[i][0] = h.Pal[(240 + i) * 3]; BarPal[i][1] = h.Pal[(240 + i) * 3 + 1]; BarPal[i][2] = h.Pal[(240 + i) * 3 + 2]; }
+    LogoLevel = 0; LogoStep = 0;
+    if (h.Flags & 2) LogoLevel = 16;
+    else LogoFade(16);          /* fade in: about a second */
     return TRUE;
 }
 
@@ -226,9 +256,10 @@ void LogoTick(int Step)
 {
     int i;
     if (!LogoBar) return;
+    LogoStep = Step;
     for (i = 0; i < 16; i++) {
         int k = (i + 16 - Step % 16) % 16;
-        SetPaletteEntry((BYTE)(240 + i), BarPal[k][0], BarPal[k][1], BarPal[k][2]);
+        SetPaletteEntry((BYTE)(240 + i), (BYTE)(BarPal[k][0] * LogoLevel / 16), (BYTE)(BarPal[k][1] * LogoLevel / 16), (BYTE)(BarPal[k][2] * LogoLevel / 16));
     }
 }
 

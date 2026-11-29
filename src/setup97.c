@@ -157,7 +157,7 @@ static void Rebuild(void)
         c = AddCtrl(Wiz, CT_CHECK, ID_AUTO, x, 74, 280, 18, "&Start Apex97 when the computer starts"); c->Value = AutoStart;
         AddCtrl(Wiz, CT_LABEL, 0, x + 18, 94, 262, 30, "Like Windows 95: the computer goes straight to the desktop. You can still use APEX-DOS.");
         c = AddCtrl(Wiz, CT_CHECK, ID_DOCS, x, 134, 280, 18, "Make a &My Documents folder (C:\\MYDOCS)"); c->Value = MakeDocs;
-        c = AddCtrl(Wiz, CT_CHECK, ID_SOUNDS, x, 160, 280, 18, "&Play sounds on the PC speaker"); c->Value = Sounds;
+        c = AddCtrl(Wiz, CT_CHECK, ID_SOUNDS, x, 160, 280, 18, "&Play sounds (Sound Blaster or the PC speaker)"); c->Value = Sounds;
         Buttons(TRUE, "&Next >", TRUE, TRUE);
         break;
     case PG_ANALYZE:
@@ -212,25 +212,26 @@ static BOOL HasVesa(char *Name)
 static void Analyze(void)
 {
     int i, k;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 6; i++) {
         char line[64] = "";
         union REGS r;
         for (k = 0; k < 20; k++) {
             DWORD t = Ticks();
-            Progress = i * 20 + k;
+            Progress = (i * 20 + k) * 5 / 6;
             InvalidateClient(Wiz, 170, 170, 300, 50);
             Pump();
             while (Ticks() == t) Pump();
         }
         switch (i) {
         case 0: { char n[64]; if (HasVesa(n)) sprintf(line, "Video: %s", n); else strcpy(line, "Video: no VESA Super VGA (Apex97 needs it)"); break; }
-        case 1: r.x.ax = 0; int86(0x33, &r, &r); strcpy(line, r.x.ax == 0xFFFF ? "Mouse: found" : "Mouse: none (load CTMOUSE)"); break;
+        case 1: strcpy(line, MousePresent() ? "Mouse: found" : "Mouse: none (load CTMOUSE)"); break;
         case 2: int86(0x12, &r, &r); sprintf(line, "Memory: %u KB conventional", r.x.ax); break;
         case 3: {
             struct diskfree_t d;
             if (_dos_getdiskfree(3, &d) == 0) sprintf(line, "Drive C: %lu KB free", (DWORD)d.avail_clusters * d.sectors_per_cluster * d.bytes_per_sector / 1024);
             else strcpy(line, "Drive C: not found");
             break; }
+        case 5: { const char *n = SoundCard(); if (n) sprintf(line, "Sound: %s", n); else strcpy(line, "Sound: PC speaker (no Sound Blaster found)"); break; }
         case 4: strcpy(line, access("C:\\APEXDOS", 0) == 0 ? "APEX-DOS: found in C:\\APEXDOS" : "APEX-DOS: not found on drive C"); break;
         }
         if (NFound < 6) strcpy(Found[NFound++], line);
@@ -423,7 +424,7 @@ static void WizCommand(WIN *w, int Id)
         }
         if (Page == PG_DONE) {
             Done = TRUE;
-            if (Restart) { GfxText(); Restart_(); }
+            if (Restart) { SoundDone(); GfxText(); Restart_(); }
             break;
         }
         SetPage(Page + 1);
@@ -464,7 +465,7 @@ int main(int argc, char **argv)
                    "VirtualBox, VMware, QEMU and PCem's S3 and Cirrus cards have it.\n");
             return 1;
         }
-        if (!ResLoad(res)) { GfxText(); printf("Apex97 Setup can't read %s.\n", res); return 1; }
+        if (!ResLoad(res)) { SoundDone(); GfxText(); printf("Apex97 Setup can't read %s.\n", res); return 1; }
     }
     ApplyScheme();
     Sc.Desktop = C_NAVY;
@@ -483,6 +484,7 @@ int main(int argc, char **argv)
     CursorShow();
     if (!MouseInit()) { /* the keyboard works too */ }
     RunLoop(&Done);
+    SoundDone();
     GfxText();
     printf(Page == PG_DONE ? "Apex97 Setup is complete. Restart the computer to start Apex97.\n" : "Apex97 Setup was cancelled.\n");
     return 0;

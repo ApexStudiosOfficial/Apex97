@@ -407,7 +407,7 @@ void RunDos(const char *Command)
     char *comspec = getenv("COMSPEC");
     CloseMenus();
     SettingsSave();
-    GfxText();
+    SoundDone(); GfxText();
     if (!Command) {
         printf("\nType EXIT and press ENTER to return to Apex97.\n\n");
         spawnl(P_WAIT, comspec ? comspec : "C:\\COMMAND.COM", comspec ? comspec : "C:\\COMMAND.COM", NULL);
@@ -426,6 +426,7 @@ static void Resume(void)
     if (!GfxInit(Set.Width) && !GfxInit(640)) { printf("Apex97 can't go back to the graphics screen.\n"); exit(1); }
     ApplyScheme();
     MouseInit();
+    SoundInit();
     WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }
@@ -437,6 +438,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     SettingsSave();
     CursorHide();
     sprintf(width, "%d", ScreenW);
+    SoundDone();
     if (spawnl(P_WAIT, Exe, Exe, "/APEX97", width, Arg ? Arg : "", NULL) < 0)
         MessageBox(NULL, "Apex97", "There isn't enough memory to start Apex Office 97.\n\nClose some windows and try again.", ICO_ERROR, MB_OK);
     GfxPalette();
@@ -455,6 +457,7 @@ void ShellResize(void)
     TaskbarWin->R = MkRect(0, ScreenH - TASKH, ScreenW, TASKH); WinLayout(TaskbarWin);
     for (i = 0; i < NWins; i++) {
         WIN *w = Wins[i];
+        if (w == DesktopWin || w == TaskbarWin) continue;      /* placed above */
         if (w->Maximized) { w->Maximized = FALSE; WinMaximize(w, TRUE); }
         else if (w->R.x + 40 > ScreenW || w->R.y + 20 > WorkArea.h) { w->R.x = 20; w->R.y = 20; WinLayout(w); }
     }
@@ -492,12 +495,16 @@ static void ShutDown(int How)
     }
     SettingsSave();
     CursorHide();
-    SoundPlayWait(SND_EXIT);
+    SoundPlay(SND_EXIT);
+    for (i = 15; i >= 0; i--) { DWORD t = Ticks(); GfxPaletteLevel(i); while (Ticks() == t) ; SoundTick(); }
+    SoundWait();
     ShowLogo("LOGOS.SYS");
     Wait(30);
-    if (How == 2) { GfxText(); exit(0); }               /* APEX-DOS mode */
-    if (How == 1) { GfxText(); Reboot(); }
+    if (How == 2) { LogoFade(0); SoundDone(); GfxText(); exit(0); }      /* APEX-DOS mode */
+    if (How == 1) { LogoFade(0); SoundDone(); GfxText(); Reboot(); }
+    LogoFade(0);
     ShowLogo("LOGOW.SYS");
+    SoundDone();
     PowerOff();
     for (;;) ;
 }
@@ -582,33 +589,45 @@ int main(int argc, char **argv)
     }
     {
         char path[96];
+        BOOL mouse;
         sprintf(path, "%s\\APEX97.RES", HomeDir);
-        if (logo && ShowLogo("LOGO.SYS"))
-            for (i = 0; i < 72; i++) { DWORD t = Ticks(); LogoTick(i); while (Ticks() == t) ; if (i == 4) ResLoad(path); }
-        if (!FontUi.Bits && !ResLoad(path)) { GfxText(); printf("Apex97 can't read %s.\n", path); return 1; }
+        SoundInit();
+        if (logo && ShowLogo("LOGO.SYS")) {             /* it fades in; the rest loads behind it */
+            DWORD until = Ticks() + 64;
+            ResLoad(path);
+            mouse = MouseInit();
+            for (i = 16; Ticks() < until; i++) { DWORD t = Ticks(); LogoTick(i); while (Ticks() == t) ; }
+            LogoFade(0);
+        } else mouse = MouseInit();
+        if (!FontUi.Bits && !ResLoad(path)) { SoundDone(); GfxText(); printf("Apex97 can't read %s.\n", path); return 1; }
+        /* the desktop is drawn while the screen is black, then comes up out of it with the sound */
+        PalHold = TRUE;
+        GfxPalette();
+        GfxPaletteLevel(0);
+        ApplyScheme();
+        WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
+        DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
+        DesktopWin->Paint = DeskPaint; DesktopWin->Mouse = DeskMouse; DesktopWin->Key = DeskKey; DesktopWin->Command = DeskCommand;
+        WinShow(DesktopWin);
+        TaskbarWin = WinCreate("Taskbar", -1, 0, ScreenH - TASKH, ScreenW, TASKH, WS_TOPMOST | WS_NOTASK);
+        TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
+        WinShow(TaskbarWin);
+        TaskTimer(TaskbarWin);
+        TaskbarChanged = TaskbarRepaint;
+        ShellHook = ShellKey;
+        Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+        Flush();
+        SoundPlay(SND_START);
+        for (i = 1; i <= 16; i++) { DWORD t = Ticks(); GfxPaletteLevel(i); while (Ticks() == t) ; SoundTick(); }
+        PalHold = FALSE;
+        GfxPalette();
+        CursorShow();
+        if (!mouse)
+            MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
     }
-    GfxPalette();
-    ApplyScheme();
-    SoundInit();
-    WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
-    DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
-    DesktopWin->Paint = DeskPaint; DesktopWin->Mouse = DeskMouse; DesktopWin->Key = DeskKey; DesktopWin->Command = DeskCommand;
-    WinShow(DesktopWin);
-    TaskbarWin = WinCreate("Taskbar", -1, 0, ScreenH - TASKH, ScreenW, TASKH, WS_TOPMOST | WS_NOTASK);
-    TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
-    WinShow(TaskbarWin);
-    TaskTimer(TaskbarWin);
-    TaskbarChanged = TaskbarRepaint;
-    ShellHook = ShellKey;
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
-    Flush();
-    CursorShow();
-    if (!MouseInit()) {
-        MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
-    }
-    SoundPlay(SND_START);
     OpenWelcome();
     RunLoop(&Quit);
+    SoundDone();
     GfxText();
     return 0;
 }

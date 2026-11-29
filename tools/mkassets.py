@@ -7,6 +7,7 @@
   LOGO.SYS     the picture while Apex97 starts (640 x 480, its own palette)
   LOGOS.SYS    "Please wait while your computer shuts down."
   LOGOW.SYS    "It's now safe to turn off your computer."
+  LOGO8.SYS, LOGOS8.SYS, LOGOW8.SYS  the same three for an 800 x 600 screen
 
   mkassets.py OUTDIR [--preview PNG]
 """
@@ -472,8 +473,9 @@ def neon_background(W_, H_, seed=97):
         px[x, y] = (max(0, min(255, r + k)), max(0, min(255, g + k)), max(0, min(255, b + k)))
     return img
 
-def boot_logo():
-    """drawn at 320 x 240 and doubled, then dithered: Apex97's start-up screen in the 1990s computer style"""
+def boot_logo(W2=320, H2=240):
+    """drawn at 320 x 240 (made W2 x H2: 400 x 300 for the 800 x 600 screen), dithered, then doubled:
+       Apex97's start-up screen in the 1990s computer style"""
     from PIL import ImageFilter
     W_, H_ = 320, 240
     img = neon_background(W_, H_)
@@ -511,23 +513,27 @@ def boot_logo():
     d.text((22, 140), 'Apex', font=heavy, fill=(0, 0, 0), stroke_width=2, stroke_fill=(0, 0, 0))
     d.text((214, 126), '97', font=thin, fill=(0, 0, 0), stroke_width=1, stroke_fill=(0, 0, 0))
     d.text((30, 204), 'on APEX-DOS  -  Version 1.0', font=sub, fill=(0, 0, 0))
+    if (W2, H2) != (W_, H_): img = img.resize((W2, H2), Image.LANCZOS)
     img = dither(img)
-    return img.resize((640, 480), Image.NEAREST)
+    return img.resize((W2 * 2, H2 * 2), Image.NEAREST)
 
-def shut_screen(lines, color, bg=(0, 0, 0)):
-    img = Image.new('RGB', (320, 240), bg)
+def shut_screen(lines, color, bg=(0, 0, 0), W_=320, H_=240):
+    """drawn W_ x H_ and doubled (320 x 240 for 640 x 480, 400 x 300 for 800 x 600)"""
+    k = W_ / 320
+    img = Image.new('RGB', (W_, H_), bg)
     d = ImageDraw.Draw(img)
     if bg != (0, 0, 0):
-        for y in range(240):
-            t = y / 240; d.line([0, y, 320, y], fill=(int(bg[0] * (1 - t * 0.5)), int(bg[1] * (1 - t * 0.3)), int(bg[2] + (60 * t))))
+        for y in range(H_):
+            t = y / H_; d.line([0, y, W_, y], fill=(int(bg[0] * (1 - t * 0.5)), int(bg[1] * (1 - t * 0.3)), int(bg[2] + (60 * t))))
     d.fontmode = '1'
-    f = ImageFont.truetype(FONTS + 'DejaVuSans-Bold.ttf', 16)
-    y = 112 - len(lines) * 10
+    f = ImageFont.truetype(FONTS + 'DejaVuSans-Bold.ttf', round(16 * k))
+    y = round((112 - len(lines) * 10) * k)
     for line in lines:
         tw = d.textlength(line, font=f)
-        d.text(((320 - tw) / 2 + 2, y + 2), line, font=f, fill=(0, 0, 0)); d.text(((320 - tw) / 2, y), line, font=f, fill=color); y += 22
-    mark(d, 145, 34, 30, shadow=(2, 2, (0, 0, 0)))
-    return dither(img).resize((640, 480), Image.NEAREST)
+        d.text(((W_ - tw) / 2 + 2, y + 2), line, font=f, fill=(0, 0, 0)); d.text(((W_ - tw) / 2, y), line, font=f, fill=color); y += round(22 * k)
+    ms = round(30 * k)
+    mark(d, (W_ - ms) // 2, round(34 * k), ms, shadow=(2, 2, (0, 0, 0)))
+    return dither(img).resize((W_ * 2, H_ * 2), Image.NEAREST)
 
 def setup_background():
     """Setup's backdrop (320 x 240, shown doubled): a dark blue, dithered, with faint Apex marks drifting
@@ -613,6 +619,10 @@ def main():
     screen_file(os.path.join(out, 'LOGO.SYS'), boot_logo(), bar=True)
     screen_file(os.path.join(out, 'LOGOS.SYS'), shut_screen(['Please wait while your computer', 'shuts down.'], (255, 255, 255), (8, 30, 90)))
     screen_file(os.path.join(out, 'LOGOW.SYS'), shut_screen(["It's now safe to turn off", 'your computer.'], (255, 160, 40)))
+    # the same, filling an 800 x 600 screen
+    screen_file(os.path.join(out, 'LOGO8.SYS'), boot_logo(400, 300), bar=True)
+    screen_file(os.path.join(out, 'LOGOS8.SYS'), shut_screen(['Please wait while your computer', 'shuts down.'], (255, 255, 255), (8, 30, 90), 400, 300))
+    screen_file(os.path.join(out, 'LOGOW8.SYS'), shut_screen(["It's now safe to turn off", 'your computer.'], (255, 160, 40), (0, 0, 0), 400, 300))
     if '--preview' in sys.argv:
         p = Image.new('RGB', (len(previews) * 36, 60), (0, 128, 128))
         for i, (a, b) in enumerate(previews):
