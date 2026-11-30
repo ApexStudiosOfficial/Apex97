@@ -241,6 +241,21 @@ def fonts_file(path):
     open(path, 'wb').write(head + idx + b''.join(blobs))
     return off
 
+# ------------------------------------------------------------------ Setup's backdrop
+def setup_backdrop():
+    W, H = 320, 240
+    im = Image.new('RGB', (W, H))
+    d = ImageDraw.Draw(im)
+    for y in range(H):        # a deep blue going to teal, top to bottom (dithered into the palette)
+        t = y / (H - 1)
+        d.line([(0, y), (W, y)], fill=(0, int(20 + 90 * t), int(110 + 40 * t)))
+    # the suite's four tiles, faint and large, in the bottom right
+    for k, c in enumerate(((50, 100, 220), (40, 160, 70), (250, 140, 30), (170, 40, 110))):
+        x, y = 214 + (k % 2) * 50, 134 + (k // 2) * 50
+        ov = Image.new('RGB', (46, 46), c)
+        im.paste(Image.blend(im.crop((x, y, x + 46, y + 46)), ov, 0.28), (x, y))
+    return im
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -249,6 +264,8 @@ def main():
         res += pic_chunk(5, i, 16, 16, quant(G[name]))
     open(os.path.join(out, 'OFFICE.RES'), 'wb').write(res)
     n = fonts_file(os.path.join(out, 'OFONTS.RES'))
+    from mkplus import wal_file          # (Setup's backdrop: a picture Apex97 stretches to the screen)
+    wal_file(os.path.join(out, 'OSETUPBG.WAL'), setup_backdrop())
     if '--preview' in sys.argv:
         p = Image.new('RGB', (len(TB) * 20 + 4, 22), (192, 192, 192))
         for i, name in enumerate(TB): p.paste(G[name], (4 + i * 20, 3), G[name])

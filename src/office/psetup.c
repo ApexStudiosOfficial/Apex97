@@ -1,13 +1,13 @@
 /*
  * psetup.c - Apex Plus! 97 Setup: puts the desktop themes (their wallpaper, pointers, icons, screen
  * savers and sounds) into Apex97, from the Apex Plus! 97 floppy disks. A wizard, as the add-on packs of
- * 1997-98 had: a picture down the left, Back and Next - on Apex97's desktop, like any program.
+ * 1997-98 had: a picture down the left, Back and Next, over a starry backdrop.
  *
  *   Welcome - License - Product Key - which themes - ready - copying (the disks asked for) - finished
  *
  * It's an Apex97 program, run from Apex97 (Disk 1's APEX97.APP says so). Apex97 hands the computer
- * over to it with the desktop left on the screen, and Setup keeps it there - icons, wallpaper, taskbar -
- * so the wizard comes up on Apex97's desktop; at the end it hands back to Apex97 the same way (with
+ * over to it with the desktop left on the screen; Setup keeps the taskbar and puts its starry backdrop
+ * over the desktop's icons, the wizard on that. At the end it hands back to Apex97 the same way (with
  * Desktop Themes open, if you like).
  *
  * SETUP.INF on Disk 1: "disk,NAME,size,folder,theme" for each file: folder THEMES or MEDIA (in Apex97's
@@ -395,8 +395,11 @@ int main(int argc, char **argv)
     SoundInit();
     MouseInit();
     DeskTakeOver();                     /* Apex97's desktop, as Apex97 left it on the screen */
+    sprintf(path, "%s\\PLUSBG.WAL", Source);
+    SetupBackdrop(path, "Apex Plus! 97", "Desktop themes, screen savers, sounds, pointers and icons for Apex97");
     Wiz = WinCreate("Apex Plus! 97 Setup", ICO_THEMES, 0, 0, 2 * FRAME + 500, 2 * FRAME + CAPTION + 330, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     WinCenter(Wiz);
+    if (Wiz->R.y < 74 && Wiz->R.h + 74 <= WorkArea.h) { Wiz->R.y = 74; WinLayout(Wiz); }   /* (below the backdrop's title) */
     Wiz->Paint = WizPaint; Wiz->Command = WizCommand; Wiz->Close = WizClose;
     ShowPage(P_WELCOME);
     WinShow(Wiz);

@@ -7,9 +7,9 @@
  *   about the programs, and the disks asked for) - done.
  *
  * It's an Apex97 program, run from Apex97 (A:\SETUP from the Run box or Explorer: Disk 1's APEX97.APP
- * says so). Apex97 hands the computer over to it with the desktop left on the screen, and Setup keeps
- * it there - the icons, the wallpaper, the taskbar - so its dialogs come up on Apex97's desktop like any
- * other program's; at the end it hands back to Apex97 the same way.
+ * says so). Apex97 hands the computer over to it with the desktop left on the screen; Setup keeps the
+ * taskbar and puts its deep blue backdrop over the desktop's icons, its dialogs on that, as installers
+ * did on Windows. At the end it hands back to Apex97 the same way.
  *
  * SETUP.INF on Disk 1: "disk,NAME,size" for each file; a disk is known by its DISKn.TAG.
  * Apex Office 97 is free software under the GNU GPL, version 2 or later.
@@ -507,6 +507,8 @@ int main(int argc, char **argv)
     SoundInit();
     MouseInit();
     DeskTakeOver();                     /* Apex97's desktop, as Apex97 left it on the screen */
+    sprintf(path, "%s\\OSETUPBG.WAL", Source);
+    SetupBackdrop(path, "Apex Office 97 Setup", NULL);      /* (over the icons, under the dialogs and the taskbar) */
     Flush();
     CursorShow();
     CrashInit();

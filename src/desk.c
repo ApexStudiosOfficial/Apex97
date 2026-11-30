@@ -329,3 +329,33 @@ void DeskTakeOver(void)
     if (GfxKept) InvalidateWin(TaskbarWin);
     else Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }
+
+/* ------------------------------------------------------------------ a Setup's backdrop */
+/* As the installers of the day did on Windows: a picture filling the screen above the desktop's icons,
+   below Setup's own windows and the taskbar (it's in the desktop's layer, so a click never brings it
+   up), with Setup's name across the top. The picture (a .WAL, 320 x 240) is stretched to fit. */
+static PACKPIC Backdrop;
+static const char *BackTitle, *BackLine;
+
+static void BackdropPaint(WIN *w)
+{
+    RECT r = w->R;
+    if (Backdrop.Data) WallPaintPic(&Backdrop, 2, r, C_NAVY);
+    else FillRect(Clip.x, Clip.y, Clip.w, Clip.h, C_NAVY);
+    if (FontTitle.Bits && Clip.y < r.y + 70) {
+        DrawTextScaled(&FontTitle, r.x + 19, r.y + 9, BackTitle, C_BLACK, 2);
+        DrawTextScaled(&FontTitle, r.x + 16, r.y + 6, BackTitle, C_WHITE, 2);
+        if (BackLine) DrawText(&FontBold, r.x + 20, r.y + 52, BackLine, C_YELLOW);
+    }
+}
+
+WIN *SetupBackdrop(const char *Picture, const char *Title, const char *Line)
+{
+    WIN *w = WinCreate(Title, -1, 0, 0, ScreenW, ScreenH - TASKH, WS_DESKTOP | WS_NOTASK);
+    if (!w) return NULL;
+    BackTitle = Title; BackLine = Line;
+    if (!PackLoad(Picture, &Backdrop)) PackFree(&Backdrop);
+    w->Paint = BackdropPaint;
+    WinShow(w);
+    return w;
+}

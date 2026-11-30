@@ -183,5 +183,6 @@ void TaskbarDraw(WIN *w, BOOL StartDown);
 BOOL TaskbarClick(WIN *w, int x);
 void DeskLoadLooks(void);       /* the desktop theme's pointers, wallpaper and icons */
 void DeskTakeOver(void);        /* a Setup: the desktop and taskbar windows, the screen kept as Apex97 left it */
+WIN *SetupBackdrop(const char *Picture, const char *Title, const char *Line);   /* a Setup's picture over the desktop (under its windows) */
 void DeskHandOver(void);        /* about to hand over: the screen tidied, the pointer off, the mode passed on */
 #endif

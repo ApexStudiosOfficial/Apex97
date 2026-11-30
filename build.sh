@@ -97,7 +97,7 @@ cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT
 # the Apex Office 97 disks: Setup, its backdrop and the resources on Disk 1, the program on Disk 2
 O=$OBJ/ostage && mkdir -p $O
 cp $OUT/OSETUP.EXE $O/SETUP.EXE
-cp $OUT/OFFICE.RES $OUT/OFONTS.RES $OUT/OFFICE97.EXE COPYING $O/
+cp $OUT/OSETUPBG.WAL $OUT/OFFICE.RES $OUT/OFONTS.RES $OUT/OFFICE97.EXE COPYING $O/
 cp disks/OFFICE.TXT $O/README.TXT && sed -i 's/\r*$/\r/' $O/README.TXT
 printf 'SETUP.EXE\r\n' > $O/APEX97.APP                 # (Apex97 hands the computer over to it)
 echo "Apex Office 97 Disk 1" > $O/DISK1.TAG
@@ -110,7 +110,7 @@ OD2="OFFICE97.EXE"
     for f in $OD1; do echo "1,$f,$(stat -c %s $O/$f)"; done
     for f in $OD2; do echo "2,$f,$(stat -c %s $O/$f)"; done
 } | sed 's/$/\r/' > $O/SETUP.INF
-python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $O/SETUP.EXE $O/SETUP.INF $O/APEX97.APP $O/README.TXT $O/COPYING $(for f in $OD1; do echo $O/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $O/SETUP.EXE $O/SETUP.INF $O/APEX97.APP $O/OSETUPBG.WAL $O/README.TXT $O/COPYING $(for f in $OD1; do echo $O/$f; done)
 python3 tools/mkfloppy.py $DISKS/APEXOFF2.IMG --label "APEXOFF 2" $O/DISK2.TAG $(for f in $OD2; do echo $O/$f; done)
 cp $O/README.TXT $DISKS/OFFICE.TXT && sed -i 's/\r$//' $DISKS/OFFICE.TXT
 ( cd $DISKS && rm -f ../Apex-Office-97-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Floppies.zip APEXOFF1.IMG APEXOFF2.IMG OFFICE.TXT )
