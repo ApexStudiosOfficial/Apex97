@@ -55,10 +55,10 @@ const char *FileKind(const char *Name, int *Icon)
     if (!strcmp(ext, "BMP")) { *Icon = ICO_IMAGE; return "Bitmap Image"; }
     if (!strcmp(ext, "WAV")) { *Icon = ICO_WAV; return "Wave Sound"; }
     if (!strcmp(ext, "SYS") || !strcmp(ext, "DLL") || !strcmp(ext, "RES")) { *Icon = ICO_SYSTEM; return "System File"; }
-    if (!strcmp(ext, "AWD")) { *Icon = ICO_DOC; return "Apex Write Document"; }
-    if (!strcmp(ext, "ABK")) { *Icon = ICO_DOC; return "Apex Books Worksheet"; }
-    if (!strcmp(ext, "ASH")) { *Icon = ICO_DOC; return "Apex Show Presentation"; }
-    if (!strcmp(ext, "ABS")) { *Icon = ICO_DOC; return "Apex Base Database"; }
+    if (!strcmp(ext, "AWD")) { *Icon = ICO_AWD; return "Apex Write Document"; }
+    if (!strcmp(ext, "ABK")) { *Icon = ICO_ABK; return "Apex Books Worksheet"; }
+    if (!strcmp(ext, "ASH")) { *Icon = ICO_ASH; return "Apex Show Presentation"; }
+    if (!strcmp(ext, "ABS")) { *Icon = ICO_ABS; return "Apex Base Database"; }
     *Icon = ICO_DOC;
     if (ext[0]) { static char k[24]; sprintf(k, "%s File", ext); return k; }
     return "File";

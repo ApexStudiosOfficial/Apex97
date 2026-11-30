@@ -492,10 +492,14 @@ void DrawScrollbar(RECT r, BOOL Vertical, long Pos, long Range, long Page)
     int len = Vertical ? r.h : r.w, bs = 16, track = len - 2 * bs, thumb, at, i;
     FillRect(r.x, r.y, r.w, r.h, Sc.Face);
     /* the dithered track */
-    for (i = 0; i < (Vertical ? r.h : r.w); i++) {
-        int j;
-        for (j = (i & 1); j < (Vertical ? r.w : r.h); j += 2)
-            if (Vertical) PutPixel(r.x + j, r.y + i, Sc.Light); else PutPixel(r.x + i, r.y + j, Sc.Light);
+    {   /* a row at a time (the pattern is the same both ways: a checkerboard) */
+        static BYTE row[1288];
+        int j, k;
+        for (j = 0; j < r.h; j++) {
+            for (k = 0; k < r.w && k < 1280; k++) row[k] = ((j + k) & 1) ? C_CLEAR : Sc.Light;
+            BlitRow(r.x, r.y + j, MIN(r.w, 1280), (BYTE FAR *)row, TRUE);
+        }
+        (void)i;
     }
     /* the arrows */
     for (i = 0; i < 2; i++) {
@@ -1360,6 +1364,8 @@ static void Step(void)
     }
     Flush();
 }
+
+void RunStep(void) { Step(); }
 
 void RunLoop(BOOL *Done)
 {

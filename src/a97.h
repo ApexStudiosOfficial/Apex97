@@ -152,11 +152,18 @@ enum {
     ICO_MOUSE, ICO_CLOCK, ICO_SYSTEM, ICO_EXPLORER, ICO_HELP, ICO_RUN, ICO_SHUTDOWN, ICO_PROGRAMS, ICO_DOCUMENTS,
     ICO_SETTINGS, ICO_FIND, ICO_INFO, ICO_WARN, ICO_ERROR, ICO_QUESTION, ICO_SOLITAIRE, ICO_SOUND, ICO_KEYBOARD,
     ICO_MPLAYER, ICO_WAV, ICO_KEY,
+    /* Apex Office 97 */
+    ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE, ICO_AWD, ICO_ABK, ICO_ASH, ICO_ABS, ICO_OFFICE, ICO_INBOX,
+    ICO_CALENDAR, ICO_CONTACTS, ICO_TASKS, ICO_SENT, ICO_OUTBOX, ICO_TABLE, ICO_QUERY, ICO_FORM, ICO_REPORT,
+    ICO_WIZARD, ICO_TEMPLATE,
     ICO_COUNT
 };
 extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
 extern PIC LogoSmall, StartLogo, WizardArt;   /* the Start button's mark; the start and shut-down screens */
 BOOL ResLoad(const char *Path);
+extern int ResIcons;
+extern PIC *ResPics5;            /* (set before ResLoad: kind 5 pictures, Apex Office's toolbar buttons) */
+extern int ResPics5N;
 BOOL ShowLogo(const char *Name);     /* LOGO.SYS and the shut-down screens, from HomeDir */
 void LogoTick(int Step);
 typedef struct { int W, H, Scale, BandRows; BYTE FAR *Band[16]; } BIGPIC;

@@ -57,6 +57,9 @@ static BOOL LoadFont(FILE *f, DWORD Len, FONT *ft)
     return ReadN(f, ft->Bits, Len);
 }
 
+PIC *ResPics5;                   /* where kind 5 pictures go (Apex Office's toolbar buttons), and how many */
+int ResPics5N;
+int ResIcons = ICO_COUNT;        /* how many of the icons to load (Apex97 leaves out Office's own, to keep memory) */
 BOOL ResLoad(const char *Path)
 {
     FILE *f = fopen(Path, "rb");
@@ -71,14 +74,15 @@ BOOL ResLoad(const char *Path)
         next = ftell(f) + (long)len;
         switch (kind) {
         case 1: LoadFont(f, len, id == 0 ? &FontUi : id == 1 ? &FontBold : id == 2 ? &FontFixed : id == 3 ? &FontBig : &FontTitle); break;
-        case 2: if (id < ICO_COUNT) LoadPic(f, len, &Icon32[id]); break;
-        case 3: if (id < ICO_COUNT) LoadPic(f, len, &Icon16[id]); break;
+        case 2: if (id < ResIcons) LoadPic(f, len, &Icon32[id]); break;
+        case 3: if (id < ResIcons) LoadPic(f, len, &Icon16[id]); break;
         case 4: LoadPic(f, len, id == 0 ? &LogoSmall : id == 1 ? &StartLogo : &WizardArt); break;
+        case 5: if (ResPics5 && id < ResPics5N) LoadPic(f, len, &ResPics5[id]); break;
         }
         fseek(f, next, SEEK_SET);
     }
     fclose(f);
-    return FontUi.Bits != NULL;
+    return FontUi.Bits != NULL || ResPics5 != NULL;
 }
 
 /* ------------------------------------------------------------------ the start and shut-down screens, pictures */

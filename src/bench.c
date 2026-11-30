@@ -25,6 +25,7 @@ void GfxBench(void)
     f = fopen(path, "a");
     if (!f) return;
     fprintf(f, "--- %dx%d %s\n", ScreenW, ScreenH, DisplayName);
+    { unsigned max = 0; _dos_allocmem(0xFFFF, &max); fprintf(f, "largest free block %u KB\n", max / 64); }
     CursorHide();
     a = Now(); for (i = 0; i < 5; i++) { SetClip(MkRect(0, 0, ScreenW, ScreenH)); FillRect(0, 0, ScreenW, ScreenH, (BYTE)(i + 1)); } b = Now();
     fprintf(f, "fill screen x5      %5lu ms\n", MS(a, b));

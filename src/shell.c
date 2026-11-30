@@ -134,7 +134,7 @@ static void DeskCommand(WIN *w, int Id)
 char LogOffText[40] = "&Log Off...";
 static void LogOff(void);
 enum { SM_NOTEPAD = 1000, SM_PAINT, SM_CALC, SM_MINES, SM_DOS, SM_EXPLORER, SM_CPANEL, SM_HELP, SM_RUN, SM_SHUTDOWN,
-       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_RECENT = 1100 };
+       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_RECENT = 1100 };
 static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { NULL } };
 static MENU SysTools = { "System Tools", ToolItems };
 static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, { "Calculator", SM_CALC, ICO_CALC },
@@ -142,7 +142,11 @@ static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, {
 static MENU Accessories = { "Accessories", AccItems };
 static MENUITEM GameItems[] = { { "Minesweeper", SM_MINES, ICO_MINES }, { NULL } };
 static MENU Games = { "Games", GameItems };
+static MENUITEM OfficeItems[] = { { "Apex Write", SM_OWRITE, ICO_WRITE }, { "Apex Books", SM_OBOOKS, ICO_BOOKS }, { "Apex Show", SM_OSHOW, ICO_SHOW },
+    { "Apex Mail", SM_OMAIL, ICO_MAIL }, { "Apex Base", SM_OBASE, ICO_BASE }, { NULL } };
+static MENU OfficeMenu = { "Apex Office 97", OfficeItems };
 static MENUITEM ProgItems[] = {
+    { "Apex Office 97", 0, ICO_OFFICE, &OfficeMenu, 0 },
     { "Accessories", 0, ICO_PROGRAMS, &Accessories }, { "Games", 0, ICO_PROGRAMS, &Games },
     { "APEX-DOS Prompt", SM_DOS, ICO_DOS }, { "Apex Explorer", SM_EXPLORER, ICO_EXPLORER }, { NULL } };
 static MENU Programs = { "Programs", ProgItems };
@@ -185,6 +189,7 @@ static void ShowStart(void)
 {
     WIN *p;
     if (StartOpen()) { CloseMenus(); return; }
+    Programs.Items = OfficeInstalled() ? ProgItems : ProgItems + 1;     /* (Apex Office 97, when it's installed) */
     CloseMenus();
     p = PopupMenu(TaskbarWin, StartItems, 2, 0, 22);
     if (!p) return;
@@ -241,9 +246,13 @@ static void TaskPaint(WIN *w)
         BOOL on = t == Active && !t->Minimized;
         RECT b = MkRect(x, r.y + 4, bw - 3, 22);
         if (on) {   /* pressed, with a checked face */
+            static BYTE row[168];
             int yy, xx;
             FillRect(b.x, b.y, b.w, b.h, Sc.Light);
-            for (yy = b.y + 2; yy < b.y + b.h - 2; yy++) for (xx = b.x + 2 + (yy & 1); xx < b.x + b.w - 2; xx += 2) PutPixel(xx, yy, Sc.Face);
+            for (yy = b.y + 2; yy < b.y + b.h - 2; yy++) {     /* (a row at a time) */
+                for (xx = 0; xx < b.w - 4 && xx < 168; xx++) row[xx] = ((xx + yy) & 1) ? C_CLEAR : Sc.Face;
+                BlitRow(b.x + 2, yy, MIN(b.w - 4, 168), (BYTE FAR *)row, TRUE);
+            }
         } else FillRect(b.x, b.y, b.w, b.h, Sc.Face);
         Bevel(b.x, b.y, b.w, b.h, on);
         if (t->Icon >= 0) DrawPic(&Icon16[t->Icon], b.x + 4 + on, b.y + 3 + on);
@@ -308,6 +317,13 @@ static void RunDialog(void)
         if (!strcmp(up, "CALC")) { OpenCalc(); return; }
         if (!strcmp(up, "WELCOME")) { OpenWelcome(); return; }
         if (!strcmp(up, "MPLAYER")) { OpenMediaPlayer(NULL); return; }
+        if (OfficeInstalled()) {
+            if (!strcmp(up, "WRITE")) { OpenOffice("/WRITE"); return; }
+            if (!strcmp(up, "BOOKS")) { OpenOffice("/BOOKS"); return; }
+            if (!strcmp(up, "SHOW")) { OpenOffice("/SHOW"); return; }
+            if (!strcmp(up, "MAIL")) { OpenOffice("/MAIL"); return; }
+            if (!strcmp(up, "BASE")) { OpenOffice("/BASE"); return; }
+        }
         /* (to see the blue screen: a divide error, or a hang) */
         if (!strcmp(up, "CRASHTEST")) { volatile int z = 0; volatile int q = 1 / z; (void)q; return; }
         if (!strcmp(up, "HANGTEST")) { for (;;) ; }
@@ -459,20 +475,26 @@ static void Resume(void)
     Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }
 
+static BOOL CloseAll(void);
+/* Apex Office 97 needs the memory Apex97 is using: Apex97 closes its windows (each may ask to save),
+   then hands over to it (DOS loads it in Apex97's place); Office starts Apex97 again when it's done,
+   with /BACK */
 void OfficeRun(const char *Exe, const char *Arg)
 {
-    char width[8];
+    char user[24];
     CloseMenus();
+    if (!CloseAll()) return;
     SettingsSave();
     CursorHide();
-    sprintf(width, "%d", ScreenW);
     SoundDone();
     CrashDone();
-    if (spawnl(P_WAIT, Exe, Exe, "/APEX97", width, Arg ? Arg : "", NULL) < 0)
-        MessageBox(NULL, "Apex97", "There isn't enough memory to start Apex Office 97.\n\nClose some windows and try again.", ICO_ERROR, MB_OK);
+    strcpy(user, UserName[0] ? UserName : "-");
+    execl(Exe, Exe, "/APEX97", HomeDir, user, Arg && Arg[0] ? Arg : "/WRITE", NULL);
+    /* (only if DOS couldn't) */
     GfxPalette();
     Resume();
     CursorShow();
+    MessageBox(NULL, "Apex97", "Apex97 couldn't start Apex Office 97.\n\nThere may not be enough memory, or it needs installing again.", ICO_ERROR, MB_OK);
 }
 
 /* the screen size changes (Display): the desktop and taskbar follow */
@@ -636,6 +658,11 @@ static void TaskCommand(WIN *w, int Id)
     case SM_MPLAYER: OpenMediaPlayer(NULL); break;
     case SM_SCANDISK: { char sd[100]; sprintf(sd, "%s\\SCANDISK.EXE C:", HomeDir); RunDos(sd); break; }
     case SM_LOGOFF: LogOff(); break;
+    case SM_OWRITE: OpenOffice("/WRITE"); break;
+    case SM_OBOOKS: OpenOffice("/BOOKS"); break;
+    case SM_OSHOW: OpenOffice("/SHOW"); break;
+    case SM_OMAIL: OpenOffice("/MAIL"); break;
+    case SM_OBASE: OpenOffice("/BASE"); break;
     default: if (Id >= SM_RECENT && Id < SM_RECENT + 6) OpenFile(Recent[Id - SM_RECENT]);
     }
 }
@@ -648,6 +675,8 @@ static void ShellKey(int k)
 }
 
 /* ------------------------------------------------------------------ starting */
+static BOOL Back;
+static char BackUser[24];
 int main(int argc, char **argv)
 {
     int i;
@@ -656,7 +685,12 @@ int main(int argc, char **argv)
     strncpy(HomeDir, argv[0], sizeof(HomeDir) - 1);
     s = strrchr(HomeDir, '\\');
     if (s) *s = 0; else getcwd(HomeDir, sizeof(HomeDir));
-    for (i = 1; i < argc; i++) if (!stricmp(argv[i], "/NOLOGO")) logo = FALSE;
+    for (i = 1; i < argc; i++) {
+        if (!stricmp(argv[i], "/NOLOGO")) logo = FALSE;
+        if (!stricmp(argv[i], "/BACK")) { logo = FALSE; Back = TRUE; }       /* back from Apex Office 97 */
+        if (!strnicmp(argv[i], "/USER:", 6)) strncpy(BackUser, argv[i] + 6, sizeof(BackUser) - 1);
+    }
+    ResIcons = ICO_OFFICE + 1;          /* (Apex Office's own icons stay in the file) */
     SettingsLoad();
     if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) {
         printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
@@ -690,7 +724,7 @@ int main(int argc, char **argv)
         TaskbarWin = WinCreate("Taskbar", -1, 0, ScreenH - TASKH, ScreenW, TASKH, WS_TOPMOST | WS_NOTASK);
         TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
         WinShow(TaskbarWin);
-        if (Set.Logon) { LoggedOn = FALSE; TaskbarWin->Visible = FALSE; }      /* nothing but the colour till log-on */
+        if (Set.Logon && !Back) { LoggedOn = FALSE; TaskbarWin->Visible = FALSE; }      /* nothing but the colour till log-on */
         TaskTimer(TaskbarWin);
         TaskbarChanged = TaskbarRepaint;
         ShellHook = ShellKey;
@@ -698,15 +732,18 @@ int main(int argc, char **argv)
         Flush();
         PalHold = FALSE;
         GfxPalette();
-        if (!Set.Logon) SoundPlay(SND_START);      /* (with a log-on, the sound comes after it) */
+        if (!Set.Logon && !Back) SoundPlay(SND_START);      /* (with a log-on, the sound comes after it) */
         CursorShow();
         if (!mouse)
             MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
     }
     CrashInit();                        /* from here on, a crash or a hang gets the blue screen */
     atexit(CrashDone);
-    if (Set.Logon) LogOnOrLeave(TRUE);  /* "Welcome to Apex97": a name and password (Cancel: back to APEX-DOS) */
-    if (Set.ShowTips) OpenWelcome();
+    if (Back) LogOnAs(strcmp(BackUser, "-") ? BackUser : "");         /* still logged on, from before Apex Office */
+    else {
+        if (Set.Logon) LogOnOrLeave(TRUE);  /* "Welcome to Apex97": a name and password (Cancel: back to APEX-DOS) */
+        if (Set.ShowTips) OpenWelcome();
+    }
     RunLoop(&Quit);
     SoundDone();
     GfxText();

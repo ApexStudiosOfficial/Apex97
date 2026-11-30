@@ -10,7 +10,8 @@ void OpenPaint(const char *Path);
 void OpenCalc(void);
 void OpenMines(void);
 void OpenMediaPlayer(const char *Path);     /* a .WAV, or NULL */
-BOOL LogOn(BOOL AtStart);                  /* the Welcome to Apex97 log-on box; FALSE: Cancel */
+BOOL LogOn(BOOL AtStart);
+void LogOnAs(const char *Name);                  /* the Welcome to Apex97 log-on box; FALSE: Cancel */
 void OpenExplorer(const char *Path);        /* "" or NULL: My Computer */
 void OpenBin(void);
 void OpenFind(void);

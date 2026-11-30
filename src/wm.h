@@ -122,7 +122,8 @@ void Invalidate(RECT r);
 void InvalidateWin(WIN *w);
 void InvalidateClient(WIN *w, int x, int y, int ww, int hh);    /* client coordinates */
 void Flush(void);
-void RunLoop(BOOL *Done);       /* the event loop, until *Done */
+void RunLoop(BOOL *Done);
+void RunStep(void);             /* one time round the loop */       /* the event loop, until *Done */
 int RunModal(WIN *w);           /* until w closes; its Result */
 void SetDefaultCursor(int Shape);
 extern void (*ShellHook)(int Key);      /* the shell's keys (the Start menu) */

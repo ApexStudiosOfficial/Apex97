@@ -459,6 +459,175 @@ ICONS = [ico_computer, ico_bin, lambda: ico_bin(True), ico_folder, lambda: ico_f
          ico_programs, ico_documents, ico_settings, ico_find,
          lambda: round_sign(rgb(30, 90, 220), 'i'), lambda: round_sign(None, '!', tri=True), lambda: round_sign(rgb(215, 30, 30), 'X'),
          lambda: round_sign(rgb(30, 90, 220), '?'), ico_solitaire, ico_sound, ico_keyboard, ico_mplayer, ico_wav, ico_key]
+# ------------------------------------------------------------------ Apex Office 97
+def ico_write():
+    """Apex Write: a page of writing, a fountain pen across it"""
+    im = new(); page(im, 4, 2, 24, 29)
+    for k in range(6): line(im, [(7, 8 + k * 3.2), (21 - (k == 5) * 6, 8 + k * 3.2)], rgb(60, 90, 170), 0.7)
+    poly(im, [(13, 27), (27, 9), (31, 12), (17, 30)], rgb(40, 60, 150), rgb(10, 20, 70), (13, 9), (31, 30), edge=rgb(0, 0, 40), w=0.4)
+    poly(im, [(13, 27), (17, 30), (11.5, 31.5)], rgb(255, 225, 110), rgb(170, 120, 20), (11, 27), (17, 31))
+    line(im, [(25.5, 10.5), (29.5, 13.5)], rgb(230, 200, 80), 0.8)
+    return im
+
+def ico_books():
+    """Apex Books: a ledger sheet, a green grid with a little bar chart standing on it"""
+    im = new(); page(im, 3, 3, 27, 29, fold=0)
+    poly(im, [(3, 3), (27, 3), (27, 7), (3, 7)], rgb(70, 170, 90), rgb(20, 110, 50), (0, 3), (0, 7))
+    poly(im, [(3, 7), (7, 7), (7, 29), (3, 29)], rgb(200, 230, 205))
+    for k in range(6): line(im, [(3, 7 + k * 3.7), (27, 7 + k * 3.7)], rgb(90, 150, 100), 0.4)
+    for k in range(4): line(im, [(7 + k * 6.6, 3), (7 + k * 6.6, 29)], rgb(90, 150, 100), 0.4)
+    for k, (h, c) in enumerate(((7, rgb(240, 70, 50)), (12, rgb(250, 200, 40)), (16, rgb(50, 110, 230)))):
+        poly(im, [(14 + k * 5, 30 - h), (18 + k * 5, 30 - h), (18 + k * 5, 30), (14 + k * 5, 30)], lit(c, 0.3), dim(c, 0.3), (14 + k * 5, 0), (18 + k * 5, 0), edge=dim(c, 0.6), w=0.4)
+    return im
+
+def ico_show():
+    """Apex Show: a screen on a stand, a pie chart on it"""
+    im = new()
+    line(im, [(16, 22), (16, 29)], rgb(80, 80, 90), 1.2)
+    line(im, [(16, 23), (9, 31)], rgb(80, 80, 90), 1.0); line(im, [(16, 23), (23, 31)], rgb(80, 80, 90), 1.0)
+    poly(im, [(2, 3), (30, 3), (30, 22), (2, 22)], WHITE, rgb(210, 215, 225), (2, 3), (30, 22), edge=rgb(60, 60, 70), w=0.6)
+    poly(im, [(1, 2), (31, 2), (31, 4), (1, 4)], rgb(190, 190, 200), rgb(110, 110, 120), (0, 2), (0, 4))
+    ellipse(im, (6, 7, 20, 21), rgb(255, 150, 40), rgb(200, 80, 0), (6, 7), (20, 21), edge=rgb(90, 40, 0), w=0.4)
+    poly(im, [(13, 14), (13, 7), (20, 10), (20, 14)], rgb(80, 140, 240), rgb(30, 60, 170), (13, 7), (20, 14))
+    for k in range(3): line(im, [(22, 9 + k * 3.5), (28, 9 + k * 3.5)], rgb(90, 90, 110), 0.7)
+    return im
+
+def envelope(im, x0, y0, x1, y1, col=WHITE):
+    poly(im, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], col, dim(col, 0.15), (x0, y0), (x1, y1), edge=rgb(70, 70, 80), w=0.5)
+    line(im, [(x0, y0), ((x0 + x1) / 2, (y0 + y1) / 2 + 1), (x1, y0)], rgb(110, 110, 120), 0.6)
+
+def ico_mail():
+    """Apex Mail: an envelope, a stamp, and a clock face behind (the calendar)"""
+    im = new()
+    ellipse(im, (14, 1, 31, 18), rgb(240, 240, 250), rgb(150, 160, 190), (14, 1), (31, 18), edge=rgb(40, 50, 90), w=0.6)
+    line(im, [(22.5, 9.5), (22.5, 4)], rgb(20, 20, 40), 0.8); line(im, [(22.5, 9.5), (27, 9.5)], rgb(20, 20, 40), 0.8)
+    envelope(im, 2, 12, 26, 29)
+    poly(im, [(20, 14), (24, 14), (24, 18.5), (20, 18.5)], rgb(240, 70, 60), rgb(160, 20, 20), (20, 14), (24, 18.5))
+    return im
+
+def ico_base():
+    """Apex Base: a stack of three discs (the data), a key in front"""
+    im = new()
+    for k in range(3):
+        y = 20 - k * 6
+        poly(im, [(5, y), (23, y), (23, y + 5), (5, y + 5)], rgb(170, 60, 120), rgb(90, 10, 60), (5, 0), (23, 0))
+        ellipse(im, (5, y + 2.5, 23, y + 7.5), rgb(120, 30, 80))
+        ellipse(im, (5, y - 2.5, 23, y + 2.5), rgb(230, 140, 190), rgb(170, 70, 130), (5, y - 2.5), (23, y + 2.5), edge=rgb(70, 0, 40), w=0.4)
+    ellipse(im, (18, 18, 26, 26), rgb(255, 225, 110), rgb(170, 120, 20), (18, 18), (26, 26), edge=rgb(90, 60, 0), w=0.6)
+    ellipse(im, (20.5, 20.5, 23.5, 23.5), rgb(0, 0, 0, 0)[:3] + (0,))
+    poly(im, [(25, 21), (31, 21), (31, 23.5), (25, 23.5)], rgb(255, 225, 110), rgb(170, 120, 20), (0, 21), (0, 23.5), edge=rgb(90, 60, 0), w=0.4)
+    poly(im, [(28, 23.5), (30, 23.5), (30, 26), (28, 26)], rgb(230, 190, 70))
+    return im
+
+def doc_with(app):
+    """a document of a program: a page, the program's picture small on it"""
+    def f():
+        im = new(); page(im, 5, 1, 27, 31)
+        a = app().resize((N * 2 // 3, N * 2 // 3), Image.LANCZOS)
+        im.alpha_composite(a, (9 * S, 9 * S))
+        return im
+    return f
+
+def ico_office():
+    """the suite: four tiles, one a program's colour each"""
+    im = new()
+    for k, c in enumerate((rgb(50, 100, 220), rgb(40, 160, 70), rgb(250, 140, 30), rgb(170, 40, 110))):
+        x, y = 3 + (k % 2) * 13.5, 3 + (k // 2) * 13.5
+        poly(im, [(x, y), (x + 12, y), (x + 12, y + 12), (x, y + 12)], lit(c, 0.35), dim(c, 0.35), (x, y), (x + 12, y + 12), edge=dim(c, 0.6), w=0.5)
+        line(im, [(x + 1, y + 10.5), (x + 1, y + 1), (x + 10.5, y + 1)], lit(c, 0.7), 0.5)
+    return im
+
+def ico_inbox():
+    im = new()
+    envelope(im, 6, 4, 26, 17)
+    poly(im, [(2, 15), (30, 15), (28, 28), (4, 28)], rgb(130, 170, 230), rgb(40, 70, 160), (2, 15), (30, 28), edge=rgb(10, 20, 70), w=0.6)
+    poly(im, [(8, 18), (24, 18), (23, 22), (9, 22)], rgb(30, 50, 120))
+    return im
+
+def ico_calendar():
+    im = new()
+    poly(im, [(4, 4), (28, 4), (28, 29), (4, 29)], WHITE, rgb(215, 215, 220), (4, 4), (28, 29), edge=rgb(60, 60, 70), w=0.6)
+    poly(im, [(4, 4), (28, 4), (28, 11), (4, 11)], rgb(240, 80, 60), rgb(170, 20, 10), (0, 4), (0, 11))
+    for x in (9, 23): ellipse(im, (x - 1.5, 2, x + 1.5, 6), rgb(200, 200, 210), edge=rgb(60, 60, 70), w=0.4)
+    text(im, 16, 20.5, '15', rgb(20, 20, 30), 12)
+    return im
+
+def ico_contacts():
+    im = new()
+    poly(im, [(3, 8), (29, 8), (29, 26), (3, 26)], rgb(255, 250, 220), rgb(220, 210, 170), (3, 8), (29, 26), edge=rgb(90, 80, 50), w=0.6)
+    poly(im, [(10, 4), (14, 4), (14, 9), (10, 9)], rgb(140, 140, 150)); poly(im, [(18, 4), (22, 4), (22, 9), (18, 9)], rgb(140, 140, 150))
+    sphere(im, 10, 15, 3, rgb(230, 170, 120), 0.5)
+    poly(im, [(5, 24), (6, 20), (14, 20), (15, 24)], rgb(60, 100, 200), rgb(20, 40, 120), (5, 20), (15, 24))
+    for k in range(3): line(im, [(17, 13 + k * 3.5), (26, 13 + k * 3.5)], rgb(110, 110, 120), 0.6)
+    return im
+
+def ico_tasks():
+    im = new()
+    poly(im, [(5, 4), (27, 4), (27, 30), (5, 30)], rgb(200, 150, 80), rgb(130, 80, 30), (5, 4), (27, 30), edge=rgb(70, 40, 10), w=0.6)
+    poly(im, [(7, 7), (25, 7), (25, 28), (7, 28)], WHITE, rgb(225, 225, 225), (7, 7), (25, 28))
+    poly(im, [(11, 2), (21, 2), (21, 6), (11, 6)], rgb(190, 190, 200), rgb(110, 110, 120), (0, 2), (0, 6), edge=rgb(50, 50, 60), w=0.4)
+    for k in range(3):
+        y = 11 + k * 5.5
+        line(im, [(9, y), (10.5, y + 1.8), (13, y - 1.5)], rgb(0, 140, 40), 0.9)
+        line(im, [(15, y), (23, y)], rgb(100, 100, 110), 0.6)
+    return im
+
+def ico_sent():
+    im = new(); envelope(im, 2, 8, 24, 25)
+    poly(im, [(18, 14), (26, 14), (26, 10), (31, 17.5), (26, 25), (26, 21), (18, 21)], rgb(90, 220, 90), rgb(10, 120, 30), (18, 10), (31, 25), edge=rgb(0, 60, 10), w=0.5)
+    return im
+
+def ico_outbox():
+    im = new()
+    poly(im, [(2, 15), (30, 15), (28, 28), (4, 28)], rgb(130, 170, 230), rgb(40, 70, 160), (2, 15), (30, 28), edge=rgb(10, 20, 70), w=0.6)
+    envelope(im, 6, 8, 24, 20)
+    poly(im, [(20, 2), (28, 2), (28, 10), (25, 7), (21, 11), (19, 9), (23, 5)], rgb(255, 200, 60), rgb(200, 110, 0), (20, 2), (28, 11), edge=rgb(100, 50, 0), w=0.4)
+    return im
+
+def ico_table():
+    im = new()
+    poly(im, [(3, 5), (29, 5), (29, 27), (3, 27)], WHITE, rgb(220, 225, 235), (3, 5), (29, 27), edge=rgb(40, 40, 60), w=0.7)
+    poly(im, [(3, 5), (29, 5), (29, 10), (3, 10)], rgb(120, 140, 200), rgb(50, 70, 150), (0, 5), (0, 10))
+    for k in range(1, 4): line(im, [(3, 10 + k * 4.3), (29, 10 + k * 4.3)], rgb(90, 90, 110), 0.5)
+    for k in range(1, 3): line(im, [(3 + k * 8.7, 5), (3 + k * 8.7, 27)], rgb(90, 90, 110), 0.5)
+    return im
+
+def ico_query():
+    im = ico_table(); lens(im, 20, 19, 5); return im
+
+def ico_form():
+    im = new(); window(im, 2, 4, 30, 28, client=rgb(220, 220, 225))
+    for k in range(3):
+        y = 13 + k * 4.5
+        line(im, [(5, y), (11, y)], rgb(60, 60, 70), 0.6)
+        poly(im, [(13, y - 1.5), (27, y - 1.5), (27, y + 1.5), (13, y + 1.5)], WHITE, edge=rgb(90, 90, 100), w=0.4)
+    return im
+
+def ico_report():
+    im = new(); page(im, 5, 2, 27, 30)
+    poly(im, [(8, 6), (24, 6), (24, 9), (8, 9)], rgb(170, 40, 110))
+    for k in range(5): line(im, [(8, 13 + k * 3), (24 - (k % 2) * 5, 13 + k * 3)], rgb(100, 100, 110), 0.6)
+    return im
+
+def ico_wizard():
+    """a magic wand with sparkles (the AutoContent and other wizards)"""
+    im = new()
+    line(im, [(6, 28), (22, 12)], rgb(30, 30, 40), 2.2); line(im, [(19, 15), (22, 12)], WHITE, 2.0)
+    for (x, y, r) in ((24, 7, 3.5), (12, 6, 2), (28, 17, 2)):
+        poly(im, [(x, y - r), (x + r * 0.3, y - r * 0.3), (x + r, y), (x + r * 0.3, y + r * 0.3), (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)],
+             rgb(255, 240, 120), rgb(230, 170, 0), (x - r, y - r), (x + r, y + r), edge=rgb(140, 90, 0), w=0.3)
+    return im
+
+def ico_template():
+    im = new(); page(im, 8, 6, 28, 31); page(im, 4, 1, 24, 26, color=rgb(255, 250, 225))
+    poly(im, [(7, 5), (20, 5), (20, 9), (7, 9)], rgb(250, 140, 30))
+    for k in range(4): line(im, [(7, 13 + k * 3), (20, 13 + k * 3)], rgb(110, 110, 120), 0.6)
+    return im
+
+ICONS += [ico_write, ico_books, ico_show, ico_mail, ico_base, doc_with(ico_write), doc_with(ico_books), doc_with(ico_show),
+          doc_with(ico_base), ico_office, ico_inbox, ico_calendar, ico_contacts, ico_tasks, ico_sent, ico_outbox,
+          ico_table, ico_query, ico_form, ico_report, ico_wizard, ico_template]
+
 POST = {16: dos_text}       # icon number: exact pixels drawn on the 32 x 32 one
 
 # ------------------------------------------------------------------ down to size: outline, dither

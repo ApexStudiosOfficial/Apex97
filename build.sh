@@ -18,6 +18,7 @@ echo "Apex97 $VERSION"
 echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
 python3 tools/mksounds.py $OUT >/dev/null
+python3 -W ignore tools/mkoffice.py $OUT >/dev/null
 CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
 COMMON="gfx wm res sound drv crash"
 PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon"
@@ -25,9 +26,14 @@ echo "  compiling"
 for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
 wlink system dos option quiet option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
+# Apex Office 97: its own program, on Apex97's windows and drawing
+OFFICE="oshell ocommon owrite ostubs"
+mkdir -p $OBJ/office
+for f in $OFFICE; do wcc $CFLAGS -fo=$OBJ/office/$f.obj src/office/$f.c; done
+wlink system dos option quiet option stack=16k name $OUT/OFFICE97.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $(for f in $OFFICE; do printf "$OBJ/office/%s.obj " $f; done) }
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
-upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/SCANDISK.EXE >/dev/null
+upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/SCANDISK.EXE $OUT/OFFICE97.EXE >/dev/null
 echo "  drivers"
 # the drivers: each one segment, like a .COM file, the header in drivers/drvhead.asm first
 wasm -q -fo=$OBJ/drvhead.obj drivers/drvhead.asm

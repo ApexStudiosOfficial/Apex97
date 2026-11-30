@@ -157,3 +157,6 @@ static void SetUser(const char *Name)
     if (Name[0]) { strcpy(Set.LastUser, Name); SettingsSave(); }
     sprintf(LogOffText, Name[0] ? "&Log Off %.24s..." : "&Log Off...", Name);
 }
+
+/* back from Apex Office 97: still the same person */
+void LogOnAs(const char *Name) { SetUser(Name); }
