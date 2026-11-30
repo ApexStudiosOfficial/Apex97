@@ -56,5 +56,10 @@ enum {
     TB_CALENDAR,
     TB_NEWTASK,
     TB_NEWCONTACT,
+    TB_ARROW,
+    TB_RECT,
+    TB_OVAL,
+    TB_LINE,
+    TB_TEXTBOX,
     TB_COUNT
 };

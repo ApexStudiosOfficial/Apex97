@@ -190,11 +190,24 @@ G['NEWTASK'] = art(['................', '..kkkkkkkkkk....', '..kwwwwwwwwk....', 
 G['NEWCONTACT'] = art(['................', '..kkkkkkkkkkkk..', '..keeeeeeeeeek..', '..keknkeeeeeek..', '..keknkekkkeek..', '..kenneeeeeeek..',
                        '..keBBBekkkeek..', '..kBBBBBeeeeek..', '..kkkkkkkkkkkk..', '.....k....k.....', '................', '................',
                        '................', '................', '................', '................'])
+G['ARROW'] = art(['................', '....k...........', '....kk..........', '....kwk.........', '....kwwk........', '....kwwwk.......',
+                   '....kwwwwk......', '....kwwwwwk.....', '....kwwwkkkk....', '....kwkwk.......', '....kk.kwk......', '....k..kwk......',
+                   '........kwk.....', '........kk......', '................', '................'])
+G['RECT'] = art(['................', '................', '................', '.kkkkkkkkkkkkkk.', '.kccccccccccccck', '.kccccccccccccck',
+                 '.kccccccccccccck', '.kccccccccccccck', '.kccccccccccccck', '.kccccccccccccck', '.kkkkkkkkkkkkkk.', '................'])
+G['OVAL'] = art(['................', '................', '.....kkkkkk.....', '...kkyyyyyykk...', '..kyyyyyyyyyyk..', '.kyyyyyyyyyyyyk.',
+                 '.kyyyyyyyyyyyyk.', '.kyyyyyyyyyyyyk.', '..kyyyyyyyyyyk..', '...kkyyyyyykk...', '.....kkkkkk.....', '................'])
+G['LINE'] = art(['................', '..............k.', '.............k..', '............k...', '...........k....', '..........k.....',
+                 '.........k......', '........k.......', '.......k........', '......k.........', '.....k..........', '....k...........',
+                 '...k............', '..k.............', '................', '................'])
+G['TEXTBOX'] = art(['................', '.kkkkkkkkkkkkkk.', '.kwwwwwwwwwwwwk.', '.kwkkkkkkkwwwwk.', '.kwwwwkwwwwwwwk.', '.kwwwwkwwkkkkwk.',
+                    '.kwwwwkwwwwwwwk.', '.kwwwwkwwkkkkwk.', '.kwwwwkwwwwwwwk.', '.kwwwwkwwkkkkwk.', '.kwwwwwwwwwwwwk.', '.kkkkkkkkkkkkkk.',
+                    '................', '................', '................', '................'])
 TB = ['NEW', 'OPEN', 'SAVE', 'PRINT', 'PREVIEW', 'SPELL', 'CUT', 'COPY', 'PASTE', 'UNDO', 'REDO', 'BOLD', 'ITALIC', 'UNDERLINE',
       'ALEFT', 'ACENTER', 'ARIGHT', 'AJUST', 'NUMBERS', 'BULLETS', 'OUTDENT', 'INDENT', 'HELP', 'TABLE', 'SUM', 'FX', 'SORTUP',
       'SORTDOWN', 'CHART', 'CURRENCY', 'PERCENT', 'COMMA', 'DECINC', 'DECDEC', 'MERGE', 'NEWSLIDE', 'SLIDESHOW', 'NEWMAIL', 'REPLY',
       'REPLYALL', 'FORWARD', 'DELETE', 'SEND', 'ADDRESS', 'FIND', 'NEWRECORD', 'DELRECORD', 'FILTER', 'DESIGN', 'DATASHEET',
-      'FONTCOLOR', 'FILLCOLOR', 'BORDERS', 'CALENDAR', 'NEWTASK', 'NEWCONTACT']
+      'FONTCOLOR', 'FILLCOLOR', 'BORDERS', 'CALENDAR', 'NEWTASK', 'NEWCONTACT', 'ARROW', 'RECT', 'OVAL', 'LINE', 'TEXTBOX']
 
 # ------------------------------------------------------------------ the document fonts
 FACES = [('LiberationSans', ['Regular', 'Bold', 'Italic', 'BoldItalic']), ('LiberationSerif', ['Regular', 'Bold', 'Italic', 'BoldItalic']),

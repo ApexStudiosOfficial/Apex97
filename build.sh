@@ -27,7 +27,7 @@ for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
 wlink system dos option quiet option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
 # Apex Office 97: its own program, on Apex97's windows and drawing
-OFFICE="oshell ocommon owrite obooks ostubs"
+OFFICE="oshell ocommon owrite obooks oshow ostubs"
 mkdir -p $OBJ/office
 for f in $OFFICE; do wcc $CFLAGS -fo=$OBJ/office/$f.obj src/office/$f.c; done
 wlink system dos option quiet option stack=32k name $OUT/OFFICE97.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $(for f in $OFFICE; do printf "$OBJ/office/%s.obj " $f; done) }
