@@ -355,38 +355,50 @@ static BOOL VgaInit(void)
     return TRUE;
 }
 
-/* 8 pixels' colours to the four planes at one byte, only where Mask's bits are */
-static void PlanarByte(WORD off, BYTE Mask, const BYTE *Cols)
-{
-    BYTE p[4] = { 0, 0, 0, 0 }, bit = 0x80;
-    int j, k;
-    volatile BYTE FAR *v = (volatile BYTE FAR *)MK_FP(0xA000, off);
-    for (j = 0; j < 8; j++, bit >>= 1) for (k = 0; k < 4; k++) if (Cols[j] & (1 << k)) p[k] |= bit;
-    Gr(8, Mask);
-    if (Mask != 0xFF) Latched = *v;                     /* the latches: the other pixels kept */
-    for (k = 0; k < 4; k++) { SeqW(2, (BYTE)(1 << k)); *v = p[k]; }
-    SeqW(2, 0x0F); Gr(8, 0xFF);
-}
-
-/* a row of pixels (already clipped): colour c dithered, or from Src (C_CLEAR skipped if Clear) */
+/* a row of pixels (already clipped): colour c dithered, or from Src (C_CLEAR skipped if Clear).
+   The row's bytes are worked out first, four planes each; then whole bytes go a plane at a time (the
+   plane chosen once for the row, not once a byte: every OUT is slow, and slower still in a virtual
+   machine); only the bytes at the ends, or with see-through pixels, need the bit mask and the latches. */
+static BYTE RowPl[4][82], RowMask[82];
 static void PlanarRow(int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL Clear)
 {
-    int x1 = x + w, gx;
-    for (gx = x & ~7; gx < x1; gx += 8) {
-        BYTE cols[8], mask = 0;
-        int j;
-        for (j = 0; j < 8; j++) {
-            int px = gx + j;
-            BYTE ci;
-            cols[j] = 0;
+    int x1 = x + w, g0 = x >> 3, g1 = (x1 - 1) >> 3, g, k, partial = 0;
+    volatile BYTE FAR *v = (volatile BYTE FAR *)MK_FP(0xA000, (WORD)(y * 80));
+    const BYTE *bay = Bayer[y & 3];
+    for (g = g0; g <= g1; g++) {
+        BYTE p0 = 0, p1 = 0, p2 = 0, p3 = 0, mask = 0, bit = 0x80;
+        int j, px = g << 3;
+        for (j = 0; j < 8; j++, px++, bit >>= 1) {
+            BYTE ci, col;
             if (px < x || px >= x1) continue;
             ci = Src ? Src[px - x] : c;
             if (Src && Clear && ci == C_CLEAR) continue;
-            cols[j] = VGACOL(ci, px, y);
-            mask |= (BYTE)(0x80 >> j);
+            col = bay[px & 3] < MapL[ci] ? MapB[ci] : MapA[ci];
+            if (col & 1) p0 |= bit;
+            if (col & 2) p1 |= bit;
+            if (col & 4) p2 |= bit;
+            if (col & 8) p3 |= bit;
+            mask |= bit;
         }
-        if (mask) PlanarByte((WORD)(y * 80 + (gx >> 3)), mask, cols);
+        RowPl[0][g - g0] = p0; RowPl[1][g - g0] = p1; RowPl[2][g - g0] = p2; RowPl[3][g - g0] = p3;
+        RowMask[g - g0] = mask;
+        if (mask && mask != 0xFF) partial = 1;
     }
+    /* whole bytes: a plane at a time */
+    Gr(8, 0xFF);
+    for (k = 0; k < 4; k++) {
+        SeqW(2, (BYTE)(1 << k));
+        for (g = g0; g <= g1; g++) if (RowMask[g - g0] == 0xFF) v[g] = RowPl[k][g - g0];
+    }
+    /* the rest: the bit mask, the latches loaded from the byte first */
+    if (partial) for (g = g0; g <= g1; g++) {
+        BYTE m = RowMask[g - g0];
+        if (!m || m == 0xFF) continue;
+        Gr(8, m);
+        Latched = v[g];
+        for (k = 0; k < 4; k++) { SeqW(2, (BYTE)(1 << k)); v[g] = RowPl[k][g - g0]; }
+    }
+    SeqW(2, 0x0F); Gr(8, 0xFF);
 }
 
 static BYTE PlanarGet(int x, int y)

@@ -68,10 +68,25 @@ static void WizPaint(WIN *w)
 {
     RECT c = w->Client;
     int tx = c.x + 178, i;
-    FillRect(c.x, c.y, c.w, c.h, Sc.Face);
-    /* the picture, sunk into the page */
-    Bevel1(c.x + 12, c.y + 12, 154, 254, TRUE);
-    DrawPic(&WizardArt, c.x + 14, c.y + 14);
+    RECT pic = MkRect(c.x + 12, c.y + 12, 154, 254), cl;
+    BOOL bar_ = Page == PG_ANALYZE || Page == PG_COPY;
+    /* the page's grey, but not under the picture or inside the progress bar: each pixel is drawn once,
+       so nothing flashes grey before it's drawn again */
+    FillRect(c.x, c.y, c.w, 12, Sc.Face);
+    FillRect(c.x, c.y + 12, 12, c.h - 12, Sc.Face);
+    FillRect(c.x + 166, c.y + 12, 12, c.h - 12, Sc.Face);
+    FillRect(c.x + 12, c.y + 266, 154, c.h - 266, Sc.Face);
+    if (bar_) {
+        FillRect(tx, c.y + 12, c.w - 178, 186, Sc.Face);
+        FillRect(tx, c.y + 198, 2, 16, Sc.Face);
+        FillRect(c.x + c.w - 14, c.y + 198, 14, 16, Sc.Face);
+        FillRect(tx, c.y + 214, c.w - 178, c.h - 214, Sc.Face);
+    } else FillRect(tx, c.y + 12, c.w - 178, c.h - 12, Sc.Face);
+    /* the picture, sunk into the page (drawn only when it's been uncovered) */
+    if (RectAnd(&cl, &Clip, &pic)) {
+        Bevel1(pic.x, pic.y, pic.w, pic.h, TRUE);
+        DrawPic(&WizardArt, c.x + 14, c.y + 14);
+    }
     /* the heading, big, then the words */
     DrawText(FontBig.Bits ? &FontBig : &FontBold, tx, c.y + 12, Heading, Sc.Text);
     DrawTextWrap(&FontUi, MkRect(tx, c.y + 46, c.w - 190, 150), Body, Sc.Text, TRUE);
@@ -80,8 +95,9 @@ static void WizPaint(WIN *w)
         char pct[8];
         int fill = (int)((long)(bar.w - 4) * Progress / 100);
         DrawText(&FontUi, tx, c.y + 178, Page == PG_COPY ? Status : "Progress...", Sc.Text);
-        DrawSunken(bar, C_WHITE);
+        Bevel(bar.x, bar.y, bar.w, bar.h, TRUE);
         FillRect(bar.x + 2, bar.y + 2, fill, bar.h - 4, C_NAVY);
+        FillRect(bar.x + 2 + fill, bar.y + 2, bar.w - 4 - fill, bar.h - 4, C_WHITE);
         sprintf(pct, "%d%%", Progress);
         {   /* the percentage, white where the bar is under it */
             RECT keep = Clip, left = MkRect(bar.x + 2, bar.y, fill, bar.h), cl;
@@ -106,6 +122,14 @@ static void Pump(void)
 }
 
 static void SetPage(int p);
+
+/* only what changes: a new page leaves the frame and the picture alone; the bar, just the bar */
+static void PageChanged(void) { InvalidateClient(Wiz, 168, 0, Wiz->Client.w - 168, Wiz->Client.h); }
+static void BarChanged(BOOL Words)
+{
+    if (Words) InvalidateClient(Wiz, 178, 176, Wiz->Client.w - 178, 18);
+    InvalidateClient(Wiz, 180, 198, Wiz->Client.w - 196, 16);
+}
 
 static BOOL ConfirmCancel(void)
 {
@@ -190,7 +214,7 @@ static void Rebuild(void)
         Buttons(FALSE, "&Finish", TRUE, FALSE);
         break;
     }
-    InvalidateWin(Wiz);
+    PageChanged();
 }
 
 /* ------------------------------------------------------------------ analyzing */
@@ -223,7 +247,7 @@ static void Analyze(void)
         for (k = 0; k < 20; k++) {
             DWORD t = Ticks();
             Progress = (i * 20 + k) * 5 / 6;
-            InvalidateClient(Wiz, 170, 170, 300, 50);
+            BarChanged(FALSE);
             Pump();
             while (Ticks() == t) Pump();
         }
@@ -256,10 +280,10 @@ static void Analyze(void)
         case 4: strcpy(line, access("C:\\APEXDOS", 0) == 0 ? "APEX-DOS: found in C:\\APEXDOS" : "APEX-DOS: not found on drive C"); break;
         }
         if (NFound < 8) strcpy(Found[NFound++], line);
-        InvalidateWin(Wiz);
+        InvalidateClient(Wiz, 178, 220, Wiz->Client.w - 178, 20);
     }
     Progress = 100;
-    InvalidateWin(Wiz);
+    BarChanged(FALSE);
 }
 
 /* ------------------------------------------------------------------ copying */
@@ -312,7 +336,7 @@ static BOOL CopyOne(const char *From, const char *To, DWORD *Done_, DWORD Base)
         if (write(out, buf, n) != n) { close(in); close(out); return FALSE; }
         *Done_ += n;
         Progress = (int)((Base + *Done_) * 100 / (Total ? Total : 1));
-        InvalidateClient(Wiz, 170, 170, 300, 50);
+        BarChanged(FALSE);
         Pump();
     }
     {
@@ -378,7 +402,7 @@ static BOOL CopyFiles(void)
             disk = Files[i].Disk;
         }
         sprintf(Status, "Copying %s...", Files[i].Name);
-        InvalidateClient(Wiz, 170, 170, 300, 50);
+        BarChanged(TRUE);
         sprintf(from, "%s\\%s", Source, Files[i].Name);
         if (Files[i].Sub[0]) {          /* into a folder of its own (MEDIA) */
             sprintf(to, "%s\\%s", Dest, Files[i].Sub);
@@ -397,7 +421,7 @@ static BOOL CopyFiles(void)
         base += Files[i].Size;
     }
     strcpy(Status, "Finishing up...");
-    InvalidateWin(Wiz);
+    BarChanged(TRUE);
     Pump();
     if (MakeDocs) _mkdir("C:\\MYDOCS");
     WriteStartup();
@@ -437,7 +461,7 @@ static void WizCommand(WIN *w, int Id)
         c = FindCtrl(Wiz, ID_NEXT);
         if (Accepted) c->Flags &= ~CF_GREY; else c->Flags |= CF_GREY;
         CtrlInvalidate(Wiz, c);
-        if (Accepted) { int i; for (i = 0; i < Wiz->NCtrl; i++) if (Wiz->Ctrl[i].Id == ID_NEXT) Wiz->Focus = i; InvalidateWin(Wiz); }
+        if (Accepted) { int i; for (i = 0; i < Wiz->NCtrl; i++) if (Wiz->Ctrl[i].Id == ID_NEXT) Wiz->Focus = i; PageChanged(); }
         break;
     case ID_AUTO: AutoStart = FindCtrl(Wiz, ID_AUTO)->Value; break;
     case ID_DOCS: MakeDocs = FindCtrl(Wiz, ID_DOCS)->Value; break;
