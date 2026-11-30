@@ -301,6 +301,13 @@ static void ShellKey(int k)
     if (k == K_CTRLESC && (KeyShift() & SHIFT_CTRL)) { ShowStart(); if (OpenMenu) OpenMenu->Hot = 0; }
 }
 
+/* the icons Office shows (the rest of Apex97's stay in the file: memory is for the documents) */
+static BOOL WantIcon(int Kind, int Id)
+{
+    if (Kind == 3) return TRUE;         /* the small ones: menus, lists, the taskbar */
+    return Id == ICO_INFO || Id == ICO_WARN || Id == ICO_ERROR || Id == ICO_QUESTION || Id == ICO_HELP || Id == ICO_KEY || Id >= ICO_WRITE;
+}
+
 static void GoBack(void)
 {
     char exe[100], user[32];
@@ -341,11 +348,13 @@ int main(int argc, char **argv)
         return 1;
     }
     sprintf(path, "%s\\APEX97.RES", HomeDir);
+    ResWant = WantIcon;
     if (!ResLoad(path)) { GfxText(); printf("Apex Office 97 can't read %s (Apex97 needs to be installed).\n", path); return 1; }
     ResPics5 = TbPic; ResPics5N = TB_COUNT;
     sprintf(path, "%s\\OFFICE.RES", OfficeDir);
     ResLoad(path);
     ApplyScheme();
+    SoundClipMax = 20000U;              /* (memory for the documents rather than long sounds) */
     SoundInit();
     MouseInit();
     RegLoad();

@@ -45,6 +45,7 @@ static WORD SndSeg;                 /* the driver's segment (0: the speaker) */
 static SNDINFO Info;
 static HWINFO Hw;
 static BYTE FAR *DmaRaw, FAR *SndClip;
+WORD SoundClipMax = 60000U;     /* the event sounds' buffer (Apex Office keeps it smaller) */
 static int SndClipNo = -1;
 static WORD SndClipLen, SndClipRate;
 static void (__interrupt __far *OldVec)(void);
@@ -116,7 +117,7 @@ static BOOL TryDriver(const char *File)
         return FALSE;
     }
     if (Info.IrqUsed != 0xFFFF && Info.IrqUsed < 16 && DrvIrqEntry(SndSeg)) Hook(Info.IrqUsed, DrvIrqEntry(SndSeg));
-    if (Info.Caps & CAP_PCM) SndClip = (BYTE FAR *)_fmalloc(60000U);
+    if (Info.Caps & CAP_PCM) SndClip = (BYTE FAR *)_fmalloc(SoundClipMax);
     _fstrcpy(SoundName, Info.Name);
     return TRUE;
 }
@@ -179,9 +180,9 @@ static BOOL LoadClip(int Which)
     if (!(f = fopen(path, "rb"))) return FALSE;
     if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97SND1", 7) || fread(hdr, 2, 2, f) != 2 || Which >= (int)hdr[1]) { fclose(f); return FALSE; }
     fseek(f, 12L + Which * 8L, SEEK_SET);
-    if (fread(ent, 4, 2, f) != 2 || ent[1] > 60000UL) { fclose(f); return FALSE; }
+    if (fread(ent, 4, 2, f) != 2) { fclose(f); return FALSE; }
     fseek(f, (long)ent[0], SEEK_SET);
-    SndClipLen = (WORD)fread(SndClip, 1, (size_t)ent[1], f);
+    SndClipLen = (WORD)fread(SndClip, 1, (size_t)MIN(ent[1], (DWORD)SoundClipMax), f);
     fclose(f);
     SndClipRate = hdr[0];
     SndClipNo = Which;
@@ -307,7 +308,7 @@ BOOL SoundPlayFile(const char *Path)
     if (!(f = fopen(Path, "rb"))) return FALSE;
     fseek(f, (long)w.DataPos, SEEK_SET);
     left = w.DataLen;
-    while (left && out < 60000U - 8192) {
+    while (left && (DWORD)out + 8192 < SoundClipMax) {
         WORD want = (WORD)MIN(left, 16384UL - 16384UL % (w.Frame * w.Step)), got;
         got = (WORD)fread(RawBuf, 1, want, f);
         if (!got) break;

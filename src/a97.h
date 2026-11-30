@@ -162,6 +162,7 @@ extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
 extern PIC LogoSmall, StartLogo, WizardArt;   /* the Start button's mark; the start and shut-down screens */
 BOOL ResLoad(const char *Path);
 extern int ResIcons;
+extern BOOL (*ResWant)(int Kind, int Id);
 extern PIC *ResPics5;            /* (set before ResLoad: kind 5 pictures, Apex Office's toolbar buttons) */
 extern int ResPics5N;
 BOOL ShowLogo(const char *Name);     /* LOGO.SYS and the shut-down screens, from HomeDir */
@@ -223,6 +224,7 @@ void BlueScreen(const char *What, const char *Detail);     /* doesn't come back:
 
 /* ------------------------------------------------------------------ sound */
 void SoundInit(void);
+extern WORD SoundClipMax;
 void SoundPlay(int Which);  /* SND_START, SND_EXIT, SND_DING, SND_ERROR */
 void SoundStop(void);
 void SoundTick(void);

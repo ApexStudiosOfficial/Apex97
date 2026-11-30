@@ -112,8 +112,8 @@ FONT *OFont(int Face, int PtIndex, int Style)
         if (!Cache[i].F.Bits) { if (free_ < 0) free_ = i; }
         else { bytes += Cache[i].Bytes; if (Cache[old].F.Bits == NULL || Cache[i].Used < Cache[old].Used) old = i; }
     }
-    /* keep the fonts in memory under 120 KB: the least used go first */
-    while (free_ < 0 || bytes > 120000L) {
+    /* keep the fonts in memory under 64 KB: the least used go first */
+    while (free_ < 0 || bytes > 64000L) {
         int k, lru = -1;
         for (k = 0; k < NCACHE; k++) if (Cache[k].F.Bits && (lru < 0 || Cache[k].Used < Cache[lru].Used)) lru = k;
         if (lru < 0) break;
