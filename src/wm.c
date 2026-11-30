@@ -137,6 +137,7 @@ void WinDestroy(WIN *w)
 {
     int i;
     if (!Exists(w)) return;
+    if (w == DimUnder) DimUnder = NULL;
     if (w == OpenMenu || (OpenMenu && w->Owner == OpenMenu->Owner && (w->Flags & WS_POPUP))) { /* nothing */ }
     if (OpenMenu && OpenMenu->Owner == w) CloseMenus();
     if (NModal && Modal[NModal - 1] == w) ModalResult = w->Result;
@@ -363,6 +364,31 @@ static void PaintWindowPart(WIN *w, RECT part)
     }
 }
 
+/* the screen darkened behind a window (Shut Down): every other pixel black, as Windows 95 did it */
+BOOL Dimmed;
+WIN *DimUnder;
+void DimRect(RECT r)
+{
+    static BYTE row[1288];
+    int x, y;
+    if (r.w > 1280) r.w = 1280;
+    SetClip(r);
+    for (y = r.y; y < r.y + r.h; y++) {
+        for (x = 0; x < r.w; x++) row[x] = ((r.x + x + y) & 1) ? C_BLACK : C_CLEAR;
+        BlitRow(r.x, y, r.w, (BYTE FAR *)row, TRUE);
+    }
+}
+/* not darkened: the window it's behind (and what opened over it), menus; once that's gone, dialogs */
+static BOOL Undimmed(int i)
+{
+    WIN *w = Wins[i];
+    int d;
+    if (w->Flags & WS_POPUP) return TRUE;
+    if (!DimUnder) return (w->Flags & WS_DIALOG) != 0;
+    d = IndexOf(DimUnder);
+    return d >= 0 && i >= d && !(w->Flags & WS_TOPMOST);
+}
+
 static void PaintRegion(RECT R)
 {
     static RECT a[80], b[80];
@@ -371,18 +397,21 @@ static void PaintRegion(RECT R)
     for (i = NWins - 1; i >= 0 && n > 0; i--) {
         WIN *w = Wins[i];
         int m = 0;
+        BOOL dim;
         if (!Shown(w)) continue;
+        dim = Dimmed && !Undimmed(i);
         for (k = 0; k < n; k++) {
             RECT p;
             if (RectAnd(&p, &a[k], &w->R)) {
                 PaintWindowPart(w, p);
+                if (dim) DimRect(p);
                 if (m < 72) m += Subtract(a[k], w->R, b + m);
             } else if (m < 79) b[m++] = a[k];
         }
         memcpy(a, b, m * sizeof(RECT));
         n = m;
     }
-    for (k = 0; k < n; k++) { SetClip(a[k]); FillRect(a[k].x, a[k].y, a[k].w, a[k].h, Sc.Desktop); }
+    for (k = 0; k < n; k++) { SetClip(a[k]); FillRect(a[k].x, a[k].y, a[k].w, a[k].h, Sc.Desktop); if (Dimmed) DimRect(a[k]); }
 }
 
 /* each piece to be painted, a strip at a time off the screen, then onto it: nothing is seen half-drawn

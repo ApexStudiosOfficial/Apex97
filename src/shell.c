@@ -498,6 +498,7 @@ static void ShutCommand(WIN *w, int Id)
     if (Id == ID_YES) {
         int how = FindCtrl(w, 11)->Value ? 1 : FindCtrl(w, 12)->Value ? 2 : FindCtrl(w, 14)->Value ? 3 : 0;
         WinDestroy(w);
+        if (how == 3) { Dimmed = FALSE; Invalidate(MkRect(0, 0, ScreenW, ScreenH)); }     /* (the log-on comes up bright) */
         Flush();
         ShutDown(how);
         return;
@@ -506,11 +507,39 @@ static void ShutCommand(WIN *w, int Id)
     if (Id == 13) OpenHelp();
 }
 
+/* the screen darkens behind Shut Down, wiped down from the top a band at a time (each band in step
+   with the monitor's refresh, so it takes the same half second on any computer) */
+static void DimWipe(void)
+{
+    int band = MAX(8, ScreenH / 30), y;
+    WORD n;
+    DWORD start;
+    Flush();
+    CursorHide();
+    start = Ticks();
+    for (y = 0; y < ScreenH; y += band) {
+        DimRect(MkRect(0, y, ScreenW, MIN(band, ScreenH - y)));
+        n = 0;
+        while ((inp(0x3DA) & 8) && --n) ;              /* the end of this refresh, */
+        while (!(inp(0x3DA) & 8) && --n) ;             /* the start of the next (n: a card that never says) */
+        while (Ticks() - start < (DWORD)(y + band) * 9 / ScreenH) ;   /* (and never quicker than half a second: some
+                                                                          emulated cards don't keep time with the refresh) */
+    }
+    SetClip(MkRect(0, 0, ScreenW, ScreenH));
+    Dimmed = TRUE;
+    CursorShow();
+}
+
 void ShutDownDialog(void)
 {
-    WIN *w = WinCreate("Shut Down Apex97", -1, 0, 0, 420, 220, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    WIN *w;
     CTRL *c;
-    if (!w) return;
+    if (Dimmed) return;                 /* (it's up already) */
+    CloseMenus();
+    DimWipe();
+    w = WinCreate("Shut Down Apex97", -1, 0, 0, 420, 220, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    if (!w) { Dimmed = FALSE; Invalidate(MkRect(0, 0, ScreenW, ScreenH)); return; }
+    DimUnder = w;
     WinCenter(w);
     w->Command = ShutCommand;
     c = AddCtrl(w, CT_ICON, 0, 16, 16, 32, 32, ""); c->Value = ICO_SHUTDOWN;
@@ -524,6 +553,8 @@ void ShutDownDialog(void)
     AddCtrl(w, CT_BUTTON, 13, 286, 144, 76, 23, "&Help");
     w->Focus = 2;
     RunModal(w);
+    Dimmed = FALSE; DimUnder = NULL;    /* (No: the screen as it was) */
+    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }
 
 /* ------------------------------------------------------------------ the Start menu's commands */

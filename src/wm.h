@@ -130,6 +130,9 @@ extern void (*IdleHook)(void);  /* called each tick */           /* until w clos
 void SetDefaultCursor(int Shape);
 extern void (*ShellHook)(int Key);      /* the shell's keys (the Start menu) */
 extern void (*TaskbarChanged)(void);
+extern BOOL Dimmed;             /* the screen darkened (every other pixel black) behind... */
+extern WIN *DimUnder;           /* ...this window and what opens over it (NULL: behind dialogs) */
+void DimRect(RECT r);           /* darken r, straight onto the screen or the strip */
 
 /* controls */
 CTRL *AddCtrl(WIN *w, int Type, int Id, int x, int y, int ww, int hh, const char *Text);
