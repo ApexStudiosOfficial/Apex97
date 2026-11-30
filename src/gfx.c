@@ -232,10 +232,12 @@ static void BiosBank(int b)
     int86(0x10, &r, &r);
 }
 
+DWORD BankSwitches;             /* (counted, for GFXBENCH) */
 static void SetBank(int b)
 {
     if (b == CurBank) return;
     CurBank = b;
+    BankSwitches++;
     if (BankFn) BankFn((WORD)b, 0, 0, 0);
     else BiosBank(b);
 }
@@ -534,16 +536,72 @@ static void HiRow(int Op, int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL
 }
 BOOL GfxFixedColours(void) { return Planar || Hi || Reduce; }     /* colours become pixels as they're drawn (not a palette) */
 
+/* ------------------------------------------------------------------ drawing off the screen
+   The window manager paints into a strip of memory and then puts each finished row on the screen in one
+   go: every pixel is written to video memory once, after it's final, so nothing is seen being built
+   (a background, then what's on it), and the slow trip over the bus is one sequential copy. While it's
+   on, everything drawn lands in the strip: OffR is the part of the screen it holds, a row OffR.w long. */
+static BYTE FAR *OffBuf;
+static WORD OffSize;
+static RECT OffR;
+static BOOL OffOn;
+static BOOL OffRaw;             /* the strip holds the screen's own pixels (an 8-bit mode: 16 colours dithered
+                                   as drawn, just as onto the screen); else colours, turned into pixels at the end */
+static BOOL RawBlit;            /* BlitRow: the pixels are the screen's own already (the cursor putting back what was under it) */
+#define OFFP(px, py) (OffBuf + (WORD)((py) - OffR.y) * (WORD)OffR.w + (WORD)((px) - OffR.x))
+
+/* the strip, made once: 32 rows of the screen (up to 32 K), fewer if memory's short */
+WORD OffAlloc(void)
+{
+    WORD want = (WORD)MIN(32000L, (long)ScreenW * 32);
+    if (OffBuf) return OffSize;
+    while (want >= (WORD)ScreenW * 8U && (OffBuf = (BYTE FAR *)_fmalloc(want)) == NULL) want /= 2;
+    OffSize = OffBuf ? want : 0;
+    return OffSize;
+}
+void OffFree(void) { if (OffBuf) _ffree(OffBuf); OffBuf = NULL; OffSize = 0; OffOn = FALSE; }
+
+/* how many rows of a w-wide piece the strip holds */
+int OffRows(int w) { return OffBuf && w > 0 ? (int)(OffSize / (WORD)w) : 0; }
+
+void OffBegin(RECT r)
+{
+    OffR = r;
+    OffOn = OffBuf != NULL && (long)r.w * r.h <= (long)OffSize && r.w > 0 && r.h > 0;
+    if (OffOn) Clip = r;
+    OffRaw = OffOn && !Planar && !Hi;
+}
+
+static BOOL CursorIn(RECT r);
+static void CursorErase(void);
+static void CursorDraw(void);
+static int CursorDepth;
+/* the strip, onto the screen (the pointer lifted off first only if it's in the way) */
+void OffEnd(void)
+{
+    int j;
+    BOOL lift;
+    if (!OffOn) return;
+    OffOn = FALSE;
+    Clip = OffR;
+    lift = CursorDepth == 0 && CursorIn(OffR);
+    if (lift) CursorErase();
+    RawBlit = OffRaw;
+    for (j = 0; j < OffR.h; j++) BlitRow(OffR.x, OffR.y + j, OffR.w, OFFP(OffR.x, OffR.y + j), FALSE);
+    RawBlit = FALSE;
+    if (lift) CursorDraw();
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+}
+
 /* ------------------------------------------------------------------ drawing */
 void SetClip(RECT r)
 {
-    RECT s = MkRect(0, 0, ScreenW, ScreenH);
+    RECT s = OffOn ? OffR : MkRect(0, 0, ScreenW, ScreenH);
     RectAnd(&Clip, &r, &s);
 }
 
 /* 16 or 2 colours in a 256-colour mode: a row's colours dithered from them (C_CLEAR kept) */
 static BYTE __near RedBuf[1288];
-static BOOL RawBlit;             /* BlitRow: the pixels are the screen's own already (the cursor putting back what was under it) */
 static const BYTE FAR *ReduceRow(int x, int y, int w, BYTE c, const BYTE FAR *Src)
 {
     const BYTE *bay = Bayer[y & 3];
@@ -581,6 +639,14 @@ static void Raw8(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
 static void Span(int x, int y, int w, BYTE c)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    if (OffOn) {
+        if (OffRaw && Reduce) {
+            if (MapL[c]) { FastCopy(OFFP(x, y), ReduceRow(x, y, w, c, NULL), (WORD)w); return; }
+            c = MapA[c];
+        }
+        FastSet(OFFP(x, y), c, (WORD)w);
+        return;
+    }
     if (Planar) { PlanarRow(x, y, w, c, NULL, FALSE); return; }
     if (Reduce) {       /* a colour of its own: the dither; one of the 16, just that */
         if (MapL[c]) {
@@ -622,6 +688,7 @@ void PutPixel(int x, int y, BYTE c)
 {
     DWORD off;
     if (!RectHit(&Clip, x, y)) return;
+    if (OffOn) { *OFFP(x, y) = OffRaw && Reduce ? VGACOL(c, x, y) : c; return; }
     if (Planar) { BYTE one = MapA[c]; PlanarRow(x, y, 1, 0, (BYTE FAR *)&one, FALSE); return; }    /* (MapA of 0-15 is itself) */
     if (Reduce) c = VGACOL(c, x, y);
     if (Hi) { HiRow(HI_FILL, x, y, 1, c, NULL, FALSE, NULL); return; }
@@ -634,6 +701,7 @@ BYTE GetPixel(int x, int y)
 {
     DWORD off;
     if (x < 0 || y < 0 || x >= ScreenW || y >= ScreenH) return 0;
+    if (OffOn && RectHit(&OffR, x, y)) return *OFFP(x, y);
     if (Planar) return PlanarGet(x, y);
     if (Hi) { BYTE b; HiRow(HI_READ, x, y, 1, 0, NULL, FALSE, (BYTE FAR *)&b); return b; }
     off = (DWORD)y * Pitch + (DWORD)x;
@@ -645,6 +713,16 @@ void VLine(int x, int y, int h, BYTE c)
 {
     DWORD off;
     int y1 = y + h;
+    if (OffOn) {                        /* down the strip */
+        BYTE FAR *d;
+        BOOL dith = OffRaw && Reduce && MapL[c];
+        if (OffRaw && Reduce && !dith) c = MapA[c];
+        if (x < Clip.x || x >= Clip.x + Clip.w) return;
+        if (y < Clip.y) y = Clip.y;
+        if (y1 > Clip.y + Clip.h) y1 = Clip.y + Clip.h;
+        for (d = y < y1 ? OFFP(x, y) : NULL; y < y1; y++, d += OffR.w) *d = dith ? VGACOL(c, x, y) : c;
+        return;
+    }
     if (Planar || Hi || (Reduce && MapL[c])) { FillRect(x, y, 1, h, c); return; }
     if (Reduce) c = MapA[c];
     if (x < Clip.x || x >= Clip.x + Clip.w) return;
@@ -672,6 +750,7 @@ static void XorSpan(int x, int y, int w)
     if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
     if (x1 <= x) return;
     w = x1 - x;
+    if (OffOn) { BYTE FAR *d = OFFP(x, y); while (w--) *d++ ^= 0x0F; return; }
     if (Planar) { PlanarXor(x, y, w); return; }
     if (Hi) { HiRow(HI_XOR, x, y, w, 0, NULL, FALSE, NULL); return; }
     off = (DWORD)y * Pitch + (DWORD)x;
@@ -738,6 +817,11 @@ void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
     if (x1 <= x) return;
     Src += skip;
     w = x1 - x;
+    if (OffOn) {
+        if (OffRaw && Reduce && !RawBlit) Src = ReduceRow(x, y, w, 0, Src);
+        if (Clear) TransCopy(OFFP(x, y), Src, (WORD)w); else FastCopy(OFFP(x, y), Src, (WORD)w);
+        return;
+    }
     if (Planar) { PlanarRow(x, y, w, 0, Src, Clear); return; }
     if (Reduce && !RawBlit) Src = ReduceRow(x, y, w, 0, Src);
     if (Hi) { HiRow(HI_BLIT, x, y, w, 0, Src, Clear, NULL); return; }
@@ -747,6 +831,7 @@ void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
 void ReadRow(int x, int y, int w, BYTE FAR *Dst)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    if (OffOn && y >= OffR.y && y < OffR.y + OffR.h && x >= OffR.x && x + w <= OffR.x + OffR.w) { FastCopy(Dst, OFFP(x, y), (WORD)w); return; }
     if (Planar) { PlanarRead(x, y, w, Dst); return; }
     if (Hi) { HiRow(HI_READ, x, y, w, 0, NULL, FALSE, Dst); return; }
     while (w > 0) {
@@ -838,9 +923,10 @@ void FloodFill(int x, int y, BYTE c, RECT Area)
 /* ------------------------------------------------------------------ pictures */
 void DrawPic(const PIC *p, int x, int y)
 {
-    int j;
-    if (!p->Bits) return;
-    for (j = 0; j < p->H; j++) BlitRow(x, y + j, p->W, p->Bits + (DWORD)j * p->W, TRUE);
+    int j, j0, j1;
+    if (!p->Bits || x >= Clip.x + Clip.w || x + p->W <= Clip.x) return;
+    j0 = MAX(0, Clip.y - y); j1 = MIN(p->H, Clip.y + Clip.h - y);     /* (only the rows inside) */
+    for (j = j0; j < j1; j++) BlitRow(x, y + j, p->W, p->Bits + (DWORD)j * p->W, TRUE);
 }
 
 void DrawPicDim(const PIC *p, int x, int y, BYTE Tint)
@@ -877,8 +963,39 @@ void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
     if (x1 - x0 > 1280) x1 = x0 + 1280;
     if (x1 <= x0) return;
     j = MAX(0, Clip.y - y); j1 = MIN(f->Height, Clip.y + Clip.h - y);
-    if (Reduce && !MapL[c] && !Hi) c = MapA[c];     /* (one of the 16 itself: written as it is) */
-    if (!Planar && !Hi && (!Reduce || !MapL[c])) {
+    if (Reduce && !MapL[c] && !Hi && (!OffOn || OffRaw)) c = MapA[c];     /* (one of the 16 itself: written as it is) */
+    if (OffOn && !(OffRaw && Reduce && MapL[c])) {                        /* into the strip: as straight to the screen below, with no banks */
+        BYTE FAR *base;
+        int cx = x, k, r, i, bb;
+        base = OffBuf + (WORD)(y + j - OffR.y) * (WORD)OffR.w - (WORD)OffR.x;
+        for (k = 0; k < len && cx < x1; k++) {
+            BYTE ch = (BYTE)s[k];
+            int w = f->Width[ch], stride = (w + 7) >> 3;
+            if (w && cx + w > x0) {
+                const BYTE FAR *g = f->Bits + f->Offset[ch] + j * stride;
+                BYTE FAR *d = base + (WORD)cx;
+                BOOL whole = cx >= x0 && cx + w <= x1;
+                for (r = j; r < j1; r++, g += stride, d += OffR.w) {
+                    if (whole) {
+                        for (bb = 0; bb < w; bb += 8) {
+                            BYTE bits = g[bb >> 3];
+                            BYTE FAR *q = d + bb;
+                            for (i = 0; bits; i++, bits <<= 1) if (bits & 0x80) q[i] = c;
+                        }
+                    } else {
+                        BYTE bits = 0;
+                        for (i = 0; i < w; i++, bits <<= 1) {
+                            if (!(i & 7)) bits = g[i >> 3];
+                            if ((bits & 0x80) && cx + i >= x0 && cx + i < x1) d[i] = c;
+                        }
+                    }
+                }
+            }
+            cx += w;
+        }
+        return;
+    }
+    if (!OffOn && !Planar && !Hi && (!Reduce || !MapL[c])) {
         /* the usual case: one solid colour, every row of it in one bank of video memory; then a letter at
            a time, straight to the screen, down its rows */
         DWORD a = (DWORD)(y + j) * Pitch + (DWORD)x0, b = (DWORD)(y + j1 - 1) * Pitch + (DWORD)(x1 - 1);
@@ -919,7 +1036,7 @@ void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
         int cx = x, k, any = 0;
         BYTE FAR *dst;                  /* where pixel px of the row goes: dst[px] */
         BOOL direct = FALSE;
-        if (!Planar && !Hi && (!Reduce || !MapL[c])) {   /* one solid colour, the row in one bank: straight to the screen */
+        if (!OffOn && !Planar && !Hi && (!Reduce || !MapL[c])) {   /* one solid colour, the row in one bank: straight to the screen */
             DWORD off = (DWORD)(y + j) * Pitch + (DWORD)x0;
             WORD o = (WORD)off;
             if ((DWORD)o + (WORD)(x1 - x0) <= 0x10000UL) {
@@ -1157,11 +1274,19 @@ static void HotSpot(int Shape, int *hx, int *hy)
     *hy = h[1] >= 'A' ? h[1] - 'A' + 10 : h[1] - '0';
 }
 
+static BOOL CursorIn(RECT r)
+{
+    RECT c = MkRect(CursorX, CursorY, 16, 20);
+    return RectOverlap(&c, &r);
+}
+
 static void CursorDraw(void)
 {
     int j, hx, hy;
     RECT keep = Clip;
+    BOOL off = OffOn;
     static BYTE row[16];
+    OffOn = FALSE;
     HotSpot(CursorShape, &hx, &hy);
     CursorX = MouseX - hx; CursorY = MouseY - hy;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
@@ -1175,12 +1300,15 @@ static void CursorDraw(void)
         RawBlit = FALSE;
     }
     Clip = keep;
+    OffOn = off;
 }
 
 static void CursorErase(void)
 {
     int j;
     RECT keep = Clip;
+    BOOL off = OffOn;
+    OffOn = FALSE;
     Clip = MkRect(0, 0, ScreenW, ScreenH);
     for (j = 0; j < 20; j++) {
         int x0 = MAX(CursorX, 0), x1 = MIN(CursorX + 16, ScreenW);
@@ -1190,6 +1318,7 @@ static void CursorErase(void)
         RawBlit = FALSE;
     }
     Clip = keep;
+    OffOn = off;
 }
 
 void CursorHide(void) { if (CursorDepth++ == 0) CursorErase(); }

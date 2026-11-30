@@ -310,12 +310,12 @@ static void DrawFrame(WIN *w)
 {
     RECT r = w->R;
     if (w->Flags & WS_POPUP) return;
-    if (w->Flags & (WS_CAPTION | WS_SIZE | WS_DIALOG)) {
+    if ((w->Flags & (WS_CAPTION | WS_SIZE | WS_DIALOG)) && !(Clip.x >= r.x + FRAME && Clip.x + Clip.w <= r.x + r.w - FRAME && Clip.y >= r.y + FRAME && Clip.y + Clip.h <= r.y + r.h - FRAME)) {
         Bevel(r.x, r.y, r.w, r.h, FALSE);
         FrameRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, Sc.Face);
         FrameRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6, Sc.Face);
     }
-    if (w->Flags & WS_CAPTION) {
+    if ((w->Flags & WS_CAPTION) && Clip.y < r.y + FRAME + CaptionH(w) && Clip.y + Clip.h > r.y + FRAME) {
         BOOL on = w == Active || (NModal && Modal[NModal - 1] == w);
         int ch = CaptionH(w), cx = r.x + FRAME, cy = r.y + FRAME, cw = r.w - 2 * FRAME, tx = cx + 3;
         BYTE bg = on ? Sc.Title : Sc.InactiveTitle, fg = on ? Sc.TitleText : Sc.InactiveText;
@@ -338,7 +338,10 @@ static void DrawFrame(WIN *w)
             CaptionButton(b.x, b.y, 1, PressedWin == w && PressedButton == 1, !(w->Flags & WS_MINBOX));
         }
     }
-    if (w->Menu) DrawMenuBar(w);
+    if (w->Menu) {
+        int my = r.y + FRAME + ((w->Flags & WS_CAPTION) ? CaptionH(w) : 0);
+        if (Clip.y < my + MENUH && Clip.y + Clip.h > my) DrawMenuBar(w);
+    }
 }
 
 static void PaintWindowPart(WIN *w, RECT part)
@@ -351,7 +354,13 @@ static void PaintWindowPart(WIN *w, RECT part)
     SetClip(c);
     if (w->Paint) w->Paint(w);
     else FillRect(w->Client.x, w->Client.y, w->Client.w, w->Client.h, Sc.Face);
-    for (i = 0; i < w->NCtrl; i++) if (!(w->Ctrl[i].Flags & CF_HIDDEN)) { SetClip(c); DrawCtrl(w, &w->Ctrl[i]); }
+    for (i = 0; i < w->NCtrl; i++) {
+        CTRL *k = &w->Ctrl[i];
+        RECT r = MkRect(w->Client.x + k->R.x - 2, w->Client.y + k->R.y - 2, k->R.w + 4, k->R.h + 4);
+        if ((k->Flags & CF_HIDDEN) || !RectOverlap(&r, &c)) continue;       /* (only those in the piece being painted) */
+        SetClip(c);
+        DrawCtrl(w, k);
+    }
 }
 
 static void PaintRegion(RECT R)
@@ -376,9 +385,28 @@ static void PaintRegion(RECT R)
     for (k = 0; k < n; k++) { SetClip(a[k]); FillRect(a[k].x, a[k].y, a[k].w, a[k].h, Sc.Desktop); }
 }
 
+/* each piece to be painted, a strip at a time off the screen, then onto it: nothing is seen half-drawn
+   (with no memory for the strip, straight onto the screen, the pointer out of the way) */
+BOOL PaintDirect;               /* (a test: paint straight onto the screen) */
 void Flush(void)
 {
     if (!NDirty) return;
+    if (!PaintDirect && OffAlloc()) {
+        while (NDirty) {
+            RECT r = Dirty[--NDirty];
+            int rows = OffRows(r.w), y;
+            if (rows < 1) { CursorHide(); PaintRegion(r); CursorShow(); continue; }
+            for (y = r.y; y < r.y + r.h; y += rows) {
+                RECT band = MkRect(r.x, y, r.w, MIN(rows, r.y + r.h - y));
+                OffBegin(band);
+                PaintRegion(band);
+                OffEnd();
+                CrashAlive();
+            }
+        }
+        SetClip(MkRect(0, 0, ScreenW, ScreenH));
+        return;
+    }
     CursorHide();
     while (NDirty) {
         RECT r = Dirty[--NDirty];

@@ -9,7 +9,7 @@ static WORD WinOff, WinSeg, Step;
 /* calls the window function: BX 0 (window A), DX the window position in granularity units. The flags
    are kept around it: some BIOSes' window functions (SeaBIOS's, for one) come back with interrupts off. */
 void WinCall(WORD Off, WORD Seg, WORD Pos);
-#pragma aux WinCall = "pushf" "pop di" "push dx" "push ax" "mov dx, bx" "mov si, sp" "xor bx, bx" "call dword ptr ss:[si]" "add sp, 4" "push di" "popf" \
+#pragma aux WinCall = ".386" "pushad" "pushf" "pop di" "push dx" "push ax" "mov dx, bx" "mov si, sp" "xor bx, bx" "call dword ptr ss:[si]" "add sp, 4" "push di" "popf" "popad" \
     parm [ax] [dx] [bx] modify [ax bx cx dx si di];
 
 int Drv0(DISPINFO FAR *i)

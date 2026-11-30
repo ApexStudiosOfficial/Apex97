@@ -480,7 +480,7 @@ void RunDos(const char *Command)
     char *comspec = getenv("COMSPEC");
     CloseMenus();
     SettingsSave();
-    WallFree();                         /* (the DOS program gets its memory) */
+    WallFree(); OffFree();              /* (the DOS program gets their memory) */
     SoundDone(); CrashDone(); GfxText();
     if (!Command) {
         printf("\nType EXIT and press ENTER to return to Apex97.\n\n");
@@ -519,7 +519,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     if (!CloseAll()) return;
     SettingsSave();
     CursorHide();
-    WallFree();
+    WallFree(); OffFree();
     SoundDone();
     CrashDone();
     strcpy(user, UserName[0] ? UserName : "-");

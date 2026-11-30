@@ -78,6 +78,11 @@ typedef struct {
     int UKind; unsigned UPos, ULen; char FAR *UT; WORD FAR *UA; BOOL UMerge;
     int CaretShown;
     int Dragging;
+    /* what's on the screen, so a keystroke repaints only what it changed */
+    unsigned Touched;           /* the first character changed since the last look (0xFFFF none) */
+    BOOL Shown;                 /* ShownY.. are good */
+    long ShownY; int ShownX, ShownLo, ShownHi;
+    WORD BarBits;               /* Typing as the toolbars and ruler show it */
 } WDOC;
 #define D(w) ((WDOC FAR *)(w)->Data)
 
@@ -95,6 +100,7 @@ static WORD ParaAt(WDOC FAR *d, unsigned p)
 static unsigned ParaStart(WDOC FAR *d, unsigned p) { while (p > 0 && d->Text[p - 1] != '\n') p--; return p; }
 static void SetPara(WDOC FAR *d, unsigned p, WORD Bits)
 {
+    if (p < d->Touched) d->Touched = p;
     for (; p < d->Len; p++) if (d->Text[p] == '\n') { d->Attr[p] = (d->Attr[p] & CHARBITS) | Bits; return; }
     d->EndPara = Bits;
 }
@@ -421,15 +427,40 @@ static void SyncBars(WIN *w)
     if ((c = FindCtrl(w, WM_STYLE)) && c->Value != st) { c->Value = st; CtrlInvalidate(w, c); }
     if ((c = FindCtrl(w, WM_FACE)) && c->Value != A_FACE(a)) { c->Value = A_FACE(a); CtrlInvalidate(w, c); }
     if ((c = FindCtrl(w, WM_SIZE)) && c->Value != A_SIZE(a)) { c->Value = A_SIZE(a); CtrlInvalidate(w, c); }
-    OfInvalidateBars(w);
+    if (a != d->BarBits) { d->BarBits = a; OfInvalidateBars(w); Invalidate(OfExtra(w)); }     /* (the buttons held down, the ruler) */
 }
 
+/* the document's lines a to b (or a to the bottom), where they are on the screen */
+static void DocLines(WIN *w, int a, int b, BOOL ToEnd)
+{
+    WDOC FAR *d = D(w);
+    RECT r = OfDoc(w);
+    long y0, y1;
+    if (d->NLines <= 0) { OfInvalidateDoc(w); return; }
+    if (a < 0) a = 0;
+    if (a >= d->NLines) a = d->NLines - 1;
+    if (b < a) b = a;
+    if (b >= d->NLines) b = d->NLines - 1;
+    y0 = d->LY[a] - d->ScrollY - 2;
+    y1 = ToEnd ? r.h : d->LY[b] + d->LH[b] - d->ScrollY + 2;
+    if (y0 < 0) y0 = 0;
+    if (y1 > r.h - 16) y1 = r.h - 16;
+    if (y1 > y0) Invalidate(MkRect(r.x, r.y + (int)y0, r.w - 16, (int)(y1 - y0)));
+    if (ToEnd) Invalidate(MkRect(r.x + r.w - 16, r.y, 16, r.h - 16));      /* (the scroll bar: the length may have changed) */
+}
+
+/* the text changed: from the paragraph where it did, down (the lines above it are as they were) */
 static void Changed(WIN *w)
 {
     WDOC FAR *d = D(w);
+    unsigned from = MIN(d->Touched, MIN(d->Caret, d->Anchor));
     if (!d->Dirty) { d->Dirty = TRUE; WSetTitle(w); }
     d->Stale = TRUE;
-    OfInvalidateDoc(w);
+    d->Touched = 0xFFFF;
+    if (from > d->Len) from = d->Len;
+    if (!d->Shown) { OfInvalidateDoc(w); return; }
+    Ensure(d);
+    DocLines(w, LineOf(d, ParaStart(d, from)) - 1, 0, TRUE);
 }
 
 static void ShowCaret(WIN *w)
@@ -447,8 +478,12 @@ static void ShowCaret(WIN *w)
     if (x > d->ScrollX + vw - 4) d->ScrollX = x - vw + 40;
     d->Typing = (d->Typing & PARABITS) | CharAttrAt(d, d->Caret);
     d->CaretShown = 1;
-    OfInvalidateDoc(w);
-    Invalidate(OfExtra(w));
+    {   /* the caret's and the selection's lines, now and before; everything if it scrolled */
+        int kl = LineOf(d, MIN(d->Caret, d->Anchor)), kh = LineOf(d, MAX(d->Caret, d->Anchor));
+        if (!d->Shown || d->ShownY != d->ScrollY || d->ShownX != d->ScrollX) { OfInvalidateDoc(w); Invalidate(OfExtra(w)); }
+        else DocLines(w, MIN(kl, d->ShownLo), MAX(kh, d->ShownHi), FALSE);
+        d->Shown = TRUE; d->ShownY = d->ScrollY; d->ShownX = d->ScrollX; d->ShownLo = kl; d->ShownHi = kh;
+    }
     Invalidate(MkRect(w->Client.x, w->Client.y + w->Client.h - STATUSH, w->Client.w, STATUSH));
     SyncBars(w);
 }
@@ -471,6 +506,7 @@ static void UndoSave(WDOC FAR *d, int Kind, unsigned Pos, unsigned Len)
 static void DelRange(WDOC FAR *d, unsigned lo, unsigned hi)
 {
     if (hi <= lo) return;
+    if (lo < d->Touched) d->Touched = lo;
     /* (a paragraph mark deleted: the paragraph after it takes its alignment from the one it joins) */
     _fmemmove(d->Text + lo, d->Text + hi, d->Len - hi);
     _fmemmove(d->Attr + lo, d->Attr + hi, (d->Len - hi) * 2);
@@ -482,6 +518,7 @@ static BOOL InsRaw(WDOC FAR *d, unsigned At, const char FAR *s, const WORD FAR *
 {
     unsigned i;
     if (d->Len + n > WMAX) return FALSE;
+    if (At < d->Touched) d->Touched = At;
     _fmemmove(d->Text + At + n, d->Text + At, d->Len - At);
     _fmemmove(d->Attr + At + n, d->Attr + At, (d->Len - At) * 2);
     for (i = 0; i < n; i++) { d->Text[At + i] = s[i]; d->Attr[At + i] = a ? a[i] : Attr; }
@@ -1266,6 +1303,7 @@ void OpenWrite(const char *Path)
     d = (WDOC FAR *)OAlloc(sizeof(WDOC));
     if (!d) goto nomem;
     _fmemset(d, 0, sizeof(WDOC));
+    d->Touched = 0xFFFF; d->BarBits = 0xFFFF;
     d->Text = (char FAR *)OAlloc(WMAX + 1); d->Attr = (WORD FAR *)OAlloc((WMAX + 1) * 2);
     d->LStart = (unsigned FAR *)OAlloc(LMAX * 2); d->LY = (long FAR *)OAlloc(LMAX * 4);
     d->LH = (BYTE FAR *)OAlloc(LMAX); d->LA = (BYTE FAR *)OAlloc(LMAX); d->LPage = (BYTE FAR *)OAlloc(LMAX);

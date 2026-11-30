@@ -19,13 +19,15 @@ echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
 python3 tools/mksounds.py $OUT >/dev/null
 python3 -W ignore tools/mkoffice.py $OUT >/dev/null
-CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
+CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big arrays in far segments of their own; -fpi: the maths chip if there is one, else emulated (a 386SX has none)
 COMMON="gfx wm res sound drv crash"
 PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon themes"
 echo "  compiling"
-for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
-wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
-wlink system dos option quiet option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
+# (the drawing and the window manager made fast; the programs made small - memory's the scarcer)
+for f in $COMMON; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
+for f in $PROGRAM setup97; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/$f.obj src/$f.c; done
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
 # Apex Office 97: its own program, on Apex97's windows and drawing. Its programs are overlays: each one's
 # code comes into memory from OFFICE97.EXE when it's used (Watcom's dynamic overlay manager), so the
 # memory goes to documents rather than to code that isn't running. (Hence -of, and no UPX for it.)
@@ -38,7 +40,7 @@ for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj 
 for f in $COMMON; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; done
 {
   echo "system dos"
-  echo "option quiet, dynamic, area=49152, stack=20k"
+  echo "option quiet, nofarcalls, dynamic, area=49152, stack=20k"
   echo "name $OUT/OFFICE97.EXE"
   for f in $COMMON; do echo "file $OBJ/office/c_$f.obj"; done
   for f in $OFFROOT; do echo "file $OBJ/office/$f.obj"; done
@@ -49,10 +51,10 @@ for f in $COMMON; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; do
 wlink @$OBJ/office/office97.lnk
 # Apex Plus! 97 Setup (SETUP.EXE on the Plus disks; PSETUP.EXE here)
 wcc $CFLAGS -fo=$OBJ/office/psetup.obj src/office/psetup.c
-wlink system dos option quiet option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
 # Apex Office 97 Setup (SETUP.EXE on the Office disks; OSETUP.EXE here, beside Apex97's own Setup)
 wcc $CFLAGS -fo=$OBJ/office/osetup.obj src/office/osetup.c
-wlink system dos option quiet option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c

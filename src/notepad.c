@@ -141,6 +141,21 @@ static void Changed(WIN *w)
     Invalidate(w->Client);
 }
 
+/* only the rows that changed, lines a to b (or to the bottom), when the view hasn't moved: on a slow
+   computer a keystroke repaints a line, not the window */
+static void Refresh(WIN *w, int OldTop, int OldLeft, int a, int b, BOOL ToEnd)
+{
+    NOTEPAD FAR *n = N(w);
+    RECT t = TextArea(w);
+    int r0, r1;
+    if (n->Top != OldTop || n->Left != OldLeft) { Invalidate(w->Client); return; }
+    if (a > b) { int k = a; a = b; b = k; }
+    r0 = MAX(a - n->Top, 0);
+    r1 = ToEnd ? Rows(w) : MIN(b - n->Top, Rows(w));
+    if (r1 >= r0) Invalidate(MkRect(t.x, t.y + r0 * LineH(), t.w, (r1 - r0 + 1) * LineH()));
+    if (ToEnd) Invalidate(MkRect(w->Client.x + w->Client.w - 16, w->Client.y, 16, w->Client.h));    /* (the scroll bar: the lines may have changed) */
+}
+
 static void SetTitle(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
@@ -370,9 +385,13 @@ static BOOL NpKey(WIN *w, int k)
     default: moved = FALSE;
     }
     if (moved) {
+        int top = n->Top, left = n->Left, la = LineOf(w, n->Anchor, NULL), lb;
+        if (k == K_PGUP || k == K_PGDN) top = -1;      /* (it scrolled itself above) */
         n->Caret = c;
         if (!shift) n->Anchor = c;
-        Visible(w); Invalidate(w->Client);
+        Visible(w);
+        lb = LineOf(w, c, NULL);         /* (the new anchor is the caret, or the old anchor) */
+        Refresh(w, top, left, MIN(MIN(la, line), lb), MAX(MAX(la, line), lb), FALSE);
         return TRUE;
     }
     if (k == K_F5) { NpCommand(w, NP_TIME); return TRUE; }
@@ -382,19 +401,26 @@ static BOOL NpKey(WIN *w, int k)
     if (ch == 22) { NpCommand(w, NP_PASTE); return TRUE; }
     if (ch == 1) { NpCommand(w, NP_SELALL); return TRUE; }
     if (ch == 19) { NpCommand(w, NP_SAVE); return TRUE; }          /* Ctrl+S */
-    if (k == K_BACK) {
-        if (n->Anchor != n->Caret) DelSel(w);
-        else if (n->Caret > 0) { n->Anchor = n->Caret - 1; DelSel(w); }
-        Changed(w); return TRUE;
+    {   /* an edit: within one line (a letter typed or rubbed out, no word wrap), just that line */
+        int top = n->Top, left = n->Left, from = LineOf(w, MIN(n->Anchor, n->Caret), NULL);
+        BOOL one = !n->Wrap && n->Anchor == n->Caret, done = TRUE;
+        if (k == K_BACK) {
+            if (n->Anchor != n->Caret) DelSel(w);
+            else if (n->Caret > 0) { one = one && n->Buf[n->Caret - 1] != '\n'; from = LineOf(w, n->Caret - 1, NULL); n->Anchor = n->Caret - 1; DelSel(w); }
+        } else if (k == K_DEL) {
+            if (n->Anchor != n->Caret) DelSel(w);
+            else if (n->Caret < n->Len) { one = one && n->Buf[n->Caret] != '\n'; n->Anchor = n->Caret + 1; DelSel(w); }
+        } else if (k == K_ENTER) { Insert(w, (char FAR *)"\n", 1); one = FALSE; }
+        else if (k == K_TAB) { char t = '\t'; Insert(w, (char FAR *)&t, 1); }
+        else if (ch >= 32 && ch != 127) { char t = (char)ch; Insert(w, (char FAR *)&t, 1); }
+        else done = FALSE;
+        if (done) {
+            if (!n->Dirty) n->Dirty = TRUE;
+            Visible(w);
+            Refresh(w, top, left, from, LineOf(w, n->Caret, NULL), !one);
+            return TRUE;
+        }
     }
-    if (k == K_DEL) {
-        if (n->Anchor != n->Caret) DelSel(w);
-        else if (n->Caret < n->Len) { n->Anchor = n->Caret + 1; DelSel(w); }
-        Changed(w); return TRUE;
-    }
-    if (k == K_ENTER) { Insert(w, (char FAR *)"\n", 1); Changed(w); return TRUE; }
-    if (k == K_TAB) { Insert(w, (char FAR *)"\t", 1); Changed(w); return TRUE; }
-    if (ch >= 32 && ch != 127) { char t = (char)ch; Insert(w, (char FAR *)&t, 1); Changed(w); return TRUE; }
     return FALSE;
 }
 

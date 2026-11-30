@@ -69,6 +69,13 @@ void GfxPalette(void);
 extern BOOL PalHold;
 void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b);       /* 0..255 each */
 void SetClip(RECT r);
+/* painting off the screen (the window manager's): OffBegin a piece no bigger than OffRows rows allow,
+   draw it as usual, OffEnd puts it on the screen */
+WORD OffAlloc(void);
+void OffFree(void);
+int OffRows(int w);
+void OffBegin(RECT r);
+void OffEnd(void);
 void FillRect(int x, int y, int w, int h, BYTE c);
 void HLine(int x, int y, int w, BYTE c);
 void VLine(int x, int y, int h, BYTE c);
