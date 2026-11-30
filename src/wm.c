@@ -1340,15 +1340,20 @@ static void KeyEvent(int k)
 /* ------------------------------------------------------------------ the loop */
 static DWORD LastTick;
 
+DWORD InputTick;                /* when the mouse or the keyboard was last used */
+void (*IdleHook)(void);         /* each tick (the screen saver watches the time since InputTick) */
 static void Step(void)
 {
     int k;
     DWORD t;
+    static int mx, my, mb;
     CrashAlive();
     MouseRead();
-    MouseEvent();
-    while ((k = KeyRead()) != 0) KeyEvent(k);
     t = Ticks();
+    if (MouseX != mx || MouseY != my || MouseButtons != mb || !InputTick) { mx = MouseX; my = MouseY; mb = MouseButtons; InputTick = t; }
+    MouseEvent();
+    while ((k = KeyRead()) != 0) { InputTick = t; KeyEvent(k); }
+    CursorTick();
     if (t != LastTick) {
         int i;
         static int blink;
@@ -1361,6 +1366,7 @@ static void Step(void)
             if (w && w->Focus >= 0 && w->Focus < w->NCtrl && w->Ctrl[w->Focus].Type == CT_EDIT) CtrlInvalidate(w, &w->Ctrl[w->Focus]);
         }
         SoundTick();
+        if (IdleHook) IdleHook();
     }
     Flush();
 }

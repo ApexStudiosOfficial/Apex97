@@ -38,8 +38,10 @@ static BOOL LoggedOn = TRUE;
 static void DeskPaint(WIN *w)
 {
     int i;
+    BOOL wall = WallShown();
     FillRect(Clip.x, Clip.y, Clip.w, Clip.h, Sc.Desktop);
-    if (Set.Pattern > 0) {
+    if (wall) WallPaint(MkRect(0, 0, ScreenW, ScreenH));
+    else if (Set.Pattern > 0) {
         static BYTE line[1288];
         int x, y;
         for (y = Clip.y; y < Clip.y + Clip.h; y++) {      /* a row at a time, not a pixel */
@@ -55,6 +57,13 @@ static void DeskPaint(WIN *w)
         BOOL sel = i == DeskSel;
         if (!RectOverlap(&r, &Clip)) continue;
         if (Desk[i].Kind == DI_BIN && BinHasItems()) icon = ICO_BINFULL;
+        if (wall && !sel) {     /* over a wallpaper, the names on the desktop's colour */
+            const char *sp = strchr(Desk[i].Name, ' ');
+            if (tw > r.w && sp) {
+                int n = (int)(sp - Desk[i].Name), w1 = TextWidthN(&FontUi, Desk[i].Name, n), w2 = TextWidth(&FontUi, sp + 1), mw = MAX(w1, w2);
+                FillRect(r.x + (r.w - mw) / 2 - 1, r.y + 35, mw + 2, 2 * FontUi.Height + 2, Sc.Desktop);
+            } else FillRect(r.x + (r.w - tw) / 2 - 1, r.y + 35, tw + 2, FontUi.Height + 2, Sc.Desktop);
+        }
         if (sel) DrawPicDim(&Icon32[icon], r.x + (r.w - 32) / 2, r.y, Sc.Highlight);
         else DrawPic(&Icon32[icon], r.x + (r.w - 32) / 2, r.y);
         if (tw > r.w) {     /* two lines */
@@ -134,7 +143,7 @@ static void DeskCommand(WIN *w, int Id)
 char LogOffText[40] = "&Log Off...";
 static void LogOff(void);
 enum { SM_NOTEPAD = 1000, SM_PAINT, SM_CALC, SM_MINES, SM_DOS, SM_EXPLORER, SM_CPANEL, SM_HELP, SM_RUN, SM_SHUTDOWN,
-       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_RECENT = 1100 };
+       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_THEMES, SM_RECENT = 1100 };
 static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { NULL } };
 static MENU SysTools = { "System Tools", ToolItems };
 static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, { "Calculator", SM_CALC, ICO_CALC },
@@ -152,7 +161,7 @@ static MENUITEM ProgItems[] = {
 static MENU Programs = { "Programs", ProgItems };
 static MENUITEM DocItems[8] = { { "My Documents", SM_DOCS, ICO_DOCUMENTS }, { NULL } };
 static MENU Documents = { "Documents", DocItems };
-static MENUITEM SetItems[] = { { "&Control Panel", SM_CPANEL, ICO_CPANEL }, { "&Display", SM_DISPLAY, ICO_DISPLAY }, { NULL } };
+static MENUITEM SetItems[] = { { "&Control Panel", SM_CPANEL, ICO_CPANEL }, { "&Display", SM_DISPLAY, ICO_DISPLAY }, { NULL }, { NULL } };
 static MENU Settings = { "Settings", SetItems };
 static MENUITEM FindItems[] = { { "&Files or Folders...", SM_FIND, ICO_FIND }, { NULL } };
 static MENU FindMenu = { "Find", FindItems };
@@ -190,6 +199,8 @@ static void ShowStart(void)
     WIN *p;
     if (StartOpen()) { CloseMenus(); return; }
     Programs.Items = OfficeInstalled() ? ProgItems : ProgItems + 1;     /* (Apex Office 97, when it's installed) */
+    if (ThemesInstalled()) { SetItems[2].Text = "Desktop &Themes"; SetItems[2].Id = SM_THEMES; SetItems[2].Icon = ICO_THEMES; }    /* (and Apex Plus! 97) */
+    else SetItems[2].Text = NULL;
     CloseMenus();
     p = PopupMenu(TaskbarWin, StartItems, 2, 0, 22);
     if (!p) return;
@@ -332,6 +343,9 @@ static void RunDialog(void)
         if (!strcmp(up, "MINES") || !strcmp(up, "WINMINE") || !strcmp(up, "MINESWEEPER")) { OpenMines(); return; }
         if (!strcmp(up, "CONTROL")) { OpenControlPanel(); return; }
         if (!strcmp(up, "DISPLAY") || !strcmp(up, "DESK.CPL")) { OpenApplet(CPL_DISPLAY); return; }
+        if (!strcmp(up, "THEMES") || !strcmp(up, "THEMES.EXE")) { OpenThemes(); return; }
+        if (!strcmp(up, "WINVER") || !strcmp(up, "ABOUT")) { OpenAbout(NULL, "Apex97", ICO_COMPUTER); return; }
+        if (!strcmp(up, "SAVER") || !strcmp(up, "SCRNSAVE")) { SaverRun(Set.Saver ? Set.Saver : 1); return; }
         if (!strcmp(up, "EXPLORER")) { OpenExplorer("C:\\"); return; }
         if (!strcmp(up, "COMMAND") || !strcmp(up, "CMD") || !strcmp(up, "DOS")) { RunDos(NULL); return; }
         sp = strchr(up, ' ');
@@ -383,6 +397,18 @@ void OpenHelp(void)
     WinShow(w);
 }
 
+/* what's free: DOS's largest block, and the gaps in the far heap */
+unsigned long FreeMemory(void)
+{
+    struct _heapinfo h;
+    unsigned dos = 0;
+    unsigned long fr = 0;
+    _dos_allocmem(0xFFFF, &dos);
+    h._pentry = NULL;
+    while (_fheapwalk(&h) == _HEAPOK) if (h._useflag == _FREEENTRY) fr += h._size;
+    return (unsigned long)dos * 16 + fr;
+}
+
 void OpenAbout(WIN *Owner, const char *Program, int Icon)
 {
     char text[400];
@@ -392,7 +418,7 @@ void OpenAbout(WIN *Owner, const char *Program, int Icon)
     kb = r.x.ax;
     sprintf(text, "%s\nApex97 version " APEX97_VERSION "\n\nApex97 runs on APEX-DOS, which is based on FreeDOS.\n"
                   "Copyright (C) 2026 Apex Studios. Free software under the GNU GPL.\n\n"
-                  "Conventional memory: %u KB\nFree for programs: %lu KB", Program, kb, (unsigned long)_memmax() / 1024 + 0UL);
+                  "Conventional memory: %u KB\nFree for programs: %lu KB", Program, kb, FreeMemory() / 1024);
     MessageBox(Owner, Program, text, Icon, MB_OK);
 }
 
@@ -454,6 +480,7 @@ void RunDos(const char *Command)
     char *comspec = getenv("COMSPEC");
     CloseMenus();
     SettingsSave();
+    WallFree();                         /* (the DOS program gets its memory) */
     SoundDone(); CrashDone(); GfxText();
     if (!Command) {
         printf("\nType EXIT and press ENTER to return to Apex97.\n\n");
@@ -475,6 +502,7 @@ static void Resume(void)
     MouseInit();
     SoundInit();
     CrashInit();
+    WallReload();
     SoundPlay(SND_NOTIFY);              /* back from DOS */
     WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     Invalidate(MkRect(0, 0, ScreenW, ScreenH));
@@ -491,6 +519,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     if (!CloseAll()) return;
     SettingsSave();
     CursorHide();
+    WallFree();
     SoundDone();
     CrashDone();
     strcpy(user, UserName[0] ? UserName : "-");
@@ -655,6 +684,7 @@ static void TaskCommand(WIN *w, int Id)
     case SM_EXPLORER: OpenExplorer("C:\\"); break;
     case SM_CPANEL: OpenControlPanel(); break;
     case SM_DISPLAY: OpenApplet(CPL_DISPLAY); break;
+    case SM_THEMES: OpenThemes(); break;
     case SM_HELP: OpenHelp(); break;
     case SM_RUN: RunDialog(); break;
     case SM_FIND: OpenFind(); break;
@@ -685,7 +715,7 @@ static char BackUser[24];
 int main(int argc, char **argv)
 {
     int i;
-    BOOL logo = TRUE;
+    BOOL logo = TRUE, themes = FALSE;
     char *s;
     strncpy(HomeDir, argv[0], sizeof(HomeDir) - 1);
     s = strrchr(HomeDir, '\\');
@@ -694,6 +724,7 @@ int main(int argc, char **argv)
         if (!stricmp(argv[i], "/NOLOGO")) logo = FALSE;
         if (!stricmp(argv[i], "/BACK")) { logo = FALSE; Back = TRUE; }       /* back from Apex Office 97 */
         if (!strnicmp(argv[i], "/USER:", 6)) strncpy(BackUser, argv[i] + 6, sizeof(BackUser) - 1);
+        if (!stricmp(argv[i], "/THEMES")) themes = TRUE;             /* (from Apex Plus! 97 Setup) */
     }
     ResIcons = ICO_OFFICE + 1;          /* (Apex Office's own icons stay in the file) */
     SettingsLoad();
@@ -722,6 +753,7 @@ int main(int argc, char **argv)
         GfxPalette();
         if (!GfxFixedColours()) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
         ApplyScheme();
+        ThemesStart();                  /* the wallpaper, pointers, icons; the screen saver */
         WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
         DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
         DesktopWin->Paint = DeskPaint; DesktopWin->Mouse = DeskMouse; DesktopWin->Key = DeskKey; DesktopWin->Command = DeskCommand;
@@ -749,6 +781,7 @@ int main(int argc, char **argv)
         if (Set.Logon) LogOnOrLeave(TRUE);  /* "Welcome to Apex97": a name and password (Cancel: back to APEX-DOS) */
         if (Set.ShowTips) OpenWelcome();
     }
+    if (themes) OpenThemes();           /* (Apex Plus! 97 Setup asked for Desktop Themes) */
     RunLoop(&Quit);
     SoundDone();
     GfxText();

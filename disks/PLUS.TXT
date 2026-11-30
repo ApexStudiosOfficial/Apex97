@@ -1,0 +1,52 @@
+APEX PLUS! 97 - README
+======================
+
+Apex Plus! 97 dresses up Apex97 in the style of its time. Eleven
+desktop themes, each with its own:
+
+  wallpaper            colours for the windows
+  mouse pointers       (an animated "busy" pointer in every theme)
+  desktop icons        (My Computer, My Documents, the Garbage Bin)
+  screen saver         sounds for every Apex97 event
+
+The themes:
+
+  Cyberspace       neon grids to the horizon, synthesizers
+  Deep Space       stars, a ringed planet; the Starfield screen saver
+  Ocean Floor      coral and fish; the Aquarium screen saver
+  Rainforest       leaves, a parrot, birdsong and marimba
+  Haunted Manor    a full moon, bats, an organ in a minor key
+  Memphis Party    squiggles and triangles; Fireworks
+  Circuit Board    chips and traces; the Pipes screen saver
+  Arcade           pixel invaders, square-wave sounds
+  Dinosaurs        a volcano and a long-neck; pterosaurs fly by
+  Desert Highway   a road into the sunset, guitar twang
+  Mainframe        green on black; the Code Rain screen saver
+
+And Desktop Themes, to choose between them (with a preview, the
+pointers and sounds to try, and a tick box for each part), plus
+eight screen savers you can pick on their own in Display.
+
+WHAT YOU NEED
+
+  Apex97, installed, and about 1.6 MB of free disk space for every
+  theme (less if you choose fewer).
+
+TO INSTALL
+
+  1. Start Apex97 and log on.
+  2. Put Apex Plus! 97 Disk 1 in drive A.
+  3. Click Start, then Run. Type A:\SETUP and click OK.
+  4. Follow the instructions on the screen.
+
+  Your Product Key is:   198-7654321
+
+  Afterwards: Start, Settings, Desktop Themes (or Desktop Themes in
+  Control Panel). Wallpaper and the screen saver are also in Display.
+
+COPYING
+
+  Apex Plus! 97 is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License as
+  published by the Free Software Foundation; either version 2 of the
+  License, or (at your option) any later version. See COPYING.

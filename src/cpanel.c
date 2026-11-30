@@ -10,8 +10,9 @@ BOOL ShellResize(void);
 static const struct { const char *Name; int Icon, Which; } Applets[] = {
     { "Date/Time", ICO_CLOCK, CPL_DATETIME }, { "Display", ICO_DISPLAY, CPL_DISPLAY }, { "Mouse", ICO_MOUSE, CPL_MOUSE },
     { "Sounds", ICO_SOUND, CPL_SOUNDS }, { "System", ICO_SYSTEM, CPL_SYSTEM },
+    { "Desktop Themes", ICO_THEMES, CPL_THEMES },        /* (once Apex Plus! 97 is installed) */
 };
-#define NAPPLET (int)(sizeof(Applets) / sizeof(Applets[0]))
+static int NAPPLET = 5;
 
 static RECT AppletRect(WIN *w, int i) { int cols = MAX((w->Client.w - 8) / 80, 1); return MkRect(w->Client.x + 6 + (i % cols) * 80, w->Client.y + 6 + (i / cols) * 66, 80, 62); }
 
@@ -57,16 +58,21 @@ void OpenControlPanel(void)
 {
     WIN *w = WinCreate("Control Panel", ICO_CPANEL, 100, 60, 440, 240, WS_NORMAL);
     if (!w) return;
+    NAPPLET = ThemesInstalled() ? 6 : 5;
     w->Tag = -1;
     w->Paint = CpPaint; w->Mouse = CpMouse; w->Key = CpKey; w->Resized = InvalidateWin;
     WinShow(w);
 }
 
 /* ------------------------------------------------------------------ Display */
-static const char *SchemeNames[] = { "Apex Standard", "Teal", "Slate", "Rose", "High Contrast" };
+static const char *SchemeNames[] = { "Apex Standard", "Teal", "Slate", "Rose", "High Contrast", "The Theme's Own" };
 static const char *PatternNames[] = { "(None)", "Dots", "Checks", "Boxes", "Diamonds", "Stars", "Squares", "Lines" };
 static const BYTE DeskColors[12] = { C_TEAL, C_NAVY, C_BLACK, C_GREEN, C_MAROON, C_PURPLE, C_GREY, CUBE(0, 2, 3), CUBE(2, 0, 2), CUBE(1, 2, 1), CUBE(3, 1, 1), CUBE(1, 1, 2) };
 static SETTINGS DispOld;
+static const char *WallItems[40];
+static char WallFiles[40][13], WallNames[40][32];
+static int NWall;
+static const char *WallModes[] = { "Centre", "Tile", "Stretch" };
 
 static void DispPreview(WIN *w)
 {
@@ -81,7 +87,8 @@ static void DispPreview(WIN *w)
     Bevel1(r.x - 2, r.y - 2, r.w + 4, r.h + 4, TRUE);
     ApplyScheme();
     FillRect(r.x, r.y, r.w, r.h, Sc.Desktop);
-    if (Set.Pattern) for (y = r.y; y < r.y + r.h; y += 2) { int x; for (x = r.x + (y & 2); x < r.x + r.w; x += 4) PutPixel(x, y, C_BLACK); }
+    if (Set.Wallpaper[0] && WallShown()) WallPaint(r);
+    else if (Set.Pattern) for (y = r.y; y < r.y + r.h; y += 2) { int x; for (x = r.x + (y & 2); x < r.x + r.w; x += 4) PutPixel(x, y, C_BLACK); }
     s = MkRect(r.x + 18, r.y + 18, 120, 70);
     FillRect(s.x, s.y, s.w, s.h, Sc.Face); Bevel(s.x, s.y, s.w, s.h, FALSE);
     FillRect(s.x + 3, s.y + 3, s.w - 6, 12, Sc.Title);
@@ -112,15 +119,15 @@ static void KeepTimer(WIN *w)
     long left = 15 - (long)((Ticks() - KeepStart) * 10 / 182);
     CTRL *c = FindCtrl(w, 5);
     static long shown;
-    if (left <= 0) { w->Result = ID_NO; WinDestroy(w); return; }
+    if (left <= 0) { w->Result = ID_NO; c->Long = NULL; WinDestroy(w); return; }
     if (c && left != shown) {
         shown = left;
         sprintf(KeepText, "Do you want to keep this setting?\n\nThe old one comes back in %ld second%s.", left, left == 1 ? "" : "s");
         CtrlInvalidate(w, c);
     }
 }
-static void KeepCommand(WIN *w, int Id) { if (Id == ID_YES || Id == ID_NO) { w->Result = Id; WinDestroy(w); } }
-static BOOL KeepClose(WIN *w) { w->Result = ID_NO; return TRUE; }
+static void KeepCommand(WIN *w, int Id) { if (Id == ID_YES || Id == ID_NO) { w->Result = Id; FindCtrl(w, 5)->Long = NULL; WinDestroy(w); } }
+static BOOL KeepClose(WIN *w) { w->Result = ID_NO; FindCtrl(w, 5)->Long = NULL; return TRUE; }    /* (KeepText isn't the window's to free) */
 
 static BOOL KeepSetting(void)
 {
@@ -143,6 +150,14 @@ static void DispCommand(WIN *w, int Id)
     case 10: Set.Pattern = FindCtrl(w, 10)->Value; DispRefresh(w); break;
     case 11: Set.Scheme = FindCtrl(w, 11)->Value; DispRefresh(w); break;
     case 30: break;
+    case 40: case 41: {
+        int k = FindCtrl(w, 40)->Value;
+        if (k <= 0) Set.Wallpaper[0] = 0; else strcpy(Set.Wallpaper, WallFiles[k]);
+        Set.WallMode = FindCtrl(w, 41)->Value;
+        CursorSet(CUR_WAIT); WallReload(); CursorSet(CUR_ARROW);
+        DispRefresh(w);
+        break; }
+    case 42: OpenSaverDialog(w); break;
     case ID_OK: case 3: {
         int k = FindCtrl(w, 30)->Value, depth = Depths[FindCtrl(w, 31)->Value];
         ApplyScheme();
@@ -163,7 +178,7 @@ static void DispCommand(WIN *w, int Id)
         Invalidate(MkRect(0, 0, ScreenW, ScreenH));
         if (Id == ID_OK) WinDestroy(w);
         break; }
-    case ID_CANCEL: Set = DispOld; ApplyScheme(); Invalidate(MkRect(0, 0, ScreenW, ScreenH)); WinDestroy(w); break;
+    case ID_CANCEL: Set = DispOld; ApplyScheme(); WallReload(); Invalidate(MkRect(0, 0, ScreenW, ScreenH)); WinDestroy(w); break;
     default:
         if (Id >= 50 && Id < 62) { Set.Desktop = DeskColors[Id - 50]; DispRefresh(w); }
     }
@@ -171,11 +186,11 @@ static void DispCommand(WIN *w, int Id)
 
 static void DispPaintAll(WIN *w) { DispPreview(w); }
 
-static BOOL DispClose(WIN *w) { Set = DispOld; ApplyScheme(); Invalidate(MkRect(0, 0, ScreenW, ScreenH)); (void)w; return TRUE; }
+static BOOL DispClose(WIN *w) { Set = DispOld; ApplyScheme(); WallReload(); Invalidate(MkRect(0, 0, ScreenW, ScreenH)); (void)w; return TRUE; }
 
 static void OpenDisplay(void)
 {
-    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 410, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
+    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 434, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     CTRL *c;
     int i;
     if (!w) return;
@@ -193,16 +208,22 @@ static void OpenDisplay(void)
     }
     AddCtrl(w, CT_GROUP, 0, 192, 148, 176, 114, "Appearance");
     AddCtrl(w, CT_LABEL, 0, 202, 166, 60, 16, "&Scheme:");
-    c = AddCtrl(w, CT_COMBO, 11, 202, 182, 156, 22, ""); c->Items = SchemeNames; c->Count = 5; c->Value = Set.Scheme;
+    c = AddCtrl(w, CT_COMBO, 11, 202, 182, 156, 22, ""); c->Items = SchemeNames; c->Count = Set.Custom[1] != Set.Custom[5] ? 6 : 5; c->Value = Set.Scheme;
+    AddCtrl(w, CT_LABEL, 0, 202, 210, 160, 16, "Wa&llpaper:");
+    NWall = WallList(WallItems, WallFiles, WallNames, 40);
+    c = AddCtrl(w, CT_COMBO, 40, 202, 228, 100, 22, ""); c->Items = WallItems; c->Count = NWall; c->Value = 0;
+    for (i = 1; i < NWall; i++) if (!stricmp(WallFiles[i], Set.Wallpaper)) c->Value = i;
+    c = AddCtrl(w, CT_COMBO, 41, 306, 228, 56, 22, ""); c->Items = WallModes; c->Count = 3; c->Value = Set.WallMode;
     AddCtrl(w, CT_GROUP, 0, 10, 268, 358, 66, "Settings");
     AddCtrl(w, CT_LABEL, 0, 20, 284, 120, 16, "&Colours:");
     c = AddCtrl(w, CT_COMBO, 31, 20, 302, 168, 22, ""); c->Items = DepthNames; c->Count = GfxIsVga() ? 2 : 3; c->Value = MIN(DepthIndex(), c->Count - 1);
     AddCtrl(w, CT_LABEL, 0, 202, 284, 120, 16, "Screen a&rea:");
     c = AddCtrl(w, CT_COMBO, 30, 202, 302, 156, 22, ""); c->Items = SizeNames; c->Count = GfxIsVga() ? 1 : NSIZES; c->Value = SizeIndex();
-    AddCtrl(w, CT_BUTTON, ID_OK, 120, 380, 76, 23, "OK")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 380, 76, 23, "Cancel");
-    AddCtrl(w, CT_BUTTON, 3, 288, 380, 76, 23, "&Apply");
-    AddCtrl(w, CT_LABEL, 0, 12, 340, 356, 34, GfxIsVga() ? "The standard VGA driver shows 640 x 480, in 16 colours or black and white." : "Pick a background, a colour scheme for the windows, the colours and the screen size.");
+    AddCtrl(w, CT_BUTTON, 42, 12, 342, 110, 23, "Screen Sa&ver...");
+    AddCtrl(w, CT_BUTTON, ID_OK, 120, 404, 76, 23, "OK")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 404, 76, 23, "Cancel");
+    AddCtrl(w, CT_BUTTON, 3, 288, 404, 76, 23, "&Apply");
+    AddCtrl(w, CT_LABEL, 0, 12, 370, 356, 30, GfxIsVga() ? "The standard VGA driver shows 640 x 480, in 16 colours or black and white." : "Pick a background, a colour scheme for the windows, the colours and the screen size.");
     WinShow(w);
 }
 
@@ -475,5 +496,6 @@ void OpenApplet(int Which)
     case CPL_DATETIME: OpenDateTime(); break;
     case CPL_SOUNDS: OpenSounds(); break;
     case CPL_SYSTEM: OpenSystem(); break;
+    case CPL_THEMES: OpenThemes(); break;
     }
 }

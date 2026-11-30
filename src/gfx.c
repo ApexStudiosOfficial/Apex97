@@ -1069,16 +1069,97 @@ static const char * const Shapes[CUR_COUNT][21] = {
         "................", "................", "................", "................", "................", "77" },
 };
 
+/* a set of pointers (Apex Plus! 97's themes): any shape may have its own, in the 16 classic colours,
+   and up to 8 frames that turn over (an animated pointer). "A97CUR1", 0, then for each shape: frames
+   (0: Apex97's own), the hot spot's x and y, then each frame's 16 x 20 pixels (255 see-through). */
+static BYTE FAR *SetBits[CUR_COUNT];
+static BYTE SetFrames[CUR_COUNT], SetHot[CUR_COUNT][2];
+static int CursorFrame;
+
+BOOL CursorLoad(const char *Path)
+{
+    FILE *f;
+    char sig[8];
+    int k;
+    CursorHide();
+    for (k = 0; k < CUR_COUNT; k++) { if (SetBits[k]) _ffree(SetBits[k]); SetBits[k] = NULL; SetFrames[k] = 0; }
+    CursorFrame = 0;
+    if (!Path || !Path[0] || (f = fopen(Path, "rb")) == NULL) { CursorShow(); return Path == NULL || !Path[0]; }
+    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97CUR1", 7)) { fclose(f); CursorShow(); return FALSE; }
+    for (k = 0; k < CUR_COUNT; k++) {
+        BYTE h[3];
+        static BYTE buf[320];
+        int i;
+        if (fread(h, 1, 3, f) != 3) break;
+        if (!h[0]) continue;
+        if (h[0] > 8) h[0] = 8;
+        SetBits[k] = (BYTE FAR *)_fmalloc(320U * h[0]);
+        for (i = 0; i < h[0]; i++) {
+            if (fread(buf, 1, 320, f) != 320) break;
+            if (SetBits[k]) _fmemcpy(SetBits[k] + 320U * i, buf, 320);
+        }
+        if (SetBits[k]) { SetFrames[k] = h[0]; SetHot[k][0] = h[1]; SetHot[k][1] = h[2]; }
+    }
+    fclose(f);
+    CursorShow();
+    return TRUE;
+}
+
+/* in black and white, each of the 16 colours as black or white */
+static BYTE MonoOf(BYTE c) { static const BYTE light[16] = { 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }; return c < 16 && light[c] ? C_WHITE : C_BLACK; }
+
+/* one row of a shape's pixels, as palette indexes (C_CLEAR see-through) */
+static void ShapeRow(int Shape, int Frame, int j, BYTE *row)
+{
+    int i;
+    if (SetFrames[Shape]) {
+        BYTE FAR *b = SetBits[Shape] + 320U * (Frame % SetFrames[Shape]) + j * 16;
+        for (i = 0; i < 16; i++) { BYTE c = b[i]; row[i] = c >= 16 ? C_CLEAR : Set.Depth == 2 ? MonoOf(c) : c; }
+        return;
+    }
+    for (i = 0; i < 16; i++) {
+        char p = Shapes[Shape][j][i];
+        row[i] = p == 'X' ? C_BLACK : p == 'o' ? C_WHITE : C_CLEAR;
+    }
+}
+
+BOOL CursorPreview(int Shape, int Frame, int x, int y, int Scale)
+{
+    int i, j, k;
+    static BYTE row[16], big[64];
+    if (Scale < 1 || Scale > 4) Scale = 1;
+    for (j = 0; j < 20; j++) {
+        ShapeRow(Shape, Frame, j, row);
+        for (i = 0; i < 16 * Scale; i++) big[i] = row[i / Scale];
+        RawBlit = TRUE;
+        for (k = 0; k < Scale; k++) BlitRow(x, y + j * Scale + k, 16 * Scale, (BYTE FAR *)big, TRUE);
+        RawBlit = FALSE;
+    }
+    return SetFrames[Shape] > 1;
+}
+
+void CursorTick(void)
+{
+    static DWORD last;
+    DWORD t = Ticks();
+    if (SetFrames[CursorShape] < 2 || t - last < 3) return;
+    last = t;
+    CursorHide();
+    CursorFrame++;
+    CursorShow();
+}
+
 static void HotSpot(int Shape, int *hx, int *hy)
 {
     const char *h = Shapes[Shape][20];
+    if (SetFrames[Shape]) { *hx = SetHot[Shape][0]; *hy = SetHot[Shape][1]; return; }
     *hx = h[0] >= 'A' ? h[0] - 'A' + 10 : h[0] - '0';
     *hy = h[1] >= 'A' ? h[1] - 'A' + 10 : h[1] - '0';
 }
 
 static void CursorDraw(void)
 {
-    int i, j, hx, hy;
+    int j, hx, hy;
     RECT keep = Clip;
     static BYTE row[16];
     HotSpot(CursorShape, &hx, &hy);
@@ -1088,10 +1169,7 @@ static void CursorDraw(void)
         int y = CursorY + j, x0 = MAX(CursorX, 0), x1 = MIN(CursorX + 16, ScreenW);
         if (y < 0 || y >= ScreenH || x1 <= x0) continue;
         ReadRow(x0, y, x1 - x0, (BYTE FAR *)Under + j * 16 + (x0 - CursorX));      /* what's under it, kept */
-        for (i = 0; i < 16; i++) {
-            char p = Shapes[CursorShape][j][i];
-            row[i] = p == 'X' ? C_BLACK : p == 'o' ? C_WHITE : C_CLEAR;
-        }
+        ShapeRow(CursorShape, CursorFrame, j, row);
         RawBlit = TRUE;         /* (black and white are 0 and 15 whatever the colours) */
         BlitRow(CursorX, y, 16, (BYTE FAR *)row, TRUE);
         RawBlit = FALSE;

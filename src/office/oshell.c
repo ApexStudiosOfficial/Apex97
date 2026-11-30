@@ -369,7 +369,7 @@ int main(int argc, char **argv)
     sprintf(path, "%s\\OFFICE.RES", OfficeDir);
     ResLoad(path);
     ApplyScheme();
-    SoundClipMax = 12000U;              /* (memory for the documents rather than long sounds) */
+    if (Set.Cursors[0]) { sprintf(path, "%s\\THEMES\\%s", HomeDir, Set.Cursors); CursorLoad(path); }     /* (the desktop theme's pointers) */
     SoundInit();
     MouseInit();
     RegLoad();

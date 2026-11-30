@@ -99,8 +99,9 @@ static int LogBox(BOOL Confirm)
         w->Focus = Set.LastUser[0] ? w->NCtrl - 1 : w->NCtrl - 3;
         AddCtrl(w, CT_LABEL, 0, 60, 118, 230, 30, "Tip: leave the password blank to log on without one.");
     } else {
-        sprintf(LPass2, "Type the password for %s again, to confirm it.", LName);
-        AddCtrl(w, CT_LABEL, 0, 60, 14, 230, 32, "")->Long = LPass2;
+        char m[80];
+        sprintf(m, "Type the password for %s again, to confirm it.", LName);
+        AddCtrl(w, CT_LABEL, 0, 60, 14, 230, 32, "")->Long = strdup(m);       /* (the window frees it) */
         AddCtrl(w, CT_LABEL, 0, 60, 64, 80, 16, "&Confirm:");
         c = AddCtrl(w, CT_EDIT, 102, 142, 60, 148, 22, ""); c->Flags |= CF_PASSWORD;
         w->Focus = w->NCtrl - 1;

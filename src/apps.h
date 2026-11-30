@@ -18,9 +18,10 @@ void OpenBin(void);
 void OpenFind(void);
 void OpenControlPanel(void);
 void OpenApplet(int Which);                 /* CPL_DISPLAY, ... */
-enum { CPL_DISPLAY, CPL_MOUSE, CPL_DATETIME, CPL_SYSTEM, CPL_SOUNDS, CPL_COUNT };
+enum { CPL_DISPLAY, CPL_MOUSE, CPL_DATETIME, CPL_SYSTEM, CPL_SOUNDS, CPL_THEMES, CPL_COUNT };
 void OpenHelp(void);
 void OpenAbout(WIN *Owner, const char *Program, int Icon);
+unsigned long FreeMemory(void);             /* bytes free for programs (DOS and the far heap) */
 void OpenFile(const char *Path);            /* by its kind: a folder, a program, text, a picture */
 void RunDos(const char *Command);
 void RunProgram(const char *Path);         /* a DOS program, or a Windows one through HX */
@@ -37,4 +38,20 @@ BOOL BinDelete(const char *Path);           /* moves a file there */
 BOOL BinHasItems(void);
 extern char MyDocs[];
 const char *FileKind(const char *Name, int *Icon);
+
+/* the desktop's looks (themes.c): wallpaper, icon and pointer sets, screen savers, Desktop Themes */
+#define SAVER_COUNT 9
+extern const char *SaverNames[SAVER_COUNT];
+void ThemesStart(void);                     /* the wallpaper, pointers, icons and screen saver the settings say */
+BOOL ThemesInstalled(void);                 /* Apex Plus! 97's themes are in HomeDir\THEMES */
+void OpenThemes(void);                      /* Desktop Themes */
+void OpenSaverDialog(WIN *Owner);
+void SaverRun(int Which);
+void WallReload(void);
+void WallFree(void);
+BOOL WallShown(void);
+void WallPaint(RECT Scr);                   /* the wallpaper, as if Scr were the screen, where Clip allows */
+int WallList(const char **Items, char (*Files)[13], char (*Names)[32], int Max);
+void IconsReload(void);
+void CursorsReload(void);
 #endif

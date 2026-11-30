@@ -92,10 +92,12 @@ BOOL ResLoad(const char *Path)
 /* A97LOGO2: W, H, Scale (2: each pixel shown 2 x 2), Flags (1 a moving bar, 2 Apex97's own palette),
    the palette, then the pixels LZSS-packed (see tools/mkassets.py) */
 typedef struct {
-    FILE *F;
+    FILE *F;                    /* from a file, or (F NULL) from memory: */
+    BYTE FAR *Mem; WORD MemPos, MemLen;
     BYTE Ring[4096];
     int Pos, Flags, Bits, CopyLeft, CopyFrom;
 } LZ;
+static int LzGet(LZ *z) { if (z->F) return fgetc(z->F); return z->MemPos < z->MemLen ? z->Mem[z->MemPos++] : -1; }
 
 static void LzByte(LZ *z, BYTE b) { z->Ring[z->Pos] = b; z->Pos = (z->Pos + 1) & 4095; }
 
@@ -111,18 +113,18 @@ static BOOL LzRead(LZ *z, BYTE *Out, int n)
             continue;
         }
         if (!z->Bits) {
-            int f = fgetc(z->F);
+            int f = LzGet(z);
             if (f < 0) return FALSE;
             z->Flags = f; z->Bits = 8;
         }
         z->Bits--;
         if (z->Flags & 1) {
-            int b = fgetc(z->F);
+            int b = LzGet(z);
             if (b < 0) return FALSE;
             LzByte(z, (BYTE)b);
             *Out++ = (BYTE)b; n--;
         } else {
-            int lo = fgetc(z->F), hi = fgetc(z->F), off;
+            int lo = LzGet(z), hi = LzGet(z), off;
             if (lo < 0 || hi < 0) return FALSE;
             off = lo | ((hi >> 4) << 8);
             z->CopyLeft = (hi & 15) + 3;
@@ -204,28 +206,35 @@ BOOL ShowLogo(const char *Name)
 }
 
 /* a big picture kept in memory (Setup's backdrop): in bands of up to 64 KB */
-BOOL BigLoad(const char *Name, BIGPIC *p)
+BOOL BigLoad(const char *Name, BIGPIC *p) { return BigLoadEx(Name, p, 1); }
+
+/* Shrink 2, 3...: every second (third...) pixel and row, for a small preview of a big picture */
+BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
 {
     static PICHDR h;
     static LZ z;
     FILE *f = PicOpen(Name, &h);
-    int y;
+    int y, w;
     memset(p, 0, sizeof(*p));
     if (!f) return FALSE;
+    if (Shrink < 1) Shrink = 1;
     memset(&z, 0, sizeof(z));
     z.F = f;
-    p->W = h.W; p->H = h.H; p->Scale = h.Scale;
-    p->BandRows = (int)(60000L / h.W);
-    for (y = 0; y < h.H; y++) {
-        int band = y / p->BandRows;
+    w = h.W / Shrink;
+    p->W = w; p->H = h.H / Shrink; p->Scale = h.Scale;
+    p->BandRows = (int)(60000L / w);
+    for (y = 0; y < p->H * Shrink; y++) {
+        int yy = y / Shrink, band = yy / p->BandRows, i;
         static BYTE row[640];
         if (band >= 16) break;
         if (!p->Band[band]) {
-            p->Band[band] = (BYTE FAR *)_fmalloc((size_t)p->BandRows * h.W);
+            p->Band[band] = (BYTE FAR *)_fmalloc((size_t)MIN(p->BandRows, p->H - band * p->BandRows) * w);   /* (the last band: only the rows left) */
             if (!p->Band[band]) { BigFree(p); fclose(f); return FALSE; }
         }
         if (!LzRead(&z, row, h.W)) break;
-        _fmemcpy(p->Band[band] + (DWORD)(y % p->BandRows) * h.W, row, h.W);
+        if (y % Shrink) continue;
+        for (i = 1; i < w; i++) row[i] = row[i * Shrink];
+        _fmemcpy(p->Band[band] + (DWORD)(yy % p->BandRows) * w, row, w);
     }
     fclose(f);
     return TRUE;
@@ -243,6 +252,55 @@ void BigDraw(BIGPIC *p, int x, int y)
         else BlitRow(x, j, p->W, src, FALSE);
     }
 }
+
+/* a picture kept packed in memory (a wallpaper: a few K rather than 75), unpacked a row at a time as
+   it's drawn */
+BOOL PackLoad(const char *Name, PACKPIC *p)
+{
+    static PICHDR h;
+    FILE *f = PicOpen(Name, &h);
+    long start, len;
+    memset(p, 0, sizeof(*p));
+    if (!f) return FALSE;
+    start = ftell(f);
+    fseek(f, 0, SEEK_END);
+    len = ftell(f) - start;
+    fseek(f, start, SEEK_SET);
+    if (len <= 0 || len > 65000L || (p->Data = (BYTE FAR *)_fmalloc((size_t)len)) == NULL) { fclose(f); return FALSE; }
+    {
+        static BYTE buf[1024];
+        long done = 0;
+        while (done < len) {
+            size_t n = fread(buf, 1, (size_t)MIN(1024L, len - done), f);
+            if (!n) break;
+            _fmemcpy(p->Data + done, buf, n);
+            done += n;
+        }
+    }
+    fclose(f);
+    p->W = h.W; p->H = h.H; p->Len = (WORD)len;
+    return TRUE;
+}
+static LZ PackZ;
+static int PackY;
+static PACKPIC *PackOf;
+void PackFree(PACKPIC *p) { if (PackOf == p) PackOf = NULL; if (p->Data) _ffree(p->Data); memset(p, 0, sizeof(*p)); }
+/* row Y of the picture into Out (W bytes): quickest going down a row or more at a time */
+BOOL PackRow(PACKPIC *p, int Y, BYTE *Out)
+{
+    static BYTE skip[640];
+    if (!p->Data || Y < 0 || Y >= p->H) return FALSE;
+    if (PackOf != p || Y < PackY) {      /* from the start again */
+        memset(&PackZ, 0, sizeof(PackZ));
+        PackZ.Mem = p->Data; PackZ.MemLen = p->Len;
+        PackY = 0; PackOf = p;
+    }
+    while (PackY < Y) { if (!LzRead(&PackZ, skip, p->W)) return FALSE; PackY++; }
+    if (!LzRead(&PackZ, Out, p->W)) return FALSE;
+    PackY++;
+    return TRUE;
+}
+void PackForget(void) { PackOf = NULL; }
 
 void BigFree(BIGPIC *p)
 {
@@ -278,6 +336,9 @@ void SettingsLoad(void)
     Set.ShowTips = 1; strcpy(Set.Display, "AUTO"); strcpy(Set.Sound, "AUTO");
     memset(Set.EventWav, 0, sizeof(Set.EventWav));
     Set.Logon = 1; Set.LastUser[0] = 0;
+    Set.Wallpaper[0] = Set.Cursors[0] = Set.Icons[0] = Set.Theme[0] = 0; Set.WallMode = 2;
+    Set.Saver = 0; Set.SaverWait = 5; strcpy(Set.SaverText, "Apex97"); Set.SaverColour = C_YELLOW;
+    memset(Set.Custom, 0, sizeof(Set.Custom));
     f = fopen(IniPath(), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
@@ -285,7 +346,7 @@ void SettingsLoad(void)
         if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800 || v == 1024 || v == 1280)) { Set.Width = v; Set.Height = GfxHeight(v); }
         else if (sscanf(line, "Height=%d", &v) == 1 && (v == GfxHeight(Set.Width) || (Set.Width == 1280 && v == 1024))) Set.Height = v;
         else if (sscanf(line, "Colours=%d", &v) == 1 && (v == 2 || v == 16 || v == 256)) Set.Depth = v;
-        else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 5) Set.Scheme = v;
+        else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 6) Set.Scheme = v;
         else if (sscanf(line, "Desktop=%d", &v) == 1 && v >= 0 && v < 254) Set.Desktop = (BYTE)v;
         else if (sscanf(line, "Pattern=%d", &v) == 1 && v >= 0 && v < 8) Set.Pattern = v;
         else if (sscanf(line, "DoubleClick=%d", &v) == 1 && v > 1 && v < 30) Set.DoubleClick = v;
@@ -296,6 +357,19 @@ void SettingsLoad(void)
         else if (!strncmp(line, "Sound=", 6)) sscanf(line + 6, "%12s", Set.Sound);
         else if (sscanf(line, "Logon=%d", &v) == 1) Set.Logon = v != 0;
         else if (!strncmp(line, "LastUser=", 9)) { strncpy(Set.LastUser, line + 9, 23); Set.LastUser[23] = 0; Set.LastUser[strcspn(Set.LastUser, "\r\n")] = 0; }
+        else if (!strncmp(line, "Wallpaper=", 10)) { Set.Wallpaper[0] = 0; sscanf(line + 10, "%12s", Set.Wallpaper); }
+        else if (sscanf(line, "WallMode=%d", &v) == 1 && v >= 0 && v < 3) Set.WallMode = v;
+        else if (!strncmp(line, "Cursors=", 8)) { Set.Cursors[0] = 0; sscanf(line + 8, "%12s", Set.Cursors); }
+        else if (!strncmp(line, "Icons=", 6)) { Set.Icons[0] = 0; sscanf(line + 6, "%12s", Set.Icons); }
+        else if (sscanf(line, "Saver=%d", &v) == 1 && v >= 0 && v < 20) Set.Saver = v;
+        else if (sscanf(line, "SaverWait=%d", &v) == 1 && v > 0 && v < 100) Set.SaverWait = v;
+        else if (sscanf(line, "SaverColour=%d", &v) == 1 && v >= 0 && v < 254) Set.SaverColour = (BYTE)v;
+        else if (!strncmp(line, "SaverText=", 10)) { strncpy(Set.SaverText, line + 10, 39); Set.SaverText[39] = 0; Set.SaverText[strcspn(Set.SaverText, "\r\n")] = 0; }
+        else if (!strncmp(line, "Theme=", 6)) { strncpy(Set.Theme, line + 6, 31); Set.Theme[31] = 0; Set.Theme[strcspn(Set.Theme, "\r\n")] = 0; }
+        else if (!strncmp(line, "Colors=", 7)) {
+            char *p = line + 7; int k;
+            for (k = 0; k < 18 && *p; k++) { Set.Custom[k] = (BYTE)strtol(p, &p, 10); while (*p == ',' || *p == ' ') p++; }
+        }
         else if (sscanf(line, "Event%d=", &v) == 1 && v >= 0 && v < 10) { char *e = strchr(line, '='); sscanf(e + 1, "%12s", Set.EventWav[v]); }
     }
     fclose(f);
@@ -312,6 +386,10 @@ void SettingsSave(void)
         int k;
         for (k = 0; k < 10; k++) if (Set.EventWav[k][0]) fprintf(f, "Event%d=%s\n", k, Set.EventWav[k]);
         fprintf(f, "Logon=%d\nLastUser=%s\n", Set.Logon, Set.LastUser);
+        fprintf(f, "; the desktop's looks (Desktop Themes sets them)\nWallpaper=%s\nWallMode=%d\nCursors=%s\nIcons=%s\nSaver=%d\nSaverWait=%d\nSaverText=%s\nSaverColour=%d\nTheme=%s\nColors=",
+                Set.Wallpaper, Set.WallMode, Set.Cursors, Set.Icons, Set.Saver, Set.SaverWait, Set.SaverText, Set.SaverColour, Set.Theme);
+        for (k = 0; k < 18; k++) fprintf(f, k ? ",%d" : "%d", Set.Custom[k]);
+        fprintf(f, "\n");
     }
     fclose(f);
 }
@@ -331,6 +409,7 @@ void ApplyScheme(void)
     case 4: Sc.Face = C_BLACK; Sc.Light = C_WHITE; Sc.Shadow = C_WHITE; Sc.Dark = C_WHITE; Sc.Text = C_WHITE; Sc.Window = C_BLACK;
             Sc.WindowText = C_WHITE; Sc.Menu = C_BLACK; Sc.MenuText = C_WHITE; Sc.Title = C_PURPLE; Sc.TitleRight = C_PURPLE;
             Sc.Highlight = C_TEAL; Sc.InactiveTitle = C_GREEN; Sc.InactiveRight = C_GREEN; Sc.InactiveText = C_WHITE; break;
+    case 5: if (Set.Custom[1] != Set.Custom[5]) { BYTE *d = (BYTE *)&Sc; int k; for (k = 1; k < 18; k++) d[k] = Set.Custom[k]; } break;   /* a theme's */
     }
     Sc.Desktop = Set.Desktop;
 }

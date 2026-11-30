@@ -21,7 +21,7 @@ python3 tools/mksounds.py $OUT >/dev/null
 python3 -W ignore tools/mkoffice.py $OUT >/dev/null
 CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
 COMMON="gfx wm res sound drv crash"
-PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon"
+PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon themes"
 echo "  compiling"
 for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
@@ -33,24 +33,30 @@ OFFROOT="oshell ocommon"
 OFFAPPS="owrite obooks oshow omail obase"
 mkdir -p $OBJ/office
 for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj src/office/$f.c; done
+# (Apex97's own parts, made small for Office: its overlay manager wants the code that stays in memory
+# to fit in 64 KB beside it)
+for f in $COMMON; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; done
 {
   echo "system dos"
   echo "option quiet, dynamic, area=49152, stack=20k"
   echo "name $OUT/OFFICE97.EXE"
-  for f in $COMMON; do echo "file $OBJ/$f.obj"; done
+  for f in $COMMON; do echo "file $OBJ/office/c_$f.obj"; done
   for f in $OFFROOT; do echo "file $OBJ/office/$f.obj"; done
   echo "begin"
   for f in $OFFAPPS; do echo "  autosection"; echo "  file $OBJ/office/$f.obj"; done
   echo "end"
 } > $OBJ/office/office97.lnk
 wlink @$OBJ/office/office97.lnk
+# Apex Plus! 97 Setup (SETUP.EXE on the Plus disks; PSETUP.EXE here)
+wcc $CFLAGS -fo=$OBJ/office/psetup.obj src/office/psetup.c
+wlink system dos option quiet option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
 # Apex Office 97 Setup (SETUP.EXE on the Office disks; OSETUP.EXE here, beside Apex97's own Setup)
 wcc $CFLAGS -fo=$OBJ/office/osetup.obj src/office/osetup.c
 wlink system dos option quiet option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
-upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
+upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/PSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
 echo "  drivers"
 # the drivers: each one segment, like a .COM file, the header in drivers/drvhead.asm first
 wasm -q -fo=$OBJ/drvhead.obj drivers/drvhead.asm
@@ -105,4 +111,15 @@ python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $
 python3 tools/mkfloppy.py $DISKS/APEXOFF2.IMG --label "APEXOFF 2" $O/DISK2.TAG $(for f in $OD2; do echo $O/$f; done)
 cp $O/README.TXT $DISKS/OFFICE.TXT && sed -i 's/\r$//' $DISKS/OFFICE.TXT
 ( cd $DISKS && rm -f ../Apex-Office-97-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Floppies.zip APEXOFF1.IMG APEXOFF2.IMG OFFICE.TXT )
-echo "Done: build/Apex97-$VERSION-Floppies.zip (APEX97_1-3.IMG) and build/Apex-Office-97-Floppies.zip (APEXOFF1-2.IMG)"
+# the Apex Plus! 97 disks: the themes (tools/mkplus.py draws and plays them all), Setup on Disk 1
+P=$OBJ/pstage && mkdir -p $P
+python3 -W ignore tools/mkplus.py $P >/dev/null
+mv $P/MEDIA/* $P/ && rmdir $P/MEDIA
+cp $OUT/PSETUP.EXE $P/SETUP.EXE
+cp COPYING $P/
+cp disks/PLUS.TXT $P/README.TXT && sed -i 's/\r*$/\r/' $P/README.TXT
+printf 'SETUP.EXE\r\n' > $P/APEX97.APP
+python3 tools/mkplusdisks.py $P $DISKS
+cp $P/README.TXT $DISKS/PLUS.TXT && sed -i 's/\r$//' $DISKS/PLUS.TXT
+( cd $DISKS && rm -f ../Apex-Plus-97-Floppies.zip && python3 -c "import zipfile,sys,glob; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(glob.glob('APEXPLS*.IMG'))+['PLUS.TXT']]" ../Apex-Plus-97-Floppies.zip )
+echo "Done: build/Apex97-$VERSION-Floppies.zip, build/Apex-Office-97-Floppies.zip and build/Apex-Plus-97-Floppies.zip"

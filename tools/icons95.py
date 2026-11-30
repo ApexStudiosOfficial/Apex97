@@ -453,12 +453,36 @@ def ico_key():
     line(im, [(16, 12.8), (29, 12.8)], rgb(255, 250, 200), 0.5)
     return im
 
+def ico_themes():
+    """Desktop Themes: a monitor showing a sunset scene, a painter's palette leaning on it"""
+    im = new()
+    monitor(im, 2, 3, 23, 19, screen=(rgb(255, 160, 60), rgb(120, 30, 150)))
+    poly(im, [(5, 15), (11, 10), (16, 14), (21, 9), (23, 15), (23, 18), (5, 18)], rgb(40, 20, 70))
+    ellipse(im, (14, 6, 19, 11), rgb(255, 240, 120))
+    poly(im, [(10, 22), (18, 22), (20, 26), (8, 26)], dim(BEIGE, 0.15), dim(BEIGE, 0.4), (0, 22), (0, 26))
+    ellipse(im, (15, 17, 31, 30), rgb(225, 180, 120), rgb(160, 110, 60), (15, 17), (31, 30), edge=rgb(90, 60, 20), w=0.6)
+    for (x, y), c in zip(((18, 20), (22, 19), (26, 21), (27.5, 25)), (rgb(230, 40, 40), rgb(250, 220, 40), rgb(40, 120, 240), rgb(40, 190, 80))):
+        ellipse(im, (x - 1.4, y - 1.4, x + 1.4, y + 1.4), c)
+    ellipse(im, (19.5, 24, 22.5, 27), rgb(0, 0, 0, 0)[:3] + (0,))
+    return im
+
+def ico_saver():
+    """a screen saver: a monitor full of stars"""
+    im = new()
+    monitor(im, 3, 4, 23, 19, screen=(rgb(10, 10, 40), rgb(0, 0, 0)))
+    d = ImageDraw.Draw(im)
+    for x, y, r in ((9, 9, 0.6), (14, 12, 1.0), (19, 8, 0.6), (11, 15, 0.5), (20, 14, 0.8), (16, 9, 0.4), (7, 13, 0.4)):
+        ellipse(im, (x - r, y - r, x + r, y + r), WHITE)
+    poly(im, [(11, 23), (19, 23), (21, 27), (9, 27)], dim(BEIGE, 0.15), dim(BEIGE, 0.4), (0, 23), (0, 27))
+    return im
+
 ICONS = [ico_computer, ico_bin, lambda: ico_bin(True), ico_folder, lambda: ico_folder(True), ico_floppy, ico_harddisk,
          ico_doc, ico_text, ico_app, ico_bat, ico_image, ico_notepad, ico_paint, ico_calc, ico_mines, ico_dos,
          ico_cpanel, ico_display, ico_mouse, ico_clock, ico_system, ico_explorer, ico_help, ico_run, ico_shutdown,
          ico_programs, ico_documents, ico_settings, ico_find,
          lambda: round_sign(rgb(30, 90, 220), 'i'), lambda: round_sign(None, '!', tri=True), lambda: round_sign(rgb(215, 30, 30), 'X'),
-         lambda: round_sign(rgb(30, 90, 220), '?'), ico_solitaire, ico_sound, ico_keyboard, ico_mplayer, ico_wav, ico_key]
+         lambda: round_sign(rgb(30, 90, 220), '?'), ico_solitaire, ico_sound, ico_keyboard, ico_mplayer, ico_wav, ico_key,
+         ico_themes, ico_saver]
 # ------------------------------------------------------------------ Apex Office 97
 def ico_write():
     """Apex Write: a page of writing, a fountain pen across it"""

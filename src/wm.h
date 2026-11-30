@@ -124,7 +124,9 @@ void InvalidateClient(WIN *w, int x, int y, int ww, int hh);    /* client coordi
 void Flush(void);
 void RunLoop(BOOL *Done);
 void RunStep(void);             /* one time round the loop */       /* the event loop, until *Done */
-int RunModal(WIN *w);           /* until w closes; its Result */
+int RunModal(WIN *w);
+extern DWORD InputTick;         /* when the mouse or keyboard was last used (Ticks) */
+extern void (*IdleHook)(void);  /* called each tick */           /* until w closes; its Result */
 void SetDefaultCursor(int Shape);
 extern void (*ShellHook)(int Key);      /* the shell's keys (the Start menu) */
 extern void (*TaskbarChanged)(void);

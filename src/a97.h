@@ -117,6 +117,9 @@ void CursorShow(void);
 void CursorHide(void);
 void CursorSet(int Shape);              /* CUR_ARROW, CUR_WAIT, CUR_SIZEH... */
 enum { CUR_ARROW, CUR_WAIT, CUR_IBEAM, CUR_SIZEWE, CUR_SIZENS, CUR_SIZENWSE, CUR_SIZENESW, CUR_CROSS, CUR_COUNT };
+BOOL CursorLoad(const char *Path);      /* a set of pointers (.APC); NULL: Apex97's own again */
+void CursorTick(void);                  /* the animated ones move on */
+BOOL CursorPreview(int Shape, int Frame, int x, int y, int Scale);   /* draw one (Desktop Themes' pointer list) */
 int KeyRead(void);                      /* 0 if none; otherwise the BIOS scan code << 8 | ASCII */
 int KeyShift(void);                     /* the BIOS shift flags */
 DWORD Ticks(void);                      /* 18.2 a second */
@@ -151,7 +154,7 @@ enum {
     ICO_APP, ICO_BAT, ICO_IMAGE, ICO_NOTEPAD, ICO_PAINT, ICO_CALC, ICO_MINES, ICO_DOS, ICO_CPANEL, ICO_DISPLAY,
     ICO_MOUSE, ICO_CLOCK, ICO_SYSTEM, ICO_EXPLORER, ICO_HELP, ICO_RUN, ICO_SHUTDOWN, ICO_PROGRAMS, ICO_DOCUMENTS,
     ICO_SETTINGS, ICO_FIND, ICO_INFO, ICO_WARN, ICO_ERROR, ICO_QUESTION, ICO_SOLITAIRE, ICO_SOUND, ICO_KEYBOARD,
-    ICO_MPLAYER, ICO_WAV, ICO_KEY,
+    ICO_MPLAYER, ICO_WAV, ICO_KEY, ICO_THEMES, ICO_SAVER,
     /* Apex Office 97 */
     ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE, ICO_AWD, ICO_ABK, ICO_ASH, ICO_ABS, ICO_OFFICE, ICO_INBOX,
     ICO_CALENDAR, ICO_CONTACTS, ICO_TASKS, ICO_SENT, ICO_OUTBOX, ICO_TABLE, ICO_QUERY, ICO_FORM, ICO_REPORT,
@@ -169,14 +172,20 @@ BOOL ShowLogo(const char *Name);     /* LOGO.SYS and the shut-down screens, from
 void LogoTick(int Step);
 typedef struct { int W, H, Scale, BandRows; BYTE FAR *Band[16]; } BIGPIC;
 BOOL BigLoad(const char *Name, BIGPIC *p);
+BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink);   /* Shrink 2: half the size (a preview) */
 void BigDraw(BIGPIC *p, int x, int y);
 void BigFree(BIGPIC *p);
+typedef struct { int W, H; WORD Len; BYTE FAR *Data; } PACKPIC;     /* kept packed, unpacked as drawn */
+BOOL PackLoad(const char *Name, PACKPIC *p);
+void PackFree(PACKPIC *p);
+BOOL PackRow(PACKPIC *p, int Y, BYTE *Out);    /* row Y (quickest going down) */
+void PackForget(void);
 
 /* ------------------------------------------------------------------ settings (APEX97.INI) */
 typedef struct {
     int Width, Height;      /* the screen size: 640 x 480, 800 x 600, 1024 x 768, 1280 x 720, 1280 x 1024 */
     int Depth;              /* colours: 2 (black and white), 16 or 256 */
-    int Scheme;             /* 0 Apex Standard, 1 Teal, 2 Slate, 3 Rose, 4 High Contrast */
+    int Scheme;             /* 0 Apex Standard, 1 Teal, 2 Slate, 3 Rose, 4 High Contrast, 5 a theme's own */
     BYTE Desktop;           /* the desktop colour */
     int Pattern;            /* 0 none, 1.. a pattern */
     int DoubleClick;        /* ticks */
@@ -188,6 +197,17 @@ typedef struct {
     char EventWav[10][13];
     int Logon;              /* the log-on box at start-up */
     char LastUser[24];  /* a .WAV in HomeDir\MEDIA for each sound event; "" Apex97's own, "-" none */
+    /* the desktop's looks (Apex Plus! 97's desktop themes set them all at once) */
+    char Wallpaper[13];     /* a .WAL picture in HomeDir\THEMES ("" none) */
+    int WallMode;           /* 0 centred, 1 tiled, 2 stretched to fill the screen */
+    char Cursors[13];       /* a set of mouse pointers (.APC in THEMES; "" Apex97's own) */
+    char Icons[13];         /* a set of desktop icons (.AIC in THEMES; "" Apex97's own) */
+    int Saver;              /* the screen saver: 0 none, 1.. SaverNames */
+    int SaverWait;          /* minutes before it starts */
+    char SaverText[40];     /* what the Marquee says */
+    BYTE SaverColour;       /* its main colour */
+    BYTE Custom[18];        /* Scheme 5's colours, in the order of SCHEME */
+    char Theme[32];         /* the last desktop theme applied */
 } SETTINGS;
 extern SETTINGS Set;
 extern char HomeDir[80];
