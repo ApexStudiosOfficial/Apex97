@@ -85,6 +85,9 @@ WIN *WinCreate(const char *Title, int Icon, int x, int y, int ww, int hh, int Fl
     return w;
 }
 
+/* a window whose layer changed (its flags): moved to it */
+void WinRelayer(WIN *w) { if (Exists(w)) { Remove(w); Insert(w); InvalidateWin(w); } }
+
 void WinShow(WIN *w)
 {
     if (!Exists(w)) Insert(w);
@@ -153,6 +156,7 @@ void WinDestroy(WIN *w)
         if (w->Owner && Exists(w->Owner) && !(w->Owner->Flags & (WS_POPUP | WS_TOPMOST | WS_DESKTOP))) WinActivate(w->Owner);
         else WinActivate(TopNormal());
     }
+    if (w->Ctrl) free(w->Ctrl);
     free(w);
     if (TaskbarChanged) TaskbarChanged();
 }
@@ -420,6 +424,7 @@ BOOL PaintDirect;               /* (a test: paint straight onto the screen) */
 void Flush(void)
 {
     if (!NDirty) return;
+    PaintCount++;
     if (!PaintDirect && OffAlloc()) {
         while (NDirty) {
             RECT r = Dirty[--NDirty];
@@ -446,13 +451,30 @@ void Flush(void)
 }
 
 /* ------------------------------------------------------------------ controls */
+int CtrlPage;
+
+/* a tabbed dialog: tab Page's controls shown, the others' hidden (and the focus off them) */
+void TabsShow(WIN *w, int Page)
+{
+    int i;
+    for (i = 0; i < w->NCtrl; i++) {
+        CTRL *c = &w->Ctrl[i];
+        if (!c->Page) continue;
+        if (c->Page == Page) c->Flags &= ~CF_HIDDEN; else c->Flags |= CF_HIDDEN;
+    }
+    if (w->Focus >= 0 && w->Focus < w->NCtrl && (w->Ctrl[w->Focus].Flags & CF_HIDDEN)) w->Focus = -1;
+    InvalidateWin(w);
+}
+
 CTRL *AddCtrl(WIN *w, int Type, int Id, int x, int y, int ww, int hh, const char *Text)
 {
     static CTRL spare;          /* (one too many: somewhere harmless to put it, not a NULL to write through) */
     CTRL *c;
-    c = w->NCtrl < MAXCTRL ? &w->Ctrl[w->NCtrl++] : &spare;
+    if (!w->Ctrl) w->Ctrl = (CTRL *)calloc(MAXCTRL, sizeof(CTRL));
+    c = w->Ctrl && w->NCtrl < MAXCTRL ? &w->Ctrl[w->NCtrl++] : &spare;
     memset(c, 0, sizeof(*c));
     c->Type = Type; c->Id = Id; c->R = MkRect(x, y, ww, hh);
+    c->Page = CtrlPage;
     strncpy(c->Text, Text ? Text : "", sizeof(c->Text) - 1);
     if (Text && strlen(Text) >= sizeof(c->Text)) c->Long = strdup(Text);
     c->SelFrom = -1;
@@ -686,6 +708,25 @@ void DrawCtrl(WIN *w, CTRL *c)
         break;
     case CT_ICON: DrawPic(&Icon32[c->Value], r.x, r.y); break;
     case CT_BOX: Bevel(r.x, r.y, r.w, r.h, TRUE); break;
+    case CT_CUSTOM: if (w->CtrlDraw) w->CtrlDraw(w, c, r); break;
+    case CT_TABS: {     /* the tabs along the top, the chosen one up and joined to the page below */
+        int k, x = r.x + 2;
+        RECT pg = MkRect(r.x, r.y + 20, r.w, r.h - 20);
+        FillRect(pg.x, pg.y, pg.w, pg.h, Sc.Face);
+        Bevel(pg.x, pg.y, pg.w, pg.h, FALSE);
+        for (k = 0; k < c->Count; k++) {
+            int tw = TextWidth(&FontUi, c->Items[k]) + 16;
+            BOOL on = k == c->Value;
+            RECT t = MkRect(on ? x - 2 : x, on ? r.y : r.y + 2, on ? tw + 4 : tw, on ? 22 : 18);
+            FillRect(t.x, t.y, t.w, t.h, Sc.Face);
+            HLine(t.x + 2, t.y, t.w - 4, Sc.Light); VLine(t.x, t.y + 2, t.h - 2, Sc.Light); PutPixel(t.x + 1, t.y + 1, Sc.Light);
+            VLine(t.x + t.w - 1, t.y + 2, t.h - 2, Sc.Dark); VLine(t.x + t.w - 2, t.y + 1, t.h - 1, Sc.Shadow); PutPixel(t.x + t.w - 2, t.y + 1, Sc.Dark);
+            if (on) FillRect(t.x + 1, pg.y, t.w - 3, 2, Sc.Face);
+            DrawUnderline(&FontUi, x + 8, t.y + (on ? 4 : 3), c->Items[k], Sc.Text);
+            if (on && focus) DotFrame(x + 5, t.y + 3, tw - 10, FontUi.Height + 2, Sc.Text);
+            x += tw;
+        }
+        break; }
     case CT_SWATCH:
         Bevel1(r.x, r.y, r.w, r.h, TRUE);
         FillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, (BYTE)c->Value);
@@ -772,7 +813,8 @@ static BOOL CtrlMouse(WIN *w, int Ev, int x, int y)
         for (i = w->NCtrl - 1; i >= 0; i--) {
             CTRL *c = &w->Ctrl[i];
             if ((c->Flags & (CF_HIDDEN | CF_GREY)) || !RectHit(&c->R, x, y)) continue;
-            if (c->Type == CT_LABEL || c->Type == CT_GROUP || c->Type == CT_ICON || c->Type == CT_BOX) continue;
+            if (c->Type == CT_TABS && y >= c->R.y + 22) continue;       /* (a click on the page goes to what's on it) */
+            if (c->Type == CT_LABEL || c->Type == CT_GROUP || c->Type == CT_ICON || c->Type == CT_BOX || c->Type == CT_CUSTOM) continue;
             if (Focusable(c)) SetFocus(w, i);
             switch (c->Type) {
             case CT_BUTTON: c->Value = 1; PressedCtrl = c; PressedCtrlWin = w; CtrlInvalidate(w, c); break;
@@ -814,6 +856,15 @@ static BOOL CtrlMouse(WIN *w, int Ev, int x, int y)
                 CtrlInvalidate(w, c);
                 break; }
             case CT_COMBO: ComboOpen(w, c); break;
+            case CT_TABS: {
+                int k, tx = c->R.x + 2;
+                if (y >= c->R.y + 22) return FALSE;          /* (the page: for the controls on it) */
+                for (k = 0; k < c->Count; k++) {
+                    int tw = TextWidth(&FontUi, c->Items[k]) + 16;
+                    if (x >= tx && x < tx + tw && k != c->Value) { c->Value = k; TabsShow(w, k + 1); Notify(w, c->Id); }
+                    tx += tw;
+                }
+                break; }
             case CT_SLIDER: PressedCtrl = c; PressedCtrlWin = w; /* falls into the drag below */
                 c->Value = c->Min + (int)((long)(x - c->R.x - 6) * (c->Max - c->Min) / MAX(c->R.w - 12, 1));
                 if (c->Value < c->Min) c->Value = c->Min;
@@ -851,6 +902,15 @@ static BOOL CtrlKey(WIN *w, int k)
     CTRL *c = w->Focus >= 0 && w->Focus < w->NCtrl ? &w->Ctrl[w->Focus] : NULL;
     BYTE ch = (BYTE)(k & 0xFF);
     int i;
+    if (k == 0x9400) k = K_TAB;          /* (Ctrl+Tab, as the BIOS gives it) */
+    if ((k == K_TAB || k == K_STAB) && (KeyShift() & SHIFT_CTRL)) {      /* Ctrl+Tab: the next tab */
+        for (i = 0; i < w->NCtrl; i++) if (w->Ctrl[i].Type == CT_TABS && w->Ctrl[i].Count) {
+            CTRL *t = &w->Ctrl[i];
+            t->Value = (t->Value + (k == K_TAB ? 1 : t->Count - 1)) % t->Count;
+            TabsShow(w, t->Value + 1); Notify(w, t->Id);
+            return TRUE;
+        }
+    }
     if (k == K_TAB || k == K_STAB) {
         int n = w->NCtrl, at = w->Focus;
         for (i = 0; i < n; i++) {
@@ -1258,18 +1318,25 @@ static void MouseEvent(void)
             if (DragEdges & 8) n.h = MAX(y - o.y + 1, DragWin->MinH);
         }
         if (n.x != DragRect.x || n.y != DragRect.y || n.w != DragRect.w || n.h != DragRect.h) {
-            CursorHide();
-            XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
-            DragRect = n;
-            XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
-            CursorShow();
+            if (Set.FullDrag) {         /* (Apex Plus! 97: the window itself moves, contents and all) */
+                DragRect = n;
+                if (Exists(DragWin)) WinMove(DragWin, n.x, n.y, n.w, n.h);
+            } else {
+                CursorHide();
+                XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
+                DragRect = n;
+                XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
+                CursorShow();
+            }
         }
         if (released & 1) {
-            CursorHide();
-            XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
-            CursorShow();
+            if (!Set.FullDrag) {
+                CursorHide();
+                XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h);
+                CursorShow();
+            }
             DragMode = DRAG_NONE;
-            if (Exists(DragWin)) WinMove(DragWin, DragRect.x, DragRect.y, DragRect.w, DragRect.h);
+            if (Exists(DragWin) && !Set.FullDrag) WinMove(DragWin, DragRect.x, DragRect.y, DragRect.w, DragRect.h);
             CursorSet(DefaultCursor);
         }
         return;
@@ -1353,14 +1420,14 @@ static void MouseEvent(void)
         }
         if (e) {
             DragMode = DRAG_SIZE; DragEdges = e; DragWin = w; DragRect = w->R;
-            CursorHide(); XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h); CursorShow();
+            if (!Set.FullDrag) { CursorHide(); XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h); CursorShow(); }
             return;
         }
         if ((w->Flags & WS_CAPTION) && y < w->R.y + FRAME + CaptionH(w) && y >= w->R.y) {
             if (dbl && (w->Flags & WS_MAXBOX)) { WinMaximize(w, !w->Maximized); return; }
             if (w->Maximized) return;
             DragMode = DRAG_MOVE; DragWin = w; DragRect = w->R; DragDX = x - w->R.x; DragDY = y - w->R.y;
-            CursorHide(); XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h); CursorShow();
+            if (!Set.FullDrag) { CursorHide(); XorFrame(DragRect.x, DragRect.y, DragRect.w, DragRect.h); CursorShow(); }
             return;
         }
         if (w->Menu && (i = MenuBarHit(w, x, y, NULL)) >= 0) { OpenBarMenu(w, i); return; }
@@ -1408,6 +1475,7 @@ static DWORD LastTick;
 
 DWORD InputTick;                /* when the mouse or the keyboard was last used */
 void (*IdleHook)(void);         /* each tick (the screen saver watches the time since InputTick) */
+DWORD StepCount, PaintCount;   /* times round the loop, and repaints (System Monitor) */
 static void Step(void)
 {
     int k;
@@ -1419,7 +1487,9 @@ static void Step(void)
     if (MouseX != mx || MouseY != my || MouseButtons != mb || !InputTick) { mx = MouseX; my = MouseY; mb = MouseButtons; InputTick = t; }
     MouseEvent();
     while ((k = KeyRead()) != 0) { InputTick = t; KeyEvent(k); }
+    if (CtrlAltDel) { CtrlAltDel = FALSE; InputTick = t; if (ShellHook) ShellHook(K_CTRLALTDEL); }
     CursorTick();
+    StepCount++;
     if (t != LastTick) {
         int i;
         static int blink;

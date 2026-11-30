@@ -47,6 +47,7 @@ enum {
 };
 #define CUBE(r, g, b) (C_CUBE + (r) * 36 + (g) * 6 + (b))       /* r, g, b: 0..5 */
 BYTE NearestColor(BYTE r, BYTE g, BYTE b);
+void PaletteRGB(BYTE i, BYTE *r, BYTE *g, BYTE *b);    /* what colour a palette entry is */
 
 /* the colour scheme (Control Panel's Display can change it) */
 typedef struct {
@@ -100,6 +101,7 @@ void DrawPic(const PIC *p, int x, int y);
 void DrawPicDim(const PIC *p, int x, int y, BYTE Tint);      /* selected icons: every other pixel tinted */
 
 /* ------------------------------------------------------------------ text */
+extern BOOL Smooth;             /* big fonts' edges smoothed (Apex Plus! 97; Set.FontSmooth) */
 typedef struct {
     int Height, Ascent;
     BYTE Width[256];
@@ -153,6 +155,7 @@ DWORD Ticks(void);                      /* 18.2 a second */
 #define K_F5    0x3F00
 #define K_ALTF4 0x6B00
 #define K_CTRLESC 0x011B
+#define K_CTRLALTDEL 0xFFFE    /* (not from the BIOS: see crash.c) */
 #define SHIFT_ANY 0x03
 #define SHIFT_CTRL 0x04
 #define SHIFT_ALT 0x08
@@ -170,7 +173,9 @@ enum {
     ICO_WIZARD, ICO_TEMPLATE,
     ICO_COUNT
 };
-extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
+extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT], Icon48[ICO_COUNT];   /* (48: Apex Plus! 97's large icons, when they're on) */
+extern BOOL ResIconsOnly;
+extern BOOL (*ResWant48)(int Id);
 extern PIC LogoSmall, StartLogo, WizardArt;   /* the Start button's mark; the start and shut-down screens */
 BOOL ResLoad(const char *Path);
 extern int ResIcons;
@@ -217,6 +222,20 @@ typedef struct {
     BYTE SaverColour;       /* its main colour */
     BYTE Custom[18];        /* Scheme 5's colours, in the order of SCHEME */
     char Theme[32];         /* the last desktop theme applied */
+    BYTE Rgb[18][3];        /* Scheme 6 (Custom): each of SCHEME's colours as red, green, blue (the nearest the screen has) */
+    /* Apex Plus! 97's visual settings (Display, Plus! tab) */
+    int FullDrag;           /* windows move and size with their contents, not an outline */
+    int LargeIcons;         /* the desktop's icons at 48 x 48 */
+    int FontSmooth;         /* the big fonts' edges smoothed */
+    int HiIcons;            /* icons in all the colours (256), not the standard 16 */
+    int DeskIcon[4];        /* My Computer, My Documents, the Bin empty and full: an icon (-1 their own) */
+    /* the taskbar (Taskbar Properties) */
+    int TaskOnTop;          /* always on top of windows */
+    int TaskAutoHide;       /* tucked away until the pointer reaches the bottom */
+    int SmallStart;         /* the Start menu with small icons */
+    /* Multimedia */
+    int Volume, WaveVolume; /* 0..15 (the Sound Blaster 16's mixer) */
+    int VolumeIcon;         /* the speaker in the tray opens a volume slider */
 } SETTINGS;
 extern SETTINGS Set;
 extern char HomeDir[80];
@@ -249,10 +268,12 @@ void DisplayAttach(WORD Gran, WORD WinOff, WORD WinSeg);   /* gfx.c, after each 
 void CrashInit(void);           /* the blue screen for exceptions and hangs, from now on */
 void CrashDone(void);
 void CrashAlive(void);          /* the event loop's still going (wm.c calls it) */
+extern volatile BOOL CtrlAltDel;    /* Ctrl+Alt+Del was pressed (the event loop hands it to the shell as K_CTRLALTDEL) */
 void BlueScreen(const char *What, const char *Detail);     /* doesn't come back: the computer restarts */
 
 /* ------------------------------------------------------------------ sound */
 void SoundInit(void);
+void SoundVolume(void);         /* Set.Volume and Set.WaveVolume onto the card's mixer */
 extern WORD SoundClipMax;
 void SoundPlay(int Which);  /* SND_START, SND_EXIT, SND_DING, SND_ERROR */
 void SoundStop(void);

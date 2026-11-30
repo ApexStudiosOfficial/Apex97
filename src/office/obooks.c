@@ -94,8 +94,8 @@ static int UntitledN;
 static BOOK FAR *Cur;           /* the workbook being calculated */
 
 /* ------------------------------------------------------------------ cells */
-static WORD FAR *Slot(BOOK FAR *b, int s, int r, int c) { return &b->Grid[((long)s * NROWS + r) * NCOLS + c]; }
-static CELL FAR *CellAt(BOOK FAR *b, int s, int r, int c)
+WORD FAR *Slot(BOOK FAR *b, int s, int r, int c) { return &b->Grid[((long)s * NROWS + r) * NCOLS + c]; }
+CELL FAR *CellAt(BOOK FAR *b, int s, int r, int c)
 {
     WORD i;
     if (r < 0 || r >= NROWS || c < 0 || c >= NCOLS) return NULL;
@@ -103,7 +103,7 @@ static CELL FAR *CellAt(BOOK FAR *b, int s, int r, int c)
     return i == NOCELL ? NULL : &b->Cells[i];
 }
 
-static CELL FAR *CellMake(BOOK FAR *b, int s, int r, int c)
+CELL FAR *CellMake(BOOK FAR *b, int s, int r, int c)
 {
     CELL FAR *e = CellAt(b, s, r, c);
     int i;
@@ -117,7 +117,7 @@ static CELL FAR *CellMake(BOOK FAR *b, int s, int r, int c)
     return e;
 }
 
-static void CellFree(BOOK FAR *b, CELL FAR *e)
+void CellFree(BOOK FAR *b, CELL FAR *e)
 {
     if (!e) return;
     if (e->Src) _ffree(e->Src);
@@ -127,7 +127,7 @@ static void CellFree(BOOK FAR *b, CELL FAR *e)
     e->Sheet = 0xFF;
 }
 
-static void SetSrc(BOOK FAR *b, int s, int r, int c, const char *Src)
+void SetSrc(BOOK FAR *b, int s, int r, int c, const char *Src)
 {
     CELL FAR *e = CellAt(b, s, r, c);
     if (!Src[0]) {      /* emptied: the cell stays only for its format */
@@ -142,15 +142,15 @@ static void SetSrc(BOOK FAR *b, int s, int r, int c, const char *Src)
     if (e->Src) _fstrcpy(e->Src, Src);
 }
 
-static void GetSrc(BOOK FAR *b, int s, int r, int c, char *Out, int Max)
+void GetSrc(BOOK FAR *b, int s, int r, int c, char *Out, int Max)
 {
     CELL FAR *e = CellAt(b, s, r, c);
     Out[0] = 0;
     if (e && e->Src) { _fstrncpy(Out, e->Src, Max - 1); Out[Max - 1] = 0; }
 }
 
-static void ColName(int c, char *Out) { Out[0] = (char)('A' + c); Out[1] = 0; }
-static void RefName(int c, int r, char *Out) { sprintf(Out, "%c%d", 'A' + c, r + 1); }
+void ColName(int c, char *Out) { Out[0] = (char)('A' + c); Out[1] = 0; }
+void RefName(int c, int r, char *Out) { sprintf(Out, "%c%d", 'A' + c, r + 1); }
 
 /* ------------------------------------------------------------------ formulas */
 static const char *P;           /* where the parser is */
@@ -158,11 +158,11 @@ static int ES;                  /* the sheet the formula is on */
 static int Err;                 /* 0, or which error: 1 #DIV/0!  2 #VALUE!  3 #NAME?  4 #REF!  5 #CIRC! */
 static const char *ErrText[] = { "", "#DIV/0!", "#VALUE!", "#NAME?", "#REF!", "#CIRC!" };
 
-static void Eval(CELL FAR *e);
-static void Expr(VAL *v);
-static void Skip(void) { while (*P == ' ') P++; }
+void Eval(CELL FAR *e);
+void Expr(VAL *v);
+void Skip(void) { while (*P == ' ') P++; }
 
-static BOOL ParseRef(const char **pp, int *c, int *r)
+BOOL ParseRef(const char **pp, int *c, int *r)
 {
     const char *p = *pp;
     int col, row = 0;
@@ -178,7 +178,7 @@ static BOOL ParseRef(const char **pp, int *c, int *r)
     return TRUE;
 }
 
-static void CellVal(int c, int r, VAL *v)
+void CellVal(int c, int r, VAL *v)
 {
     CELL FAR *e;
     v->t = K_NUM; v->n = 0; v->s[0] = 0;
@@ -191,7 +191,7 @@ static void CellVal(int c, int r, VAL *v)
     else v->n = e->Val;
 }
 
-static double Num(VAL *v)
+double Num(VAL *v)
 {
     if (v->t == K_TEXT) { char *end; double d = strtod(v->s, &end); if (*end || !v->s[0]) { if (!Err) Err = 2; return 0; } return d; }
     return v->n;
@@ -199,7 +199,7 @@ static double Num(VAL *v)
 
 /* a function's arguments: ranges and values, folded by Kind */
 enum { F_SUM, F_AVG, F_MIN, F_MAX, F_COUNT };
-static void Fold(int Kind, VAL *out)
+void Fold(int Kind, VAL *out)
 {
     double acc = Kind == F_MIN ? 1e300 : Kind == F_MAX ? -1e300 : 0;
     long n = 0;
@@ -246,7 +246,7 @@ static void Fold(int Kind, VAL *out)
     }
 }
 
-static void Args(VAL *a, int Max, int *n)
+void Args(VAL *a, int Max, int *n)
 {
     *n = 0;
     Skip();
@@ -260,7 +260,7 @@ static void Args(VAL *a, int Max, int *n)
     }
 }
 
-static void Factor(VAL *v)
+void Factor(VAL *v)
 {
     Skip();
     v->t = K_NUM; v->n = 0; v->s[0] = 0;
@@ -336,14 +336,14 @@ static void Factor(VAL *v)
     Err = 2;
 }
 
-static void Power(VAL *v)
+void Power(VAL *v)
 {
     Factor(v);
     Skip();
     while (*P == '^') { VAL b; P++; Factor(&b); v->n = pow(Num(v), Num(&b)); v->t = K_NUM; Skip(); }
 }
 
-static void Term(VAL *v)
+void Term(VAL *v)
 {
     Power(v);
     for (;;) {
@@ -359,7 +359,7 @@ static void Term(VAL *v)
     }
 }
 
-static void Sum(VAL *v)
+void Sum(VAL *v)
 {
     Term(v);
     for (;;) {
@@ -382,7 +382,7 @@ static void Sum(VAL *v)
     }
 }
 
-static void Expr(VAL *v)
+void Expr(VAL *v)
 {
     char op[3];
     VAL b;
@@ -408,7 +408,7 @@ static void Expr(VAL *v)
     }
 }
 
-static void Eval(CELL FAR *e)
+void Eval(CELL FAR *e)
 {
     char src[128];
     if (e->Pass == Cur->Pass) return;
@@ -448,7 +448,7 @@ static void Eval(CELL FAR *e)
     e->Pass = Cur->Pass;
 }
 
-static void Recalc(BOOK FAR *b)
+void Recalc(BOOK FAR *b)
 {
     int s, r, c;
     Cur = b;
@@ -463,7 +463,7 @@ static void Recalc(BOOK FAR *b)
 }
 
 /* what a cell shows */
-static void Shown(BOOK FAR *b, CELL FAR *e, char *Out, int Max)
+void Shown(BOOK FAR *b, CELL FAR *e, char *Out, int Max)
 {
     Out[0] = 0;
     if (!e || !e->Src) return;
@@ -502,7 +502,7 @@ static void Shown(BOOK FAR *b, CELL FAR *e, char *Out, int Max)
 /* the formula's references shifted: by (dc, dr) where they aren't held with $ (a paste), or, for an
    inserted (n > 0) or deleted (n < 0) row or column at At, those after it */
 enum { RW_OFFSET, RW_ROWS, RW_COLS };
-static void Rewrite(const char FAR *Src, char *Out, int Mode, int a, int b2)
+void Rewrite(const char FAR *Src, char *Out, int Mode, int a, int b2)
 {
     const char FAR *p = Src;
     int k = 0;
@@ -531,16 +531,16 @@ static void Rewrite(const char FAR *Src, char *Out, int Mode, int a, int b2)
 }
 
 /* ------------------------------------------------------------------ the grid on the screen */
-static int ColX(BOOK FAR *b, int c)       /* from the grid's left (after the row numbers) */
+int ColX(BOOK FAR *b, int c)       /* from the grid's left (after the row numbers) */
 {
     int x = 0, i;
     for (i = b->LeftC; i < c; i++) x += b->ColW[b->Sheet][i];
     return x;
 }
-static RECT GridRect(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x, d.y, d.w - 16, d.h - 17); }
+RECT GridRect(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x, d.y, d.w - 16, d.h - 17); }
 
-static int VisRows(WIN *w) { RECT g = GridRect(w); return (g.h - ROWH) / ROWH; }
-static int VisCols(WIN *w)
+int VisRows(WIN *w) { RECT g = GridRect(w); return (g.h - ROWH) / ROWH; }
+int VisCols(WIN *w)
 {
     BOOK FAR *b = B(w);
     RECT g = GridRect(w);
@@ -549,15 +549,15 @@ static int VisCols(WIN *w)
     return MAX(1, n);
 }
 
-static void SelBox(BOOK FAR *b, int *c0, int *r0, int *c1, int *r1)
+void SelBox(BOOK FAR *b, int *c0, int *r0, int *c1, int *r1)
 {
     *c0 = MIN(b->CurC, b->AncC); *c1 = MAX(b->CurC, b->AncC);
     *r0 = MIN(b->CurR, b->AncR); *r1 = MAX(b->CurR, b->AncR);
 }
 
-static FONT *CellFont(CELL FAR *e) { return (e && e->Style & 3) ? OFont(FACE_SANS, 1, e->Style & 3) : OFont(FACE_SANS, 1, 0); }
+FONT *CellFont(CELL FAR *e) { return (e && e->Style & 3) ? OFont(FACE_SANS, 1, e->Style & 3) : OFont(FACE_SANS, 1, 0); }
 
-static void DrawGrid(WIN *w, RECT d)
+void DrawGrid(WIN *w, RECT d)
 {
     BOOK FAR *b = B(w);
     RECT g = GridRect(w), keep = Clip, cl;
@@ -664,7 +664,7 @@ bars:
 }
 
 /* the formula bar: the cell's name, then what's in it */
-static void BarPaint(WIN *w, RECT r)
+void BarPaint(WIN *w, RECT r)
 {
     BOOK FAR *b = B(w);
     char n[16], src[128];
@@ -689,7 +689,7 @@ static void BarPaint(WIN *w, RECT r)
     DrawTextFit(&FontUi, r.x + 144, r.y + 5, src, Sc.Text, r.w - 152);
 }
 
-static void StatusPaint(WIN *w, RECT r)
+void BkStatusPaint(WIN *w, RECT r)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, rr, cc, n = 0;
@@ -708,9 +708,9 @@ static void StatusPaint(WIN *w, RECT r)
 }
 
 /* ------------------------------------------------------------------ moving about */
-static void Refresh(WIN *w) { OfInvalidateDoc(w); Invalidate(OfExtra(w)); Invalidate(MkRect(w->Client.x, w->Client.y + w->Client.h - STATUSH, w->Client.w, STATUSH)); }
+void Refresh(WIN *w) { OfInvalidateDoc(w); Invalidate(OfExtra(w)); Invalidate(MkRect(w->Client.x, w->Client.y + w->Client.h - STATUSH, w->Client.w, STATUSH)); }
 
-static void InView(WIN *w)
+void InView(WIN *w)
 {
     BOOK FAR *b = B(w);
     int vr = VisRows(w);
@@ -720,7 +720,7 @@ static void InView(WIN *w)
     while (b->CurC >= b->LeftC + VisCols(w) && b->LeftC < b->CurC) b->LeftC++;
 }
 
-static void BTitle(WIN *w)
+void BTitle(WIN *w)
 {
     BOOK FAR *b = B(w);
     char t[64], p[96];
@@ -729,7 +729,7 @@ static void BTitle(WIN *w)
     WinSetTitle(w, t);
 }
 
-static void Modified(WIN *w)
+void Modified(WIN *w)
 {
     BOOK FAR *b = B(w);
     if (!b->Dirty) { b->Dirty = TRUE; }
@@ -737,7 +737,7 @@ static void Modified(WIN *w)
     Refresh(w);
 }
 
-static void Commit(WIN *w)
+void Commit(WIN *w)
 {
     BOOK FAR *b = B(w);
     if (!b->Editing) return;
@@ -748,7 +748,7 @@ static void Commit(WIN *w)
     Modified(w);
 }
 
-static void Go(WIN *w, int c, int r, BOOL Extend)
+void Go(WIN *w, int c, int r, BOOL Extend)
 {
     BOOK FAR *b = B(w);
     Commit(w);
@@ -758,7 +758,7 @@ static void Go(WIN *w, int c, int r, BOOL Extend)
     Refresh(w);
 }
 
-static void StartEdit(WIN *w, BOOL Fresh)
+void StartEdit(WIN *w, BOOL Fresh)
 {
     BOOK FAR *b = B(w);
     b->Editing = TRUE; b->EditFresh = Fresh;
@@ -772,7 +772,7 @@ static void StartEdit(WIN *w, BOOL Fresh)
 
 /* ------------------------------------------------------------------ the selection's cells changed */
 typedef void (*CELLFN)(CELL FAR *e, int Arg);
-static void ForSel(WIN *w, CELLFN f, int Arg)
+void ForSel(WIN *w, CELLFN f, int Arg)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, r, c;
@@ -781,17 +781,17 @@ static void ForSel(WIN *w, CELLFN f, int Arg)
     for (r = r0; r <= r1; r++) for (c = c0; c <= c1; c++) { CELL FAR *e = CellMake(b, b->Sheet, r, c); if (e) f(e, Arg); }
     Modified(w);
 }
-static void FnStyle(CELL FAR *e, int a) { e->Style ^= a; }
-static void FnStyleOn(CELL FAR *e, int a) { e->Style |= a; }
-static void FnStyleOff(CELL FAR *e, int a) { e->Style &= ~a; }
-static void FnAlign(CELL FAR *e, int a) { e->Align = (BYTE)a; }
-static void FnFmt(CELL FAR *e, int a) { e->Fmt = (BYTE)a; if (a == FM_PERCENT) e->Dec = 0; else if (a != FM_GENERAL && !e->Dec) e->Dec = 2; }
-static void FnDec(CELL FAR *e, int a) { if (e->Fmt == FM_GENERAL) { e->Fmt = FM_NUMBER; e->Dec = 1; } e->Dec = (BYTE)MAX(0, MIN(8, e->Dec + a)); }
-static void FnBack(CELL FAR *e, int a) { e->Back = (BYTE)(a == C_WHITE ? 0 : a); }
-static void FnFore(CELL FAR *e, int a) { e->Fore = (BYTE)a; }
-static void FnClearFmt(CELL FAR *e, int a) { e->Fmt = e->Dec = e->Align = e->Style = e->Fore = e->Back = 0; (void)a; }
+void FnStyle(CELL FAR *e, int a) { e->Style ^= a; }
+void FnStyleOn(CELL FAR *e, int a) { e->Style |= a; }
+void FnStyleOff(CELL FAR *e, int a) { e->Style &= ~a; }
+void FnAlign(CELL FAR *e, int a) { e->Align = (BYTE)a; }
+void FnFmt(CELL FAR *e, int a) { e->Fmt = (BYTE)a; if (a == FM_PERCENT) e->Dec = 0; else if (a != FM_GENERAL && !e->Dec) e->Dec = 2; }
+void FnDec(CELL FAR *e, int a) { if (e->Fmt == FM_GENERAL) { e->Fmt = FM_NUMBER; e->Dec = 1; } e->Dec = (BYTE)MAX(0, MIN(8, e->Dec + a)); }
+void FnBack(CELL FAR *e, int a) { e->Back = (BYTE)(a == C_WHITE ? 0 : a); }
+void FnFore(CELL FAR *e, int a) { e->Fore = (BYTE)a; }
+void FnClearFmt(CELL FAR *e, int a) { e->Fmt = e->Dec = e->Align = e->Style = e->Fore = e->Back = 0; (void)a; }
 
-static void ClearSel(WIN *w, BOOL Contents, BOOL Formats)
+void ClearSel(WIN *w, BOOL Contents, BOOL Formats)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, r, c;
@@ -810,7 +810,7 @@ static void ClearSel(WIN *w, BOOL Contents, BOOL Formats)
 /* the cells' clipboard: sources and formats (and, for other programs, the shown values as text) */
 static struct { BYTE C, R, Fmt, Dec, Align, Style, Fore, Back; char Src[64]; } FAR *CellClip;
 static int ClipCells, ClipW, ClipH;
-static void CopySel(WIN *w, BOOL Cut)
+void CopySel(WIN *w, BOOL Cut)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, r, c, n = 0;
@@ -845,7 +845,7 @@ static void CopySel(WIN *w, BOOL Cut)
     CellClip[399].C = (BYTE)c0; CellClip[399].R = (BYTE)r0;
 }
 
-static void PasteSel(WIN *w)
+void PasteSel(WIN *w)
 {
     BOOK FAR *b = B(w);
     int i, oc, or_;
@@ -878,7 +878,7 @@ static void PasteSel(WIN *w)
     Modified(w);
 }
 
-static void FillSel(WIN *w, BOOL Down)
+void FillSel(WIN *w, BOOL Down)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, r, c;
@@ -912,7 +912,7 @@ static void FillSel(WIN *w, BOOL Down)
 }
 
 /* rows or columns put in (n > 0) or taken out (n < 0) at At: the cells move, every formula follows */
-static void Shift(WIN *w, BOOL Rows, int At, int n)
+void Shift(WIN *w, BOOL Rows, int At, int n)
 {
     BOOK FAR *b = B(w);
     int i;
@@ -952,7 +952,7 @@ static void Shift(WIN *w, BOOL Rows, int At, int n)
 }
 
 /* sort the selection's rows by its first column */
-static void SortSel(WIN *w, BOOL Down)
+void SortSel(WIN *w, BOOL Down)
 {
     BOOK FAR *b = B(w);
     int c0, r0, c1, r1, i, j, c;
@@ -991,7 +991,7 @@ static void SortSel(WIN *w, BOOL Down)
 }
 
 /* ------------------------------------------------------------------ files */
-static void Clear(BOOK FAR *b)
+void Clear(BOOK FAR *b)
 {
     int i;
     for (i = 0; i < b->NCells; i++) { if (b->Cells[i].Src) _ffree(b->Cells[i].Src); if (b->Cells[i].Str) _ffree(b->Cells[i].Str); }
@@ -1000,7 +1000,7 @@ static void Clear(BOOK FAR *b)
     for (i = 0; i < NSHEETS; i++) { int c; for (c = 0; c < NCOLS; c++) b->ColW[i][c] = 64; sprintf(b->SheetName[i], "Sheet%d", i + 1); }
 }
 
-static BOOL BSave(WIN *w, BOOL As)
+BOOL BSave(WIN *w, BOOL As)
 {
     BOOK FAR *b = B(w);
     char p[96], s[140];
@@ -1049,7 +1049,7 @@ static BOOL BSave(WIN *w, BOOL As)
     return TRUE;
 }
 
-static BOOL BLoad(WIN *w, const char *Path)
+BOOL BLoad(WIN *w, const char *Path)
 {
     BOOK FAR *b = B(w);
     FILE *f = fopen(Path, "r");
@@ -1109,9 +1109,9 @@ typedef struct { WIN *Book; int Sheet, C0, R0, C1, R1, Type; } CHART;
 static const char *ChartTypes[] = { "Column", "Line", "Pie" };
 static const BYTE SeriesCol[] = { C_NAVY, C_RED, C_GREEN, C_YELLOW, C_PURPLE, C_TEAL, C_OLIVE, C_GREY };
 
-static BOOL Exists(WIN *w) { int i; for (i = 0; i < NWins; i++) if (Wins[i] == w) return TRUE; return FALSE; }
+BOOL Exists(WIN *w) { int i; for (i = 0; i < NWins; i++) if (Wins[i] == w) return TRUE; return FALSE; }
 
-static void ChartPaint(WIN *w)
+void ChartPaint(WIN *w)
 {
     CHART FAR *ch = (CHART FAR *)w->Data;
     RECT c = w->Client;
@@ -1214,11 +1214,11 @@ static void ChartPaint(WIN *w)
 }
 static MENUITEM ChType[] = { { "&Column", 1, -1 }, { "&Line", 2, -1 }, { "&Pie", 3, -1 }, { NULL } };
 static MENU ChMenu[] = { { "&Chart Type", ChType }, { NULL } };
-static void ChartCmd(WIN *w, int Id) { CHART FAR *ch = (CHART FAR *)w->Data; if (Id >= 1 && Id <= 3) { ch->Type = Id - 1; Invalidate(w->Client); } }
-static void ChartDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
-static void ChartTimer(WIN *w) { if (w->Tag++ % 18 == 0) Invalidate(w->Client); }       /* (it follows the figures) */
+void ChartCmd(WIN *w, int Id) { CHART FAR *ch = (CHART FAR *)w->Data; if (Id >= 1 && Id <= 3) { ch->Type = Id - 1; Invalidate(w->Client); } }
+void ChartDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
+void ChartTimer(WIN *w) { if (w->Tag++ % 18 == 0) Invalidate(w->Client); }       /* (it follows the figures) */
 
-static void OpenChart(WIN *bw)
+void OpenChart(WIN *bw)
 {
     BOOK FAR *b = B(bw);
     CHART FAR *ch;
@@ -1250,14 +1250,14 @@ static void OpenChart(WIN *bw)
 
 /* ------------------------------------------------------------------ dialogs */
 static int FmtPick, DecPick;
-static void FmtCmd(WIN *w, int Id)
+void FmtCmd(WIN *w, int Id)
 {
     CTRL *c;
     if ((c = FindCtrl(w, 10)) && c->Value >= 0) FmtPick = c->Value;
     if ((c = FindCtrl(w, 11)) && c->Value >= 0) DecPick = c->Value;
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static void FormatCells(WIN *bw)
+void FormatCells(WIN *bw)
 {
     static const char *fmts[] = { "General", "Number", "Currency", "Percentage", "Comma" };
     static const char *decs[] = { "0", "1", "2", "3", "4", "5", "6" };
@@ -1285,7 +1285,7 @@ static void FormatCells(WIN *bw)
     }
 }
 
-static void FunctionDialog(WIN *w)
+void FunctionDialog(WIN *w)
 {
     static const char *fns[] = { "SUM(number1, number2, ...)", "AVERAGE(number1, ...)", "MIN(number1, ...)", "MAX(number1, ...)",
         "COUNT(value1, ...)", "IF(test, if_true, if_false)", "ROUND(number, places)", "ABS(number)", "INT(number)", "SQRT(number)",
@@ -1316,7 +1316,7 @@ static void FunctionDialog(WIN *w)
 }
 
 /* ------------------------------------------------------------------ commands */
-static void AutoSum(WIN *w)
+void AutoSum(WIN *w)
 {
     BOOK FAR *b = B(w);
     int r = b->CurR - 1, top;
@@ -1347,8 +1347,8 @@ static void AutoSum(WIN *w)
     Refresh(w);
 }
 
-static BOOL BClose(WIN *w);
-static void BCommand(WIN *w, int Id)
+BOOL BClose(WIN *w);
+void BCommand(WIN *w, int Id)
 {
     BOOK FAR *b = B(w);
     CELL FAR *e = CellAt(b, b->Sheet, b->CurR, b->CurC);
@@ -1474,7 +1474,7 @@ found:  (void)i;
     (void)FnStyle;
 }
 
-static BOOL IsOn(WIN *w, int Id)
+BOOL BkIsOn(WIN *w, int Id)
 {
     BOOK FAR *b = B(w);
     CELL FAR *e = CellAt(b, b->Sheet, b->CurR, b->CurC);
@@ -1492,7 +1492,7 @@ static BOOL IsOn(WIN *w, int Id)
     }
     return FALSE;
 }
-static BOOL IsGrey(WIN *w, int Id)
+BOOL BkIsGrey(WIN *w, int Id)
 {
     BOOK FAR *b = B(w);
     if (Id == BK_UNDO) return !b->UHave;
@@ -1501,7 +1501,7 @@ static BOOL IsGrey(WIN *w, int Id)
 }
 
 /* ------------------------------------------------------------------ the keyboard */
-static BOOL BKey(WIN *w, int k)
+BOOL BKey(WIN *w, int k)
 {
     BOOK FAR *b = B(w);
     BYTE ch = (BYTE)(k & 0xFF);
@@ -1571,7 +1571,7 @@ static BOOL BKey(WIN *w, int k)
 }
 
 /* ------------------------------------------------------------------ the mouse */
-static BOOL CellHit(WIN *w, int x, int y, int *c, int *r)
+BOOL CellHit(WIN *w, int x, int y, int *c, int *r)
 {
     BOOK FAR *b = B(w);
     int cx = HEADW, cc = b->LeftC;
@@ -1583,13 +1583,13 @@ static BOOL CellHit(WIN *w, int x, int y, int *c, int *r)
     return TRUE;
 }
 
-static BOOL PointMode(BOOK FAR *b)
+BOOL PointMode(BOOK FAR *b)
 {
     int n = (int)strlen(b->Edit);
     return b->Editing && b->Edit[0] == '=' && n && strchr("=+-*/(,:<>&^", b->Edit[b->EditCaret - 1 >= 0 ? b->EditCaret - 1 : 0]) && b->EditCaret == n;
 }
 
-static void DocMouse(WIN *w, int Ev, int x, int y)
+void BkDocMouse(WIN *w, int Ev, int x, int y)
 {
     BOOK FAR *b = B(w);
     RECT d = OfDoc(w), g = GridRect(w);
@@ -1688,7 +1688,7 @@ static void DocMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static void ExtraMouse(WIN *w, int Ev, int x, int y)
+void ExtraMouse(WIN *w, int Ev, int x, int y)
 {
     BOOK FAR *b = B(w);
     if (Ev != M_DOWN) return;
@@ -1698,7 +1698,7 @@ static void ExtraMouse(WIN *w, int Ev, int x, int y)
     (void)y;
 }
 
-static void BTimer(WIN *w)
+void BTimer(WIN *w)
 {
     BOOK FAR *b = B(w);
     BOOL on = ((Ticks() / 9) & 1) == 0;
@@ -1706,7 +1706,7 @@ static void BTimer(WIN *w)
 }
 
 /* ------------------------------------------------------------------ opening and closing */
-static BOOL BClose(WIN *w)
+BOOL BClose(WIN *w)
 {
     BOOK FAR *b = B(w);
     Commit(w);
@@ -1722,7 +1722,7 @@ static BOOL BClose(WIN *w)
     return TRUE;
 }
 
-static void BDestroy(WIN *w)
+void BDestroy(WIN *w)
 {
     BOOK FAR *b = B(w);
     Clear(b);
@@ -1747,8 +1747,8 @@ void OpenBooks(const char *Path)
     w->Menu = BMenu;
     WinLayout(w);
     b->F.Bar[0] = BBar1; b->F.Bar[1] = BBar2; b->F.NBars = 2; b->F.ExtraH = 24; b->F.Status = TRUE;
-    b->F.IsOn = IsOn; b->F.IsGrey = IsGrey; b->F.DocPaint = DrawGrid; b->F.DocMouse = DocMouse;
-    b->F.ExtraPaint = BarPaint; b->F.ExtraMouse = ExtraMouse; b->F.StatusPaint = StatusPaint; b->F.AppTimer = BTimer;
+    b->F.IsOn = BkIsOn; b->F.IsGrey = BkIsGrey; b->F.DocPaint = DrawGrid; b->F.DocMouse = BkDocMouse;
+    b->F.ExtraPaint = BarPaint; b->F.ExtraMouse = ExtraMouse; b->F.StatusPaint = BkStatusPaint; b->F.AppTimer = BTimer;
     b->ShowBar = TRUE; b->DragCol = -1; b->Pass = 1;
     b->Untitled = ++UntitledN;
     OfInit(w, &b->F);

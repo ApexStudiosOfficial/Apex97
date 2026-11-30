@@ -14,14 +14,14 @@ static MENU MpMenu[] = { { "&File", MpFile }, { "&Help", MpHelp }, { NULL } };
 static WIN *Player;
 static char MpPath[96], MpTime[40], MpName[80];
 
-static void FmtTime(char *Out, DWORD Samples)
+void FmtTime(char *Out, DWORD Samples)
 {
     WORD r = MediaRate() ? MediaRate() : 11025;
     DWORD tenths = Samples * 10 / r;
     sprintf(Out, "%lu:%02lu.%lu", tenths / 600, tenths / 10 % 60, tenths % 10);
 }
 
-static void MpUpdate(WIN *w)
+void MpUpdate(WIN *w)
 {
     CTRL *s = FindCtrl(w, MP_POS);
     DWORD len = MediaLength(), pos = MediaPosition();
@@ -33,7 +33,7 @@ static void MpUpdate(WIN *w)
     if (strcmp(t, MpTime)) { strcpy(MpTime, t); InvalidateClient(w, 30, 8, 290, 36); }
 }
 
-static void MpLoad(WIN *w, const char *Path)
+void MpLoad(WIN *w, const char *Path)
 {
     char *base;
     if (!MediaOpen(Path)) {
@@ -49,7 +49,7 @@ static void MpLoad(WIN *w, const char *Path)
     MpUpdate(w);
 }
 
-static void MpPlay(WIN *w)
+void MpPlay(WIN *w)
 {
     if (!MpPath[0]) { char p[96] = ""; if (FileDialog(w, FALSE, "Open", "*.WAV", p)) MpLoad(w, p); if (!MpPath[0]) return; }
     if (!SoundCanPlayWav()) {
@@ -59,7 +59,7 @@ static void MpPlay(WIN *w)
     MediaPlay();
 }
 
-static void MpCommand(WIN *w, int Id)
+void MpCommand(WIN *w, int Id)
 {
     switch (Id) {
     case MP_OPEN: { char p[96] = ""; if (FileDialog(w, FALSE, "Open", "*.WAV", p)) { MpLoad(w, p); MpPlay(w); } break; }
@@ -76,17 +76,17 @@ static void MpCommand(WIN *w, int Id)
     }
 }
 
-static BOOL MpKey(WIN *w, int Key)
+BOOL MpKey(WIN *w, int Key)
 {
     if ((Key & 0xFF) == 15) { MpCommand(w, MP_OPEN); return TRUE; }      /* Ctrl+O */
     if ((Key & 0xFF) == ' ') { MpCommand(w, MediaState() == 1 ? MP_PAUSE : MP_PLAY); return TRUE; }
     return FALSE;
 }
 
-static void MpTimer(WIN *w) { MpUpdate(w); }
-static void MpDestroy(WIN *w) { MediaStop(); Player = NULL; (void)w; }
+void MpTimer(WIN *w) { MpUpdate(w); }
+void MpDestroy(WIN *w) { MediaStop(); Player = NULL; (void)w; }
 
-static void MpPaint(WIN *w)
+void MpPaint(WIN *w)
 {
     /* the display: a dark panel with the file's name and the time */
     RECT c = w->Client;

@@ -273,7 +273,18 @@ def ico_dos():
     return im
 
 def dos_text(d, size=32):
-    """C:\\> in exact pixels, inside the DOS icon's black window (16 x 16: just >_)"""
+    """C:\\> in exact pixels, inside the DOS icon's black window (16 x 16: just >_; 48 x 48: each dot 2 x 2)"""
+    if size == 48:
+        glyphs = {'C': ["011", "100", "100", "100", "011"], ':': ["0", "1", "0", "1", "0"], '\\': ["100", "100", "010", "001", "001"], '>': ["100", "010", "001", "010", "100"]}
+        x = 9
+        for ch in 'C:\\>':
+            g = glyphs[ch]
+            for yy, row in enumerate(g):
+                for xx, v in enumerate(row):
+                    if v == '1': d.rectangle((x + xx * 2, 19 + yy * 2, x + xx * 2 + 1, 19 + yy * 2 + 1), fill=(192, 192, 192, 255))
+            x += (len(g[0]) + 1) * 2
+        d.rectangle((x, 27, x + 5, 28), fill=(192, 192, 192, 255))
+        return
     if size == 16:
         for (x, y) in ((4, 7), (5, 8), (4, 9), (7, 10), (8, 10), (9, 10)): d.point((x, y), fill=(192, 192, 192, 255))
         return
@@ -667,7 +678,18 @@ def _nearest(c, cache={}):
     cache[c] = PAL[best]
     return PAL[best]
 
-def finish(big, size, post=None):
+def _nearest16(c, cache={}):
+    """the nearest of the 16 standard colours (the look of icons on a 16-colour screen)"""
+    if c in cache: return cache[c]
+    r, g, b = c
+    best, bd = 0, 1 << 30
+    for i, (pr, pg, pb) in enumerate(PAL[:16]):
+        d = (pr - r) ** 2 * 3 + (pg - g) ** 2 * 4 + (pb - b) ** 2 * 2
+        if d < bd: best, bd = i, d
+    cache[c] = PAL[best]
+    return PAL[best]
+
+def finish(big, size, post=None, pal16=False):
     """from 128 x 128 to size: averaged (with the see-through edges weighed right), a hard edge, a dark
        outline (darkest where the light doesn't reach: below and to the right), dithered to the palette"""
     small = big.convert('RGBa').resize((size, size), Image.BOX).convert('RGBA')
@@ -683,11 +705,14 @@ def finish(big, size, post=None):
             if open_(x + 1, y) or open_(x, y + 1): r, g, b = int(r * 0.12), int(g * 0.12), int(b * 0.12)
             elif open_(x - 1, y) or open_(x, y - 1): r, g, b = int(r * 0.4), int(g * 0.4), int(b * 0.4)
             t = (BAYER[y & 3][x & 3] + 0.5) / 16 - 0.5
-            c = tuple(max(0, min(255, int(v + t * 26))) for v in (r, g, b))
-            po[x, y] = _nearest(c) + (255,)
+            c = tuple(max(0, min(255, int(v + t * (48 if pal16 else 26)))) for v in (r, g, b))
+            po[x, y] = (_nearest16(c) if pal16 else _nearest(c)) + (255,)
     if post:
         post(ImageDraw.Draw(out), size)
     return out
 
-def make(i, size):
-    return finish(ICONS[i](), size, POST.get(i))
+_drawn = {}
+def make(i, size, pal16=False):
+    """icon i at size (16, 32, 48), in the 256 colours or (pal16) the standard 16"""
+    if i not in _drawn: _drawn[i] = ICONS[i]()
+    return finish(_drawn[i], size, POST.get(i), pal16)

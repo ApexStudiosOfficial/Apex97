@@ -6,7 +6,9 @@
 #include <malloc.h>
 
 FONT FontUi, FontBold, FontFixed, FontBig, FontTitle;
-PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
+PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT], Icon48[ICO_COUNT];
+BOOL ResIconsOnly;              /* (ResLoad: just the icons, again - IconsRefresh) */
+BOOL (*ResWant48)(int Id);      /* which 48 x 48 icons to load (the desktop's: desk.c) */
 PIC LogoSmall, StartLogo, WizardArt;
 SETTINGS Set;
 char HomeDir[80];
@@ -73,7 +75,14 @@ BOOL ResLoad(const char *Path)
         long next;
         if (fread(&kind, 2, 1, f) != 1 || fread(&id, 2, 1, f) != 1 || fread(&len, 4, 1, f) != 1) break;
         next = ftell(f) + (long)len;
+        /* the icons in the standard 16 colours (2, 3) or in all 256 (6, 7: Apex Plus! 97 turns them on);
+           the 48 x 48 ones (8) only for Plus!'s large icons */
+        if ((kind == 2 || kind == 3) && Set.HiIcons) kind = 0;
+        else if (kind == 6 || kind == 7) kind = Set.HiIcons ? kind - 4 : 0;
+        else if (kind == 8 && !Set.LargeIcons) kind = 0;
+        if (ResIconsOnly && kind != 2 && kind != 3 && kind != 8) kind = 0;
         switch (kind) {
+        case 8: if (id < ResIcons && ResWant48 && ResWant48(id)) LoadPic(f, len, &Icon48[id]); break;
         case 1: if (ResWant && !ResWant(1, id)) break;
             LoadFont(f, len, id == 0 ? &FontUi : id == 1 ? &FontBold : id == 2 ? &FontFixed : id == 3 ? &FontBig : &FontTitle); break;
         case 2: if (id < ResIcons && (!ResWant || ResWant(2, id))) LoadPic(f, len, &Icon32[id]); break;
@@ -97,6 +106,7 @@ typedef struct {
     BYTE Ring[4096];
     int Pos, Flags, Bits, CopyLeft, CopyFrom;
 } LZ;
+static LZ LoadZ;                 /* (one for the screens and pictures loaded whole: they're never at once) */
 static int LzGet(LZ *z) { if (z->F) return fgetc(z->F); return z->MemPos < z->MemLen ? z->Mem[z->MemPos++] : -1; }
 
 static void LzByte(LZ *z, BYTE b) { z->Ring[z->Pos] = b; z->Pos = (z->Pos + 1) & 4095; }
@@ -167,7 +177,7 @@ static void LogoPalette(void)
 BOOL ShowLogo(const char *Name)
 {
     static PICHDR h;
-    static LZ z;
+    LZ *zp = &LoadZ;
     static BYTE row[640], out[1280];
     static WORD xmap[1280];
     FILE *f = NULL;
@@ -180,8 +190,8 @@ BOOL ShowLogo(const char *Name)
     if (!f && dot && ScreenW >= 800) { strcpy(alt, Name); dot = strchr(alt, '.'); memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(alt, &h); }
     if (!f) f = PicOpen(Name, &h);
     if (!f) return FALSE;
-    memset(&z, 0, sizeof(z));
-    z.F = f;
+    memset(zp, 0, sizeof(*zp));
+    zp->F = f;
     LogoHdr = h;
     if (GfxFixedColours()) LogoPalette();          /* VGA: its colours are needed to choose the 16 for it */
     else if (!(h.Flags & 2)) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
@@ -192,7 +202,7 @@ BOOL ShowLogo(const char *Name)
     y = -1;
     for (dy = 0; dy < ScreenH; dy++) {
         int sy = (int)((long)dy * vh / ScreenH / h.Scale);
-        while (y < sy) { if (!LzRead(&z, row, h.W)) { sy = -1; break; } y++; }
+        while (y < sy) { if (!LzRead(zp, row, h.W)) { sy = -1; break; } y++; }
         if (sy < 0) break;
         for (i = 0; i < ScreenW && i < 1280; i++) out[i] = row[xmap[i]];
         BlitRow(0, dy, ScreenW, (BYTE FAR *)out, FALSE);
@@ -212,14 +222,14 @@ BOOL BigLoad(const char *Name, BIGPIC *p) { return BigLoadEx(Name, p, 1); }
 BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
 {
     static PICHDR h;
-    static LZ z;
+    LZ *zp = &LoadZ;
     FILE *f = PicOpen(Name, &h);
     int y, w;
     memset(p, 0, sizeof(*p));
     if (!f) return FALSE;
     if (Shrink < 1) Shrink = 1;
-    memset(&z, 0, sizeof(z));
-    z.F = f;
+    memset(zp, 0, sizeof(*zp));
+    zp->F = f;
     w = h.W / Shrink;
     p->W = w; p->H = h.H / Shrink; p->Scale = h.Scale;
     p->BandRows = (int)(60000L / w);
@@ -231,7 +241,7 @@ BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
             p->Band[band] = (BYTE FAR *)_fmalloc((size_t)MIN(p->BandRows, p->H - band * p->BandRows) * w);   /* (the last band: only the rows left) */
             if (!p->Band[band]) { BigFree(p); fclose(f); return FALSE; }
         }
-        if (!LzRead(&z, row, h.W)) break;
+        if (!LzRead(zp, row, h.W)) break;
         if (y % Shrink) continue;
         for (i = 1; i < w; i++) row[i] = row[i * Shrink];
         _fmemcpy(p->Band[band] + (DWORD)(yy % p->BandRows) * w, row, w);
@@ -331,7 +341,7 @@ static const char *IniPath(void)
 void SettingsLoad(void)
 {
     FILE *f;
-    char line[80];
+    char line[256];
     Set.Width = 640; Set.Height = 480; Set.Depth = 16; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
     Set.ShowTips = 1; strcpy(Set.Display, "AUTO"); strcpy(Set.Sound, "AUTO");
     memset(Set.EventWav, 0, sizeof(Set.EventWav));
@@ -339,6 +349,11 @@ void SettingsLoad(void)
     Set.Wallpaper[0] = Set.Cursors[0] = Set.Icons[0] = Set.Theme[0] = 0; Set.WallMode = 2;
     Set.Saver = 0; Set.SaverWait = 5; strcpy(Set.SaverText, "Apex97"); Set.SaverColour = C_YELLOW;
     memset(Set.Custom, 0, sizeof(Set.Custom));
+    memset(Set.Rgb, 0, sizeof(Set.Rgb));
+    Set.FullDrag = Set.LargeIcons = Set.FontSmooth = Set.HiIcons = 0;
+    Set.DeskIcon[0] = Set.DeskIcon[1] = Set.DeskIcon[2] = Set.DeskIcon[3] = -1;
+    Set.TaskOnTop = 1; Set.TaskAutoHide = 0; Set.SmallStart = 0;
+    Set.Volume = 12; Set.WaveVolume = 12; Set.VolumeIcon = 1;
     f = fopen(IniPath(), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
@@ -346,7 +361,22 @@ void SettingsLoad(void)
         if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800 || v == 1024 || v == 1280)) { Set.Width = v; Set.Height = GfxHeight(v); }
         else if (sscanf(line, "Height=%d", &v) == 1 && (v == GfxHeight(Set.Width) || (Set.Width == 1280 && v == 1024))) Set.Height = v;
         else if (sscanf(line, "Colours=%d", &v) == 1 && (v == 2 || v == 16 || v == 256)) Set.Depth = v;
-        else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 6) Set.Scheme = v;
+        else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 7) Set.Scheme = v;
+        else if (sscanf(line, "FullDrag=%d", &v) == 1) Set.FullDrag = v != 0;
+        else if (sscanf(line, "LargeIcons=%d", &v) == 1) Set.LargeIcons = v != 0;
+        else if (sscanf(line, "FontSmooth=%d", &v) == 1) Set.FontSmooth = v != 0;
+        else if (sscanf(line, "HiIcons=%d", &v) == 1) Set.HiIcons = v != 0;
+        else if (sscanf(line, "TaskOnTop=%d", &v) == 1) Set.TaskOnTop = v != 0;
+        else if (sscanf(line, "TaskAutoHide=%d", &v) == 1) Set.TaskAutoHide = v != 0;
+        else if (sscanf(line, "SmallStart=%d", &v) == 1) Set.SmallStart = v != 0;
+        else if (sscanf(line, "Volume=%d", &v) == 1 && v >= 0 && v < 16) Set.Volume = v;
+        else if (sscanf(line, "WaveVolume=%d", &v) == 1 && v >= 0 && v < 16) Set.WaveVolume = v;
+        else if (sscanf(line, "VolumeIcon=%d", &v) == 1) Set.VolumeIcon = v != 0;
+        else if (sscanf(line, "DeskIcon%d=", &v) == 1 && v >= 0 && v < 4) { char *e = strchr(line, '='); Set.DeskIcon[v] = atoi(e + 1); }
+        else if (!strncmp(line, "Rgb=", 4)) {
+            char *p = line + 4; int k;
+            for (k = 0; k < 54 && *p; k++) { ((BYTE *)Set.Rgb)[k] = (BYTE)strtol(p, &p, 10); while (*p == ',' || *p == ' ') p++; }
+        }
         else if (sscanf(line, "Desktop=%d", &v) == 1 && v >= 0 && v < 254) Set.Desktop = (BYTE)v;
         else if (sscanf(line, "Pattern=%d", &v) == 1 && v >= 0 && v < 8) Set.Pattern = v;
         else if (sscanf(line, "DoubleClick=%d", &v) == 1 && v > 1 && v < 30) Set.DoubleClick = v;
@@ -389,7 +419,12 @@ void SettingsSave(void)
         fprintf(f, "; the desktop's looks (Desktop Themes sets them)\nWallpaper=%s\nWallMode=%d\nCursors=%s\nIcons=%s\nSaver=%d\nSaverWait=%d\nSaverText=%s\nSaverColour=%d\nTheme=%s\nColors=",
                 Set.Wallpaper, Set.WallMode, Set.Cursors, Set.Icons, Set.Saver, Set.SaverWait, Set.SaverText, Set.SaverColour, Set.Theme);
         for (k = 0; k < 18; k++) fprintf(f, k ? ",%d" : "%d", Set.Custom[k]);
-        fprintf(f, "\n");
+        fprintf(f, "\n; your own colour scheme (red, green, blue of each part)\nRgb=");
+        for (k = 0; k < 54; k++) fprintf(f, k ? ",%d" : "%d", ((BYTE *)Set.Rgb)[k]);
+        fprintf(f, "\n; Apex Plus! 97's visual settings\nFullDrag=%d\nLargeIcons=%d\nFontSmooth=%d\nHiIcons=%d\n", Set.FullDrag, Set.LargeIcons, Set.FontSmooth, Set.HiIcons);
+        for (k = 0; k < 4; k++) fprintf(f, "DeskIcon%d=%d\n", k, Set.DeskIcon[k]);
+        fprintf(f, "; the taskbar\nTaskOnTop=%d\nTaskAutoHide=%d\nSmallStart=%d\n; sound\nVolume=%d\nWaveVolume=%d\nVolumeIcon=%d\n",
+                Set.TaskOnTop, Set.TaskAutoHide, Set.SmallStart, Set.Volume, Set.WaveVolume, Set.VolumeIcon);
     }
     fclose(f);
 }
@@ -410,6 +445,8 @@ void ApplyScheme(void)
             Sc.WindowText = C_WHITE; Sc.Menu = C_BLACK; Sc.MenuText = C_WHITE; Sc.Title = C_PURPLE; Sc.TitleRight = C_PURPLE;
             Sc.Highlight = C_TEAL; Sc.InactiveTitle = C_GREEN; Sc.InactiveRight = C_GREEN; Sc.InactiveText = C_WHITE; break;
     case 5: if (Set.Custom[1] != Set.Custom[5]) { BYTE *d = (BYTE *)&Sc; int k; for (k = 1; k < 18; k++) d[k] = Set.Custom[k]; } break;   /* a theme's */
+    case 6: { BYTE *d = (BYTE *)&Sc; int k; for (k = 1; k < 18; k++) d[k] = NearestColor(Set.Rgb[k][0], Set.Rgb[k][1], Set.Rgb[k][2]); } break;   /* your own */
     }
     Sc.Desktop = Set.Desktop;
+    Smooth = Set.FontSmooth && Set.Depth == 256;
 }

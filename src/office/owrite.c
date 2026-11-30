@@ -88,23 +88,23 @@ typedef struct {
 
 static int UntitledN;
 static WIN *Docs[8];
-static void WSetTitle(WIN *w);
+void WSetTitle(WIN *w);
 
 /* ------------------------------------------------------------------ attributes */
-static FONT *AFont(WORD a) { return OFont(A_FACE(a), A_SIZE(a), A_STYLE(a)); }
-static WORD ParaAt(WDOC FAR *d, unsigned p)
+FONT *AFont(WORD a) { return OFont(A_FACE(a), A_SIZE(a), A_STYLE(a)); }
+WORD ParaAt(WDOC FAR *d, unsigned p)
 {
     for (; p < d->Len; p++) if (d->Text[p] == '\n') return d->Attr[p] & PARABITS;
     return d->EndPara & PARABITS;
 }
-static unsigned ParaStart(WDOC FAR *d, unsigned p) { while (p > 0 && d->Text[p - 1] != '\n') p--; return p; }
-static void SetPara(WDOC FAR *d, unsigned p, WORD Bits)
+unsigned ParaStart(WDOC FAR *d, unsigned p) { while (p > 0 && d->Text[p - 1] != '\n') p--; return p; }
+void SetPara(WDOC FAR *d, unsigned p, WORD Bits)
 {
     if (p < d->Touched) d->Touched = p;
     for (; p < d->Len; p++) if (d->Text[p] == '\n') { d->Attr[p] = (d->Attr[p] & CHARBITS) | Bits; return; }
     d->EndPara = Bits;
 }
-static WORD CharAttrAt(WDOC FAR *d, unsigned p)
+WORD CharAttrAt(WDOC FAR *d, unsigned p)
 {
     if (p > 0 && d->Text[p - 1] != '\n') return d->Attr[p - 1] & CHARBITS;
     if (p < d->Len && d->Text[p] != '\n') return d->Attr[p] & CHARBITS;
@@ -113,14 +113,14 @@ static WORD CharAttrAt(WDOC FAR *d, unsigned p)
 }
 
 /* ------------------------------------------------------------------ the lines */
-static int CharW(FONT *f, char c, int x)
+int CharW(FONT *f, char c, int x)
 {
     if (c == '\t') return 48 - (x % 48);
     if (c == '\n' || c == '\f') return 0;
     return f->Width[(BYTE)c];
 }
 
-static void Layout(WDOC FAR *d)
+void Layout(WDOC FAR *d)
 {
     unsigned i = 0;
     long y = 0, pageY = 0;
@@ -172,8 +172,8 @@ static void Layout(WDOC FAR *d)
     d->Stale = FALSE;
 }
 
-static unsigned LineEnd(WDOC FAR *d, int k) { return k + 1 < d->NLines ? d->LStart[k + 1] : d->Len; }
-static int LineOf(WDOC FAR *d, unsigned p)
+unsigned LineEnd(WDOC FAR *d, int k) { return k + 1 < d->NLines ? d->LStart[k + 1] : d->Len; }
+int LineOf(WDOC FAR *d, unsigned p)
 {
     int lo = 0, hi = d->NLines - 1;
     while (lo < hi) { int m = (lo + hi + 1) / 2; if (d->LStart[m] <= p) lo = m; else hi = m - 1; }
@@ -181,7 +181,7 @@ static int LineOf(WDOC FAR *d, unsigned p)
 }
 
 /* the line's pixels: where the text starts (alignment) and the extra each space gets (justified) */
-static int LineWidth(WDOC FAR *d, int k, unsigned *e, int *spaces)
+int LineWidth(WDOC FAR *d, int k, unsigned *e, int *spaces)
 {
     unsigned a = d->LStart[k], b = LineEnd(d, k), i;
     WORD last = 0xFFFF;
@@ -199,7 +199,7 @@ static int LineWidth(WDOC FAR *d, int k, unsigned *e, int *spaces)
     return x;
 }
 
-static void LineStartX(WDOC FAR *d, int k, int *x0, int *extra, int *rem)
+void LineStartX(WDOC FAR *d, int k, int *x0, int *extra, int *rem)
 {
     unsigned e;
     int sp, w = LineWidth(d, k, &e, &sp);
@@ -215,7 +215,7 @@ static void LineStartX(WDOC FAR *d, int k, int *x0, int *extra, int *rem)
 }
 
 /* the x of position p (in the line k), from the text's left edge */
-static int XOf(WDOC FAR *d, int k, unsigned p)
+int XOf(WDOC FAR *d, int k, unsigned p)
 {
     unsigned i;
     int x0, ex, rem, x, sp = 0;
@@ -232,7 +232,7 @@ static int XOf(WDOC FAR *d, int k, unsigned p)
     return x;
 }
 
-static unsigned PosAt(WDOC FAR *d, int k, int x)
+unsigned PosAt(WDOC FAR *d, int k, int x)
 {
     unsigned i, e = LineEnd(d, k);
     int x0, ex, rem, cx, sp = 0;
@@ -257,9 +257,9 @@ static unsigned PosAt(WDOC FAR *d, int k, int x)
 }
 
 /* ------------------------------------------------------------------ drawing */
-static void Ensure(WDOC FAR *d) { if (d->Stale) Layout(d); }
+void Ensure(WDOC FAR *d) { if (d->Stale) Layout(d); }
 
-static int NumberOf(WDOC FAR *d, unsigned p)
+int NumberOf(WDOC FAR *d, unsigned p)
 {
     /* one more than the numbered paragraphs straight before it (a paragraph's settings are on the newline that ends it) */
     int n = 1;
@@ -268,7 +268,7 @@ static int NumberOf(WDOC FAR *d, unsigned p)
     return n;
 }
 
-static void DocPaint(WIN *w, RECT r)
+void DocPaint(WIN *w, RECT r)
 {
     WDOC FAR *d = D(w);
     int k, base = r.x + LEFT - d->ScrollX;
@@ -373,7 +373,7 @@ static void DocPaint(WIN *w, RECT r)
 }
 
 /* the ruler: white over the text's width, a tick an eighth of an inch, the numbers at the inches */
-static void RulerPaint(WIN *w, RECT r)
+void RulerPaint(WIN *w, RECT r)
 {
     WDOC FAR *d = D(w);
     int base = r.x + LEFT - d->ScrollX, i;
@@ -398,7 +398,7 @@ static void RulerPaint(WIN *w, RECT r)
     }
 }
 
-static void StatusPaint(WIN *w, RECT r)
+void StatusPaint(WIN *w, RECT r)
 {
     WDOC FAR *d = D(w);
     char s[60];
@@ -417,7 +417,7 @@ static void StatusPaint(WIN *w, RECT r)
 }
 
 /* ------------------------------------------------------------------ keeping the caret in view, the toolbar's state */
-static void SyncBars(WIN *w)
+void SyncBars(WIN *w)
 {
     WDOC FAR *d = D(w);
     WORD a = d->Typing;
@@ -431,7 +431,7 @@ static void SyncBars(WIN *w)
 }
 
 /* the document's lines a to b (or a to the bottom), where they are on the screen */
-static void DocLines(WIN *w, int a, int b, BOOL ToEnd)
+void DocLines(WIN *w, int a, int b, BOOL ToEnd)
 {
     WDOC FAR *d = D(w);
     RECT r = OfDoc(w);
@@ -450,7 +450,7 @@ static void DocLines(WIN *w, int a, int b, BOOL ToEnd)
 }
 
 /* the text changed: from the paragraph where it did, down (the lines above it are as they were) */
-static void Changed(WIN *w)
+void Changed(WIN *w)
 {
     WDOC FAR *d = D(w);
     unsigned from = MIN(d->Touched, MIN(d->Caret, d->Anchor));
@@ -463,7 +463,7 @@ static void Changed(WIN *w)
     DocLines(w, LineOf(d, ParaStart(d, from)) - 1, 0, TRUE);
 }
 
-static void ShowCaret(WIN *w)
+void ShowCaret(WIN *w)
 {
     WDOC FAR *d = D(w);
     RECT r = OfDoc(w);
@@ -490,9 +490,9 @@ static void ShowCaret(WIN *w)
 
 /* ------------------------------------------------------------------ editing (and its undo) */
 enum { U_NONE, U_INSERT, U_DELETE, U_FORMAT };
-static void UndoFree(WDOC FAR *d) { if (d->UT) _ffree(d->UT); if (d->UA) _ffree(d->UA); d->UT = NULL; d->UA = NULL; d->UKind = U_NONE; d->UMerge = FALSE; }
+void UndoFree(WDOC FAR *d) { if (d->UT) _ffree(d->UT); if (d->UA) _ffree(d->UA); d->UT = NULL; d->UA = NULL; d->UKind = U_NONE; d->UMerge = FALSE; }
 
-static void UndoSave(WDOC FAR *d, int Kind, unsigned Pos, unsigned Len)
+void UndoSave(WDOC FAR *d, int Kind, unsigned Pos, unsigned Len)
 {
     UndoFree(d);
     d->UKind = Kind; d->UPos = Pos; d->ULen = Len;
@@ -503,7 +503,7 @@ static void UndoSave(WDOC FAR *d, int Kind, unsigned Pos, unsigned Len)
     }
 }
 
-static void DelRange(WDOC FAR *d, unsigned lo, unsigned hi)
+void DelRange(WDOC FAR *d, unsigned lo, unsigned hi)
 {
     if (hi <= lo) return;
     if (lo < d->Touched) d->Touched = lo;
@@ -514,7 +514,7 @@ static void DelRange(WDOC FAR *d, unsigned lo, unsigned hi)
     d->Text[d->Len] = 0;
 }
 
-static BOOL InsRaw(WDOC FAR *d, unsigned At, const char FAR *s, const WORD FAR *a, unsigned n, WORD Attr)
+BOOL InsRaw(WDOC FAR *d, unsigned At, const char FAR *s, const WORD FAR *a, unsigned n, WORD Attr)
 {
     unsigned i;
     if (d->Len + n > WMAX) return FALSE;
@@ -527,7 +527,7 @@ static BOOL InsRaw(WDOC FAR *d, unsigned At, const char FAR *s, const WORD FAR *
     return TRUE;
 }
 
-static void DelSel(WIN *w)
+void DelSel(WIN *w)
 {
     WDOC FAR *d = D(w);
     unsigned lo = MIN(d->Caret, d->Anchor), hi = MAX(d->Caret, d->Anchor);
@@ -537,7 +537,7 @@ static void DelSel(WIN *w)
     d->Caret = d->Anchor = lo;
 }
 
-static void Insert(WIN *w, const char FAR *s, unsigned n)
+void Insert(WIN *w, const char FAR *s, unsigned n)
 {
     WDOC FAR *d = D(w);
     unsigned i;
@@ -557,7 +557,7 @@ static void Insert(WIN *w, const char FAR *s, unsigned n)
     ShowCaret(w);
 }
 
-static void Undo(WIN *w)
+void Undo(WIN *w)
 {
     WDOC FAR *d = D(w);
     switch (d->UKind) {
@@ -591,7 +591,7 @@ static void Undo(WIN *w)
 }
 
 /* the character attributes of the selection (or, with none, what's typed next) changed */
-static void FormatSel(WIN *w, WORD Mask, WORD Val)
+void FormatSel(WIN *w, WORD Mask, WORD Val)
 {
     WDOC FAR *d = D(w);
     unsigned lo = MIN(d->Caret, d->Anchor), hi = MAX(d->Caret, d->Anchor), i;
@@ -604,7 +604,7 @@ static void FormatSel(WIN *w, WORD Mask, WORD Val)
 }
 
 /* the paragraphs the selection touches */
-static void FormatParas(WIN *w, WORD Mask, WORD Val)
+void FormatParas(WIN *w, WORD Mask, WORD Val)
 {
     WDOC FAR *d = D(w);
     unsigned lo = MIN(d->Caret, d->Anchor), hi = MAX(d->Caret, d->Anchor), p = ParaStart(d, lo);
@@ -620,10 +620,10 @@ static void FormatParas(WIN *w, WORD Mask, WORD Val)
     ShowCaret(w);
 }
 
-static BOOL Toggle(WDOC FAR *d, int St) { return (A_STYLE(d->Typing) & St) != 0; }
+BOOL Toggle(WDOC FAR *d, int St) { return (A_STYLE(d->Typing) & St) != 0; }
 
 /* ------------------------------------------------------------------ files */
-static void WSetTitle(WIN *w)
+void WSetTitle(WIN *w)
 {
     WDOC FAR *d = D(w);
     char t[64], p[96];
@@ -648,7 +648,7 @@ static void WSetTitle(WIN *w)
     }
 }
 
-static BOOL Save(WIN *w, BOOL As)
+BOOL Save(WIN *w, BOOL As)
 {
     WDOC FAR *d = D(w);
     char p[96];
@@ -683,7 +683,7 @@ static BOOL Save(WIN *w, BOOL As)
     return TRUE;
 }
 
-static BOOL Load(WIN *w, const char *Path)
+BOOL Load(WIN *w, const char *Path)
 {
     WDOC FAR *d = D(w);
     FILE *f = fopen(Path, "rb");
@@ -723,7 +723,7 @@ static BOOL Load(WIN *w, const char *Path)
 
 /* ------------------------------------------------------------------ dialogs */
 static int FontFace, FontSize, FontStyle, FontColour;
-static void FontPreview(WIN *w)
+void FontPreview(WIN *w)
 {
     RECT c = w->Client;
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
@@ -741,7 +741,7 @@ static void FontPreview(WIN *w)
     }
     DrawText(&FontUi, c.x + 12, c.y + 180, "Preview", Sc.Text);
 }
-static void FontCmd(WIN *w, int Id)
+void FontCmd(WIN *w, int Id)
 {
     CTRL *c;
     if ((c = FindCtrl(w, 10)) && c->Value >= 0) FontFace = c->Value;
@@ -752,7 +752,7 @@ static void FontCmd(WIN *w, int Id)
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); return; }
     InvalidateClient(w, 12, 196, w->Client.w - 24, 50);
 }
-static BOOL FontDialog(WIN *Owner)
+BOOL FontDialog(WIN *Owner)
 {
     static const char *styles[] = { "Regular", "Bold", "Italic", "Bold Italic" };
     WIN *w = WinCreate("Font", -1, 0, 0, 2 * FRAME + 400, 2 * FRAME + CAPTION + 260, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
@@ -778,12 +778,12 @@ static BOOL FontDialog(WIN *Owner)
 
 /* the radios: kept as they change, since the window is gone by the time RunModal returns */
 static int RadioPick;
-static void RadioCmd(WIN *w, int Id)
+void RadioCmd(WIN *w, int Id)
 {
     if (Id >= 20 && Id < 40) RadioPick = Id - 20;
     if (Id == ID_OK || Id == ID_CANCEL) { int i; for (i = 0; i < w->NCtrl; i++) if (w->Ctrl[i].Type == CT_RADIO && w->Ctrl[i].Value) RadioPick = w->Ctrl[i].Id - 20; w->Result = Id; WinDestroy(w); }
 }
-static int Choose(WIN *Owner, const char *Title, const char *Prompt, const char **Items, int Count, int Value)
+int Choose(WIN *Owner, const char *Title, const char *Prompt, const char **Items, int Count, int Value)
 {
     WIN *w = WinCreate(Title, -1, 0, 0, 2 * FRAME + 320, 2 * FRAME + CAPTION + 50 + Count * 18 + 8, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     CTRL *c;
@@ -802,7 +802,7 @@ static int Choose(WIN *Owner, const char *Title, const char *Prompt, const char 
 
 /* ------------------------------------------------------------------ find, replace, spelling */
 static char FindText[64], ReplText[64];
-static BOOL FindNext(WIN *w, BOOL Quiet)
+BOOL FindNext(WIN *w, BOOL Quiet)
 {
     WDOC FAR *d = D(w);
     unsigned n = (unsigned)strlen(FindText), i, j, from = MAX(d->Caret, d->Anchor);
@@ -815,7 +815,7 @@ static BOOL FindNext(WIN *w, BOOL Quiet)
     return FALSE;
 }
 
-static void ReplaceAll(WIN *w)
+void ReplaceAll(WIN *w)
 {
     WDOC FAR *d = D(w);
     int count = 0;
@@ -836,14 +836,14 @@ static void ReplaceAll(WIN *w)
     MessageBox(w, "Replace", m, ICO_INFO, MB_OK);
 }
 
-static void ReplCmd(WIN *w, int Id)
+void ReplCmd(WIN *w, int Id)
 {
     CTRL *a = FindCtrl(w, 10), *b = FindCtrl(w, 11);
     if (a) strncpy(FindText, a->Buf, 63);
     if (b) strncpy(ReplText, b->Buf, 63);
     if (Id == 20 || Id == 21 || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static void ReplaceDialog(WIN *Owner)
+void ReplaceDialog(WIN *Owner)
 {
     WIN *w = WinCreate("Replace", -1, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 96, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     int r;
@@ -874,7 +874,7 @@ static const char *const Slips[][2] = {
     { "youre", "you're" }, { "dont", "don't" }, { "cant", "can't" }, { "wont", "won't" }, { "doesnt", "doesn't" }, { "isnt", "isn't" },
     { "comming", "coming" }, { "writting", "writing" }, { "arguement", "argument" }, { "enviroment", "environment" }, { "familar", "familiar" } };
 
-static void Spelling(WIN *w)
+void Spelling(WIN *w)
 {
     WDOC FAR *d = D(w);
     unsigned i = 0;
@@ -932,7 +932,7 @@ static void Spelling(WIN *w)
     MessageBox(w, "Spelling", found ? "The spelling check is complete." : "The spelling check is complete. Apex Write found nothing to change.", ICO_INFO, MB_OK);
 }
 
-static void WordCount(WIN *w)
+void WordCount(WIN *w)
 {
     WDOC FAR *d = D(w);
     unsigned i, words = 0, chars = 0, paras = 0;
@@ -953,8 +953,8 @@ static void WordCount(WIN *w)
 }
 
 /* ------------------------------------------------------------------ commands */
-static BOOL WClose(WIN *w);
-static void WCommand(WIN *w, int Id)
+BOOL WClose(WIN *w);
+void WCommand(WIN *w, int Id)
 {
     WDOC FAR *d = D(w);
     unsigned lo = MIN(d->Caret, d->Anchor), hi = MAX(d->Caret, d->Anchor);
@@ -1057,7 +1057,7 @@ static void WCommand(WIN *w, int Id)
     }
 }
 
-static BOOL IsOn(WIN *w, int Id)
+BOOL IsOn(WIN *w, int Id)
 {
     WDOC FAR *d = D(w);
     WORD p = ParaAt(d, d->Caret);
@@ -1071,7 +1071,7 @@ static BOOL IsOn(WIN *w, int Id)
     }
     return FALSE;
 }
-static BOOL IsGrey(WIN *w, int Id)
+BOOL IsGrey(WIN *w, int Id)
 {
     WDOC FAR *d = D(w);
     switch (Id) {
@@ -1083,7 +1083,7 @@ static BOOL IsGrey(WIN *w, int Id)
 }
 
 /* ------------------------------------------------------------------ the keyboard and the mouse */
-static BOOL WKey(WIN *w, int k)
+BOOL WKey(WIN *w, int k)
 {
     WDOC FAR *d = D(w);
     BYTE ch = (BYTE)(k & 0xFF);
@@ -1175,7 +1175,7 @@ static BOOL WKey(WIN *w, int k)
     return FALSE;
 }
 
-static void Scroll(WIN *w, long dy)
+void Scroll(WIN *w, long dy)
 {
     WDOC FAR *d = D(w);
     RECT r = OfDoc(w);
@@ -1185,7 +1185,7 @@ static void Scroll(WIN *w, long dy)
     OfInvalidateDoc(w);
 }
 
-static void DocMouse(WIN *w, int Ev, int x, int y)
+void DocMouse(WIN *w, int Ev, int x, int y)
 {
     WDOC FAR *d = D(w);
     RECT r = OfDoc(w);
@@ -1245,7 +1245,7 @@ static void DocMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static void WTimer(WIN *w)
+void WTimer(WIN *w)
 {
     WDOC FAR *d = D(w);
     int on = (int)((Ticks() / 9) & 1) == 0;
@@ -1264,7 +1264,7 @@ static void WTimer(WIN *w)
 }
 
 /* ------------------------------------------------------------------ opening and closing */
-static BOOL WClose(WIN *w)
+BOOL WClose(WIN *w)
 {
     WDOC FAR *d = D(w);
     if (d->Dirty) {
@@ -1279,7 +1279,7 @@ static BOOL WClose(WIN *w)
     return TRUE;
 }
 
-static void WDestroy(WIN *w)
+void WDestroy(WIN *w)
 {
     WDOC FAR *d = D(w);
     int i;
@@ -1291,7 +1291,7 @@ static void WDestroy(WIN *w)
     for (i = 0; i < 8; i++) if (Docs[i]) { WSetTitle(Docs[i]); break; }
 }
 
-static void WResized(WIN *w) { InvalidateWin(w); }
+void WResized(WIN *w) { InvalidateWin(w); }
 
 void OpenWrite(const char *Path)
 {

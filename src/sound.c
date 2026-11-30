@@ -136,10 +136,20 @@ void SoundInit(void)
     if (!stricmp(Set.Sound, "SPEAKER")) return;
     DetectSound(&Hw);
     if (!Set.Sound[0] || !stricmp(Set.Sound, "AUTO")) {
-        if (TryDriver(Hw.Driver)) return;
-        if (strcmp(Hw.Driver, "SBLASTER.DRV") && TryDriver("SBLASTER.DRV")) return;
+        if (TryDriver(Hw.Driver) || (strcmp(Hw.Driver, "SBLASTER.DRV") && TryDriver("SBLASTER.DRV"))) { SoundVolume(); return; }
         if (strcmp(Hw.Driver, "ADLIBG.DRV")) TryDriver("ADLIBG.DRV");
-    } else TryDriver(Set.Sound);
+    } else if (TryDriver(Set.Sound)) SoundVolume();
+}
+
+/* the volume (Set.Volume, Set.WaveVolume: 0..15) on a Sound Blaster's mixer: master, and the sound
+   being played (registers 22h and 04h, which the Pro and the 16 both have) */
+void SoundVolume(void)
+{
+    WORD base = Info.Base != 0xFFFF && Info.Base ? Info.Base : Hw.Io;
+    int m = MAX(0, MIN(15, Set.Volume)), v = MAX(0, MIN(15, Set.WaveVolume));
+    if (!SndSeg || !base || strnicmp(Hw.Driver[0] ? Hw.Driver : Set.Sound, "SBLASTER", 8)) return;
+    outp(base + 4, 0x22); outp(base + 5, (m << 4) | m);
+    outp(base + 4, 0x04); outp(base + 5, (v << 4) | v);
 }
 
 const char *SoundCard(void)

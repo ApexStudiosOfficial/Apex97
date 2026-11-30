@@ -11,7 +11,8 @@
 #include "a97.h"
 #include <bios.h>
 
-static void (__interrupt __far *Old0)(), (__interrupt __far *Old6)(), (__interrupt __far *Old8)();
+static void (__interrupt __far *Old0)(), (__interrupt __far *Old6)(), (__interrupt __far *Old8)(), (__interrupt __far *Old9)(), (__interrupt __far *Old15)();
+volatile BOOL CtrlAltDel;              /* pressed (and kept from the BIOS, which would restart the computer) */
 static BOOL Hooked;
 static volatile DWORD AliveAt;          /* the BIOS tick count when the event loop last came round */
 static volatile int Crashing;
@@ -93,6 +94,33 @@ static void __interrupt __far TimerTick(void)
     _chain_intr(Old8);
 }
 
+/* Ctrl+Alt+Del: Apex97's Task List rather than a restart (as Windows 95 did); the event loop sees the
+   flag. Pressed again while it's up, it's a restart. Every other key goes on to the BIOS. */
+static void __interrupt __far KeyboardInt(void)
+{
+    BYTE sc = (BYTE)inp(0x60), sh = *(BYTE __far *)MK_FP(0x40, 0x17);
+    if ((sc == 0x53 || sc == 0xE0) && (sh & 0x0C) == 0x0C && !CtrlAltDel) {     /* (the grey Del's E0 too: the BIOS mustn't see it) */
+        BYTE a = (BYTE)inp(0x61);
+        outp(0x61, a | 0x80); outp(0x61, a);           /* (taken: the XT way of saying so; harmless on an AT) */
+        if (sc == 0x53) CtrlAltDel = TRUE;
+        outp(0x20, 0x20);
+        return;
+    }
+    _chain_intr(Old9);
+}
+
+/* the BIOS's keyboard hook (INT 15h, AH 4Fh: each scan code, before the BIOS acts on it - with the grey Del
+   key the BIOS may take both bytes in one interrupt, past KeyboardInt): Ctrl+Alt+Del taken here too */
+static void __interrupt __far Int15(union INTPACK r)
+{
+    BYTE sh = *(BYTE __far *)MK_FP(0x40, 0x17);
+    if (r.h.ah == 0x4F && (r.h.al & 0x7F) == 0x53 && (sh & 0x0C) == 0x0C) {
+        if (!(r.h.al & 0x80) && !CtrlAltDel) { CtrlAltDel = TRUE; r.w.flags &= ~INTR_CF; return; }      /* (taken: the BIOS ignores it) */
+        if (r.h.al & 0x80) { r.w.flags &= ~INTR_CF; return; }
+    }
+    _chain_intr(Old15);
+}
+
 static int __far CritError(unsigned Dev, unsigned Code, unsigned __far *Header)
 {
     (void)Dev; (void)Code; (void)Header;
@@ -107,6 +135,10 @@ void CrashInit(void)
     _dos_setvect(6, (void (__interrupt __far *)())BadOpcode);
     CrashAlive();
     _dos_setvect(8, TimerTick);
+    Old9 = _dos_getvect(9);
+    _dos_setvect(9, KeyboardInt);
+    Old15 = _dos_getvect(0x15);
+    _dos_setvect(0x15, (void (__interrupt __far *)())Int15);
     _harderr(CritError);
     Hooked = TRUE;
 }
@@ -116,5 +148,5 @@ void CrashDone(void)
 {
     if (!Hooked) return;
     Hooked = FALSE;
-    _dos_setvect(8, Old8); _dos_setvect(6, Old6); _dos_setvect(0, Old0);
+    _dos_setvect(0x15, Old15); _dos_setvect(9, Old9); _dos_setvect(8, Old8); _dos_setvect(6, Old6); _dos_setvect(0, Old0);
 }

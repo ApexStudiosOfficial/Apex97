@@ -81,8 +81,8 @@ static void DeskCommand(WIN *w, int Id)
 char LogOffText[40] = "&Log Off...";
 static void LogOff(void);
 enum { SM_NOTEPAD = 1000, SM_PAINT, SM_CALC, SM_MINES, SM_DOS, SM_EXPLORER, SM_CPANEL, SM_HELP, SM_RUN, SM_SHUTDOWN,
-       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_THEMES, SM_RECENT = 1100 };
-static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { NULL } };
+       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_THEMES, SM_TASKBAR, SM_TASKLIST, SM_SYSMON, SM_RECENT = 1100, SM_USER = 1200 };
+static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { "System Monitor", SM_SYSMON, ICO_SYSTEM }, { "Task List", SM_TASKLIST, ICO_APP }, { NULL } };
 static MENU SysTools = { "System Tools", ToolItems };
 static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, { "Calculator", SM_CALC, ICO_CALC },
     { "Media Player", SM_MPLAYER, ICO_MPLAYER }, { "Notepad", SM_NOTEPAD, ICO_NOTEPAD }, { "Paint", SM_PAINT, ICO_PAINT }, { NULL } };
@@ -92,14 +92,15 @@ static MENU Games = { "Games", GameItems };
 static MENUITEM OfficeItems[] = { { "Apex Write", SM_OWRITE, ICO_WRITE }, { "Apex Books", SM_OBOOKS, ICO_BOOKS }, { "Apex Show", SM_OSHOW, ICO_SHOW },
     { "Apex Mail", SM_OMAIL, ICO_MAIL }, { "Apex Base", SM_OBASE, ICO_BASE }, { NULL } };
 static MENU OfficeMenu = { "Apex Office 97", OfficeItems };
-static MENUITEM ProgItems[] = {
+static MENUITEM ProgItems[6 + MAXUSER + 1] = {
     { "Apex Office 97", 0, ICO_OFFICE, &OfficeMenu, 0 },
     { "Accessories", 0, ICO_PROGRAMS, &Accessories }, { "Games", 0, ICO_PROGRAMS, &Games },
     { "APEX-DOS Prompt", SM_DOS, ICO_DOS }, { "Apex Explorer", SM_EXPLORER, ICO_EXPLORER }, { NULL } };
+#define NPROGFIXED 5
 static MENU Programs = { "Programs", ProgItems };
 static MENUITEM DocItems[8] = { { "My Documents", SM_DOCS, ICO_DOCUMENTS }, { NULL } };
 static MENU Documents = { "Documents", DocItems };
-static MENUITEM SetItems[] = { { "&Control Panel", SM_CPANEL, ICO_CPANEL }, { "&Display", SM_DISPLAY, ICO_DISPLAY }, { NULL }, { NULL } };
+static MENUITEM SetItems[] = { { "&Control Panel", SM_CPANEL, ICO_CPANEL }, { "&Taskbar...", SM_TASKBAR, ICO_SETTINGS }, { "&Display", SM_DISPLAY, ICO_DISPLAY }, { NULL }, { NULL } };
 static MENU Settings = { "Settings", SetItems };
 static MENUITEM FindItems[] = { { "&Files or Folders...", SM_FIND, ICO_FIND }, { NULL } };
 static MENU FindMenu = { "Find", FindItems };
@@ -111,6 +112,49 @@ static MENUITEM StartItems[] = {
 
 static char Recent[6][80];
 static int NRecent;
+
+/* your own programs on the Programs menu (Taskbar Properties adds them): HomeDir\STARTMNU.INI, Name=Path */
+char UserName_[MAXUSER][32], UserPath[MAXUSER][80];
+int NUser;
+void StartUserLoad(void)
+{
+    char p[96], line[120];
+    FILE *f;
+    int i;
+    NUser = 0;
+    sprintf(p, "%s\\STARTMNU.INI", HomeDir);
+    if ((f = fopen(p, "r")) != NULL) {
+        while (NUser < MAXUSER && fgets(line, sizeof(line), f)) {
+            char *e = strchr(line, '=');
+            line[strcspn(line, "\r\n")] = 0;
+            if (!e || line[0] == ';' || line[0] == '[') continue;
+            *e = 0;
+            strncpy(UserName_[NUser], line, 31); UserName_[NUser][31] = 0;
+            strncpy(UserPath[NUser], e + 1, 79); UserPath[NUser][79] = 0;
+            NUser++;
+        }
+        fclose(f);
+    }
+    for (i = 0; i < NUser; i++) {
+        MENUITEM *m = &ProgItems[NPROGFIXED + i];
+        int icon = ICO_APP;
+        FileKind(UserPath[i], &icon);
+        m->Text = UserName_[i]; m->Id = SM_USER + i; m->Icon = icon; m->Sub = NULL; m->Flags = 0;
+    }
+    ProgItems[NPROGFIXED + NUser].Text = NULL;
+}
+void StartUserSave(void)
+{
+    char p[96];
+    FILE *f;
+    int i;
+    sprintf(p, "%s\\STARTMNU.INI", HomeDir);
+    if ((f = fopen(p, "w")) == NULL) return;
+    fprintf(f, "; your programs on the Start menu (Taskbar Properties): Name=Path\n");
+    for (i = 0; i < NUser; i++) fprintf(f, "%s=%s\n", UserName_[i], UserPath[i]);
+    fclose(f);
+}
+void RecentClear(void) { NRecent = 0; DocItems[1].Text = NULL; }
 
 void RecentAdd(const char *Path)
 {
@@ -137,10 +181,15 @@ static void ShowStart(void)
     WIN *p;
     if (StartOpen()) { CloseMenus(); return; }
     Programs.Items = OfficeInstalled() ? ProgItems : ProgItems + 1;     /* (Apex Office 97, when it's installed) */
-    if (ThemesInstalled()) { SetItems[2].Text = "Desktop &Themes"; SetItems[2].Id = SM_THEMES; SetItems[2].Icon = ICO_THEMES; }    /* (and Apex Plus! 97) */
-    else SetItems[2].Text = NULL;
+    if (ThemesInstalled()) { SetItems[3].Text = "Desktop &Themes"; SetItems[3].Id = SM_THEMES; SetItems[3].Icon = ICO_THEMES; }    /* (and Apex Plus! 97) */
+    else SetItems[3].Text = NULL;
+    StartUserLoad();
+    {   /* big icons and the banner, or small ones (Taskbar Properties) */
+        int i;
+        for (i = 0; StartItems[i].Text; i++) if (StartItems[i].Text[0] != '-') StartItems[i].Flags = Set.SmallStart ? 0 : MF_BIG;
+    }
     CloseMenus();
-    p = PopupMenu(TaskbarWin, StartItems, 2, 0, 22);
+    p = PopupMenu(TaskbarWin, StartItems, 2, 0, Set.SmallStart ? 0 : 22);
     if (!p) return;
     p->R.y = ScreenH - TASKH - p->R.h + 3;
     WinLayout(p);
@@ -151,18 +200,25 @@ static void ShowStart(void)
 /* ------------------------------------------------------------------ the taskbar */
 static void TaskPaint(WIN *w) { TaskbarDraw(w, StartOpen()); }
 
+static MENUITEM BarMenu[] = { { "&Cascade", 921, -1, NULL, 0 }, { "Tile &Horizontally", 922, -1, NULL, 0 }, { "&Minimize All Windows", 923, -1, NULL, 0 },
+    { "-", 0, -1, NULL, 0 }, { "&Task List...", 924, -1, NULL, 0 }, { "P&roperties", 925, -1, NULL, 0 }, { NULL } };
+
 static void TaskMouse(WIN *w, int Ev, int x, int y)
 {
+    if (Ev == M_RDOWN) { PopupMenu(w, BarMenu, MouseX, MouseY, 0); return; }
     if (Ev != M_DOWN && Ev != M_DBL) return;
     if (x < 60) { ShowStart(); return; }
     if (TaskbarClick(w, x)) return;
-    if (Set.ShowClock && x >= w->R.w - 70) OpenApplet(CPL_DATETIME);
+    if (Set.ShowClock && x >= w->R.w - 70) {
+        if (x < w->R.w - 50 && Set.VolumeIcon) OpenVolume(); else OpenApplet(CPL_DATETIME);
+    }
     (void)y;
 }
 
 static void TaskTimer(WIN *w)
 {
     if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h));
+    if (LoggedOn) TaskbarAutoHide();
 }
 
 static void TaskbarRepaint(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
@@ -199,6 +255,13 @@ static void RunDialog(void)
         if (!strcmp(up, "MINES") || !strcmp(up, "WINMINE") || !strcmp(up, "MINESWEEPER")) { OpenMines(); return; }
         if (!strcmp(up, "CONTROL")) { OpenControlPanel(); return; }
         if (!strcmp(up, "DISPLAY") || !strcmp(up, "DESK.CPL")) { OpenApplet(CPL_DISPLAY); return; }
+        if (!strcmp(up, "TASKMAN") || !strcmp(up, "TASKLIST")) { OpenTaskList(); return; }
+        if (!strcmp(up, "SYSMON")) { OpenSysMon(); return; }
+        if (!strcmp(up, "TASKBAR")) { OpenTaskbarProps(); return; }
+        if (!strcmp(up, "COLORS") || !strcmp(up, "COLOURS")) { OpenColors(); return; }
+        if (!strcmp(up, "APPWIZ") || !strcmp(up, "APPWIZ.CPL")) { OpenAddRemove(); return; }
+        if (!strcmp(up, "MMSYS") || !strcmp(up, "MMSYS.CPL") || !strcmp(up, "MULTIMEDIA")) { OpenMultimedia(); return; }
+        if (!strcmp(up, "SYSDM") || !strcmp(up, "SYSDM.CPL") || !strcmp(up, "SYSTEM")) { OpenSystem(); return; }
         if (!strcmp(up, "THEMES") || !strcmp(up, "THEMES.EXE")) { OpenThemes(); return; }
         if (!strcmp(up, "WINVER") || !strcmp(up, "ABOUT")) { OpenAbout(NULL, "Apex97", ICO_COMPUTER); return; }
         if (!strcmp(up, "SAVER") || !strcmp(up, "SCRNSAVE")) { SaverRun(Set.Saver ? Set.Saver : 1); return; }
@@ -331,22 +394,44 @@ static void OpenWelcome(void)
 /* ------------------------------------------------------------------ leaving for DOS */
 static void Resume(void);
 
+/* A DOS program (or the prompt) gets the whole of conventional memory: Apex97 closes its windows (each may
+   ask to save), then hands the computer to a batch file that runs the program and starts Apex97 again
+   afterwards (/BACK: no start-up screen, still logged on) - as Windows 95's MS-DOS mode did. Only if DOS
+   can't do that does Apex97 stay in memory around it. */
+static BOOL CloseAll(void);
 void RunDos(const char *Command)
 {
-    char *comspec = getenv("COMSPEC");
+    char *comspec = getenv("COMSPEC"), bat[96], exe[96];
+    const char *cs = comspec ? comspec : "C:\\COMMAND.COM";
+    FILE *f;
     CloseMenus();
+    if (!CloseAll()) return;
     SettingsSave();
+    sprintf(bat, "%s\\DOSRUN.BAT", HomeDir);
+    sprintf(exe, "%s\\APEX97.EXE", HomeDir);
+    if ((f = fopen(bat, "w")) != NULL) {
+        fprintf(f, "@echo off\r\nrem Apex97: a DOS program, then back to Apex97\r\ncls\r\n");
+        if (!Command) fprintf(f, "echo.\r\necho Type EXIT and press ENTER to return to Apex97.\r\necho.\r\n%s\r\n", cs);
+        else fprintf(f, "call %s\r\necho.\r\necho Press any key to return to Apex97.\r\npause >nul\r\n", Command);
+        fprintf(f, "%s /BACK /USER:%s\r\n", exe, UserName[0] ? UserName : "-");
+        fclose(f);
+        WallFree(); OffFree();
+        SoundDone(); CrashDone(); GfxText();
+        execl(cs, cs, "/C", bat, NULL);
+        /* (only if DOS couldn't) */
+        SoundInit(); CrashInit();
+        Resume();
+        return;
+    }
     WallFree(); OffFree();              /* (the DOS program gets their memory) */
     SoundDone(); CrashDone(); GfxText();
     if (!Command) {
         printf("\nType EXIT and press ENTER to return to Apex97.\n\n");
-        spawnl(P_WAIT, comspec ? comspec : "C:\\COMMAND.COM", comspec ? comspec : "C:\\COMMAND.COM", NULL);
+        spawnl(P_WAIT, cs, cs, NULL);
     } else {
-        int rc;
-        rc = spawnl(P_WAIT, comspec ? comspec : "C:\\COMMAND.COM", comspec ? comspec : "C:\\COMMAND.COM", "/C", Command, NULL);
+        spawnl(P_WAIT, cs, cs, "/C", Command, NULL);
         printf("\nPress any key to return to Apex97.");
         while (!KeyRead()) ;
-        (void)rc;
     }
     Resume();
 }
@@ -394,9 +479,8 @@ BOOL ShellResize(void)
     BOOL ok = TRUE;
     if (!GfxInit(Set.Width, Set.Height)) { ok = FALSE; Set.Width = 640; Set.Height = 480; GfxInit(640, 480); }
     MouseInit();
-    WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     DesktopWin->R = MkRect(0, 0, ScreenW, ScreenH); WinLayout(DesktopWin);
-    TaskbarWin->R = MkRect(0, ScreenH - TASKH, ScreenW, TASKH); WinLayout(TaskbarWin);
+    TaskbarPlace();
     for (i = 0; i < NWins; i++) {
         WIN *w = Wins[i];
         if (w == DesktopWin || w == TaskbarWin) continue;      /* placed above */
@@ -585,13 +669,29 @@ static void TaskCommand(WIN *w, int Id)
     case SM_OSHOW: OpenOffice("/SHOW"); break;
     case SM_OMAIL: OpenOffice("/MAIL"); break;
     case SM_OBASE: OpenOffice("/BASE"); break;
-    default: if (Id >= SM_RECENT && Id < SM_RECENT + 6) OpenFile(Recent[Id - SM_RECENT]);
+    case SM_TASKBAR: case 925: OpenTaskbarProps(); break;
+    case 921: case 922: case 923: WinArrange(Id - 921); break;
+    case 924: OpenTaskList(); break;
+    case SM_TASKLIST: OpenTaskList(); break;
+    case SM_SYSMON: OpenSysMon(); break;
+    default:
+        if (Id >= SM_RECENT && Id < SM_RECENT + 6) OpenFile(Recent[Id - SM_RECENT]);
+        if (Id >= SM_USER && Id < SM_USER + NUser) OpenFile(UserPath[Id - SM_USER]);
     }
+}
+
+/* each tick: the screen saver, when it's time (the check here, in the part of Apex97 always in memory;
+   the saver itself only comes in when it runs) */
+static void ShellIdle(void)
+{
+    if (Set.Saver > 0 && Ticks() - InputTick > (DWORD)Set.SaverWait * 1092UL) SaverRun(Set.Saver);
 }
 
 static void ShellKey(int k)
 {
+    if (k == K_CTRLALTDEL) { TaskListKey(); return; }      /* (the Task List; again, and the computer restarts) */
     if (!LoggedOn) return;
+    if (k == 0x011B && (KeyShift() & SHIFT_CTRL) && (KeyShift() & SHIFT_ANY)) { OpenTaskList(); return; }   /* Ctrl+Shift+Esc */
     if ((k == 0x011B && (KeyShift() & SHIFT_CTRL))) { ShowStart(); if (OpenMenu) { OpenMenu->Hot = 0; } return; }
     if (k == K_ALTF4) ShutDownDialog();
 }
@@ -613,6 +713,7 @@ int main(int argc, char **argv)
         if (!strnicmp(argv[i], "/USER:", 6)) strncpy(BackUser, argv[i] + 6, sizeof(BackUser) - 1);
         if (!stricmp(argv[i], "/THEMES")) themes = TRUE;             /* (from Apex Plus! 97 Setup) */
     }
+    ResWant48 = DeskWants48;            /* (the desktop's large icons, if they're on) */
     ResIcons = ICO_OFFICE + 1;          /* (Apex Office's own icons stay in the file) */
     SettingsLoad();
     if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) {
@@ -640,7 +741,8 @@ int main(int argc, char **argv)
         GfxPalette();
         if (PalHold && !GfxFixedColours()) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
         ApplyScheme();
-        ThemesStart();                  /* the wallpaper, pointers, icons; the screen saver */
+        ThemesStart();                  /* the wallpaper, pointers, icons */
+        IdleHook = ShellIdle;           /* (and the screen saver) */
         WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
         DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
         DesktopWin->Paint = DeskPaint; DesktopWin->Mouse = DeskMouse; DesktopWin->Key = DeskKey; DesktopWin->Command = DeskCommand;
@@ -649,6 +751,7 @@ int main(int argc, char **argv)
         TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
         WinShow(TaskbarWin);
         if (Set.Logon && !Back) { LoggedOn = FALSE; TaskbarWin->Visible = FALSE; }      /* nothing but the colour till log-on */
+        TaskbarPlace();
         TaskTimer(TaskbarWin);
         TaskbarChanged = TaskbarRepaint;
         ShellHook = ShellKey;

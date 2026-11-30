@@ -64,7 +64,7 @@ const char *FileKind(const char *Name, int *Icon)
     return "File";
 }
 
-static BOOL DriveThere(int d)
+BOOL DriveThere(int d)
 {
     union REGS r;
     if (d == 1) {       /* A: if the BIOS has a floppy drive */
@@ -78,7 +78,7 @@ static BOOL DriveThere(int d)
 
 /* ------------------------------------------------------------------ the Garbage Bin */
 static char BinDir[80];
-static const char *Bin(void)
+const char *Bin(void)
 {
     if (!BinDir[0]) { sprintf(BinDir, "%s\\GARBAGE", HomeDir); _mkdir(BinDir); }
     return BinDir;
@@ -100,7 +100,7 @@ BOOL BinDelete(const char *Path)
     return TRUE;
 }
 
-static void BinOrig(EXPL FAR *e)
+void BinOrig(EXPL FAR *e)
 {
     char path[96], line[140];
     FILE *f;
@@ -119,7 +119,7 @@ static void BinOrig(EXPL FAR *e)
 }
 
 /* ------------------------------------------------------------------ reading a folder */
-static void Fill(WIN *w)
+void Fill(WIN *w)
 {
     EXPL FAR *e = E(w);
     struct find_t f;
@@ -171,7 +171,7 @@ static void Fill(WIN *w)
     }
 }
 
-static void Title(WIN *w)
+void Title(WIN *w)
 {
     EXPL FAR *e = E(w);
     char t[64];
@@ -185,7 +185,7 @@ static void Title(WIN *w)
     w->Icon = e->Bin ? ICO_BIN : !e->Path[0] ? ICO_COMPUTER : ICO_FOLDEROPEN;
 }
 
-static void Go(WIN *w, const char *Path)
+void Go(WIN *w, const char *Path)
 {
     EXPL FAR *e = E(w);
     _fstrncpy(e->Path, Path, 79);
@@ -197,12 +197,12 @@ static void Go(WIN *w, const char *Path)
 /* ------------------------------------------------------------------ drawing */
 #define CELLW 76
 #define CELLH 64
-static RECT Area(WIN *w) { return MkRect(w->Client.x + 2, w->Client.y + 2, w->Client.w - 4, w->Client.h - 4 - 20); }
-static int Cols(WIN *w) { RECT a = Area(w); return MAX((a.w - 16) / CELLW, 1); }
-static int RowsShown(WIN *w) { RECT a = Area(w); return E(w)->View ? (a.h - 18) / 16 : MAX(a.h / CELLH, 1); }
-static int TotalRows(WIN *w) { EXPL FAR *e = E(w); return e->View ? e->N : (e->N + Cols(w) - 1) / Cols(w); }
+RECT Area(WIN *w) { return MkRect(w->Client.x + 2, w->Client.y + 2, w->Client.w - 4, w->Client.h - 4 - 20); }
+int Cols(WIN *w) { RECT a = Area(w); return MAX((a.w - 16) / CELLW, 1); }
+int RowsShown(WIN *w) { RECT a = Area(w); return E(w)->View ? (a.h - 18) / 16 : MAX(a.h / CELLH, 1); }
+int TotalRows(WIN *w) { EXPL FAR *e = E(w); return e->View ? e->N : (e->N + Cols(w) - 1) / Cols(w); }
 
-static void ItemRect(WIN *w, int i, RECT *r)
+void ItemRect(WIN *w, int i, RECT *r)
 {
     EXPL FAR *e = E(w);
     RECT a = Area(w);
@@ -210,7 +210,7 @@ static void ItemRect(WIN *w, int i, RECT *r)
     else *r = MkRect(a.x + (i % Cols(w)) * CELLW, a.y + 4 + (i / Cols(w) - e->Top) * CELLH, CELLW, CELLH);
 }
 
-static void ExplPaint(WIN *w)
+void ExplPaint(WIN *w)
 {
     EXPL FAR *e = E(w);
     RECT a = Area(w), keep = Clip, cl, sb;
@@ -274,7 +274,7 @@ static void ExplPaint(WIN *w)
     }
 }
 
-static int HitItem(WIN *w, int x, int y)
+int HitItem(WIN *w, int x, int y)
 {
     EXPL FAR *e = E(w);
     int i;
@@ -287,7 +287,7 @@ static int HitItem(WIN *w, int x, int y)
     return -1;
 }
 
-static void Select(WIN *w, int i)
+void Select(WIN *w, int i)
 {
     EXPL FAR *e = E(w);
     int rows = RowsShown(w), row;
@@ -300,7 +300,7 @@ static void Select(WIN *w, int i)
 }
 
 /* ------------------------------------------------------------------ doing things */
-static void FullPath(WIN *w, int i, char *out)
+void FullPath(WIN *w, int i, char *out)
 {
     EXPL FAR *e = E(w);
     char p[80], n[13];
@@ -308,7 +308,7 @@ static void FullPath(WIN *w, int i, char *out)
     sprintf(out, "%s%s%s", p, p[strlen(p) - 1] == '\\' ? "" : "\\", n);
 }
 
-static void OpenItem(WIN *w, int i)
+void OpenItem(WIN *w, int i)
 {
     EXPL FAR *e = E(w);
     char path[96];
@@ -337,7 +337,7 @@ static void OpenItem(WIN *w, int i)
     OpenFile(path);
 }
 
-static void Up(WIN *w)
+void Up(WIN *w)
 {
     EXPL FAR *e = E(w);
     char p[80], *s;
@@ -349,7 +349,7 @@ static void Up(WIN *w)
     Go(w, p);
 }
 
-static void Delete(WIN *w)
+void Delete(WIN *w)
 {
     EXPL FAR *e = E(w);
     char path[96], m[160], name[13];
@@ -373,7 +373,7 @@ static void Delete(WIN *w)
     Invalidate(w->Client);
 }
 
-static void Restore(WIN *w)
+void Restore(WIN *w)
 {
     EXPL FAR *e = E(w);
     char from[96], to[48];
@@ -386,7 +386,7 @@ static void Restore(WIN *w)
     Invalidate(MkRect(0, 0, 100, ScreenH));
 }
 
-static void Empty(WIN *w)
+void Empty(WIN *w)
 {
     struct find_t f;
     char spec[96], p[96];
@@ -402,7 +402,7 @@ static void Empty(WIN *w)
     Invalidate(MkRect(0, 0, 100, ScreenH));
 }
 
-static void Props(WIN *w)
+void Props(WIN *w)
 {
     EXPL FAR *e = E(w);
     char m[240], name[13], path[96];
@@ -432,7 +432,7 @@ static void Props(WIN *w)
     MessageBox(w, "Properties", m, e->Items[e->Sel].Icon, MB_OK);
 }
 
-static void ExplCommand(WIN *w, int Id)
+void ExplCommand(WIN *w, int Id)
 {
     EXPL FAR *e = E(w);
     char buf[64], p[96];
@@ -477,7 +477,7 @@ static void ExplCommand(WIN *w, int Id)
     }
 }
 
-static void ExplMouse(WIN *w, int Ev, int x, int y)
+void ExplMouse(WIN *w, int Ev, int x, int y)
 {
     EXPL FAR *e = E(w);
     RECT a = Area(w), sb = MkRect(a.x + a.w - 16, a.y + (e->View ? 17 : 0), 16, a.h - (e->View ? 17 : 0));
@@ -498,7 +498,7 @@ static void ExplMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static BOOL ExplKey(WIN *w, int k)
+BOOL ExplKey(WIN *w, int k)
 {
     EXPL FAR *e = E(w);
     int step = e->View ? 1 : Cols(w);
@@ -518,9 +518,9 @@ static BOOL ExplKey(WIN *w, int k)
     return FALSE;
 }
 
-static void ExplDestroy(WIN *w) { _ffree(w->Data); }
+void ExplDestroy(WIN *w) { _ffree(w->Data); }
 
-static WIN *NewExplorer(const char *Path, int Bin_)
+WIN *NewExplorer(const char *Path, int Bin_)
 {
     WIN *w;
     EXPL FAR *e;
@@ -552,7 +552,7 @@ void OpenBin(void) { NewExplorer(Bin(), 1); }
 typedef struct { char *Found[100]; int N; } FINDDATA;
 #define F(w) ((FINDDATA *)(w)->Data)
 
-static BOOL Match(const char *Pat, const char *Name)
+BOOL Match(const char *Pat, const char *Name)
 {
     /* a part of the name, or a wildcard like *.TXT */
     char p[16], n[16];
@@ -562,7 +562,7 @@ static BOOL Match(const char *Pat, const char *Name)
     return strstr(n, p) != NULL;
 }
 
-static void Search(WIN *w, const char *Dir, const char *Pat, int Depth)
+void Search(WIN *w, const char *Dir, const char *Pat, int Depth)
 {
     struct find_t f;
     char spec[96], sub[96];
@@ -578,7 +578,7 @@ static void Search(WIN *w, const char *Dir, const char *Pat, int Depth)
     } while (_dos_findnext(&f) == 0);
 }
 
-static void FindCommand(WIN *w, int Id)
+void FindCommand(WIN *w, int Id)
 {
     FINDDATA *d = F(w);
     CTRL *list = FindCtrl(w, 30);
@@ -601,7 +601,7 @@ static void FindCommand(WIN *w, int Id)
     if (Id == ID_CANCEL) WinClose(w);
 }
 
-static void FindDestroy(WIN *w)
+void FindDestroy(WIN *w)
 {
     FINDDATA *d = F(w);
     int i;

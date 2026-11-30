@@ -598,6 +598,8 @@ def start_mark():
     mark(ImageDraw.Draw(im), 2, 2, 60)
     return im.resize((16, 16), Image.LANCZOS)
 
+LARGE_LAST = 41        # (ICO_SAVER: the Apex97 icons, any of which the desktop's own can be changed to)
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -609,11 +611,14 @@ def main():
     res += font_chunk(4, font(FONTS + 'DejaVuSerif.ttf', 18, first=32, last=126))           # its title (drawn twice the size)
     previews = []
     for i in range(len(icons95.ICONS)):        # the icons: tools/icons95.py
-        im = icons95.make(i, 32)
-        res += pic_chunk(2, i, 32, 32, quant(im))
-        sm = icons95.make(i, 16)
-        res += pic_chunk(3, i, 16, 16, quant(sm))
-        previews.append((im, sm))
+        # (kinds 2, 3: in the standard 16 colours; 6, 7: in all 256, which Apex Plus! 97 can turn on;
+        # 8: 48 x 48 in 256, Plus!'s large icons - the ones the desktop can show)
+        res += pic_chunk(2, i, 32, 32, quant(icons95.make(i, 32, True)))
+        res += pic_chunk(3, i, 16, 16, quant(icons95.make(i, 16, True)))
+        res += pic_chunk(6, i, 32, 32, quant(icons95.make(i, 32)))
+        res += pic_chunk(7, i, 16, 16, quant(icons95.make(i, 16)))
+        if i <= LARGE_LAST: res += pic_chunk(8, i, 48, 48, quant(icons95.make(i, 48)))
+        previews.append((icons95.make(i, 32), icons95.make(i, 16, True)))
     sm = start_mark()
     res += pic_chunk(4, 0, 16, 16, quant(sm))
     bn = banner()

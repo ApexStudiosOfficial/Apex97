@@ -22,7 +22,7 @@ static const char *Keys[] = {
     "M+", "0", "+/-", ".", "+", "=",
 };
 
-static void Show(WIN *w, double v)
+void Show(WIN *w, double v)
 {
     CALC *c = C(w);
     if (v != v || v > 1e15 || v < -1e15) { strcpy(c->Disp, "Overflow."); c->Error = TRUE; }
@@ -33,9 +33,9 @@ static void Show(WIN *w, double v)
     CtrlSetText(w, 50, c->Disp);
 }
 
-static double Value(WIN *w) { return atof(C(w)->Disp); }
+double Value(WIN *w) { return atof(C(w)->Disp); }
 
-static void Apply(WIN *w)
+void Apply(WIN *w)
 {
     CALC *c = C(w);
     double v = Value(w);
@@ -50,7 +50,7 @@ static void Apply(WIN *w)
     Show(w, c->Acc);
 }
 
-static void Press(WIN *w, const char *k)
+void Press(WIN *w, const char *k)
 {
     CALC *c = C(w);
     if (c->Error && strcmp(k, "C") && strcmp(k, "CE")) return;
@@ -94,7 +94,7 @@ static void Press(WIN *w, const char *k)
     if (!strcmp(k, "M+")) { c->Mem += Value(w); CtrlSetText(w, 51, c->Mem ? "M" : ""); c->Fresh = TRUE; return; }
 }
 
-static void CalcCommand(WIN *w, int Id)
+void CalcCommand(WIN *w, int Id)
 {
     if (Id >= 100 && Id < 124) Press(w, Keys[Id - 100]);
     if (Id == 130) Press(w, "Back");
@@ -110,7 +110,7 @@ static void CalcCommand(WIN *w, int Id)
     }
 }
 
-static BOOL CalcKey(WIN *w, int k)
+BOOL CalcKey(WIN *w, int k)
 {
     BYTE ch = (BYTE)(k & 0xFF);
     char s[2] = { 0, 0 };
@@ -170,10 +170,10 @@ typedef struct {
 #define M(w) ((MINES *)(w)->Data)
 #define MCELL 16
 
-static RECT FaceRect(WIN *w) { return MkRect(w->Client.x + w->Client.w / 2 - 13, w->Client.y + 14, 26, 26); }
-static RECT Field(WIN *w) { return MkRect(w->Client.x + 12, w->Client.y + 54, M(w)->W * MCELL, M(w)->H * MCELL); }
+RECT FaceRect(WIN *w) { return MkRect(w->Client.x + w->Client.w / 2 - 13, w->Client.y + 14, 26, 26); }
+RECT Field(WIN *w) { return MkRect(w->Client.x + 12, w->Client.y + 54, M(w)->W * MCELL, M(w)->H * MCELL); }
 
-static void Seg(int x, int y, int n)
+void Seg(int x, int y, int n)
 {
     /* one digit on a red seven-segment display */
     static const BYTE segs[11] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x40 };
@@ -189,7 +189,7 @@ static void Seg(int x, int y, int n)
     FillRect(x + 2, y + 10, 9, 2, s & 64 ? on : off);
 }
 
-static void Counter(int x, int y, int v)
+void Counter(int x, int y, int v)
 {
     if (v > 999) v = 999;
     if (v < -99) v = -99;
@@ -198,7 +198,7 @@ static void Counter(int x, int y, int v)
     else { Seg(x, y, v / 100); Seg(x + 13, y, v / 10 % 10); Seg(x + 26, y, v % 10); }
 }
 
-static void Smiley(RECT r, int Mood, BOOL Down)
+void Smiley(RECT r, int Mood, BOOL Down)
 {
     int cx = r.x + 13 + Down, cy = r.y + 13 + Down;
     FillRect(r.x, r.y, r.w, r.h, Sc.Face);
@@ -219,7 +219,7 @@ static void Smiley(RECT r, int Mood, BOOL Down)
     }
 }
 
-static void DrawCell(WIN *w, int i, int j)
+void DrawCell(WIN *w, int i, int j)
 {
     MINES *m = M(w);
     RECT f = Field(w);
@@ -252,7 +252,7 @@ static void DrawCell(WIN *w, int i, int j)
     }
 }
 
-static void MinesPaint(WIN *w)
+void MinesPaint(WIN *w)
 {
     MINES *m = M(w);
     RECT c = w->Client, f = Field(w);
@@ -270,7 +270,7 @@ static void MinesPaint(WIN *w)
     }
 }
 
-static void NewGame(WIN *w, int Level)
+void NewGame(WIN *w, int Level)
 {
     MINES *m = M(w);
     static const int lw[3] = { 9, 16, 30 }, lh[3] = { 9, 16, 16 }, lm[3] = { 10, 40, 99 };
@@ -283,7 +283,7 @@ static void NewGame(WIN *w, int Level)
     else Invalidate(w->Client);
 }
 
-static void Lay(WIN *w, int sx, int sy)
+void Lay(WIN *w, int sx, int sy)
 {
     MINES *m = M(w);
     int k = 0, i, j;
@@ -304,7 +304,7 @@ static void Lay(WIN *w, int sx, int sy)
     m->State = 1; m->Start = Ticks();
 }
 
-static void Reveal(WIN *w, int x, int y)
+void Reveal(WIN *w, int x, int y)
 {
     MINES *m = M(w);
     static int stack[30 * 24][2];
@@ -343,7 +343,7 @@ static void Reveal(WIN *w, int x, int y)
     Invalidate(w->Client);
 }
 
-static void MinesMouse(WIN *w, int Ev, int x, int y)
+void MinesMouse(WIN *w, int Ev, int x, int y)
 {
     MINES *m = M(w);
     RECT f = Field(w), face = FaceRect(w);
@@ -379,7 +379,7 @@ static void MinesMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static void MinesTimer(WIN *w)
+void MinesTimer(WIN *w)
 {
     MINES *m = M(w);
     if (m->State == 1) {
@@ -393,7 +393,7 @@ static MENUITEM MinesGame[] = { { "&New\tF2", 200, -1 }, { "-", 0, -1 }, { "&Beg
 static MENUITEM MinesHelp[] = { { "&How to Play", 206, -1 }, { "-", 0, -1 }, { "&About Minesweeper", 205, -1 }, { NULL } };
 static MENU MinesMenu[] = { { "&Game", MinesGame }, { "&Help", MinesHelp }, { NULL } };
 
-static void MinesCommand(WIN *w, int Id)
+void MinesCommand(WIN *w, int Id)
 {
     int i;
     if (Id == 200) NewGame(w, M(w)->Level);
@@ -403,7 +403,7 @@ static void MinesCommand(WIN *w, int Id)
     if (Id == 206) MessageBox(w, "How to Play", "Find the mines without stepping on one.\n\nClick a square to open it. A number tells how many\nmines touch that square. Right-click to put a flag\nwhere you think a mine is. Open every square without\na mine to win.", ICO_MINES, MB_OK);
 }
 
-static BOOL MinesKey(WIN *w, int k) { if (k == K_F2) { NewGame(w, M(w)->Level); return TRUE; } return FALSE; }
+BOOL MinesKey(WIN *w, int k) { if (k == K_F2) { NewGame(w, M(w)->Level); return TRUE; } return FALSE; }
 
 void OpenMines(void)
 {

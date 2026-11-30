@@ -39,29 +39,29 @@ static int DbTab, DbSel;
 #define CELL(t, r, f) ((t)->Cell[(long)(r) * MAXF + (f)])
 
 /* ------------------------------------------------------------------ the data */
-static const char FAR *Val(TABLE FAR *t, int r, int f) { char FAR *c = CELL(t, r, f); return c ? c : (char FAR *)""; }
-static void SetVal(TABLE FAR *t, int r, int f, const char FAR *s)
+const char FAR *Val(TABLE FAR *t, int r, int f) { char FAR *c = CELL(t, r, f); return c ? c : (char FAR *)""; }
+void SetVal(TABLE FAR *t, int r, int f, const char FAR *s)
 {
     char FAR *c = CELL(t, r, f);
     if (c) _ffree(c);
     CELL(t, r, f) = NULL;
     if (s && *s) { c = (char FAR *)OAlloc(_fstrlen(s) + 1); if (c) _fstrcpy(c, s); CELL(t, r, f) = c; }
 }
-static BOOL TableInit(TABLE FAR *t)
+BOOL TableInit(TABLE FAR *t)
 {
     t->Cell = (char FAR * FAR *)OAlloc((unsigned)(sizeof(char FAR *) * MAXR * MAXF));
     if (!t->Cell) return FALSE;
     _fmemset(t->Cell, 0, sizeof(char FAR *) * MAXR * MAXF);
     return TRUE;
 }
-static void TableFree(TABLE FAR *t)
+void TableFree(TABLE FAR *t)
 {
     int r, f;
     if (!t->Cell) return;
     for (r = 0; r < t->NR; r++) for (f = 0; f < MAXF; f++) if (CELL(t, r, f)) _ffree(CELL(t, r, f));
     _ffree(t->Cell); t->Cell = NULL;
 }
-static void DbFree(void)
+void DbFree(void)
 {
     int i;
     if (!Db) return;
@@ -69,7 +69,7 @@ static void DbFree(void)
     _ffree(Db); Db = NULL;
 }
 
-static int AddRecord(TABLE FAR *t)
+int AddRecord(TABLE FAR *t)
 {
     int f, r;
     if (t->NR >= MAXR) return -1;
@@ -81,7 +81,7 @@ static int AddRecord(TABLE FAR *t)
     }
     return r;
 }
-static void DelRecord(TABLE FAR *t, int r)
+void DelRecord(TABLE FAR *t, int r)
 {
     int f;
     for (f = 0; f < MAXF; f++) if (CELL(t, r, f)) _ffree(CELL(t, r, f));
@@ -91,7 +91,7 @@ static void DelRecord(TABLE FAR *t, int r)
 }
 
 /* a value as typed, checked against its field's type (Out: as stored); FALSE with a reason */
-static BOOL CheckValue(int Type, const char *In, char *Out, const char **Why)
+BOOL CheckValue(int Type, const char *In, char *Out, const char **Why)
 {
     char *end;
     strcpy(Out, In);
@@ -117,7 +117,7 @@ static BOOL CheckValue(int Type, const char *In, char *Out, const char **Why)
     }
     return TRUE;
 }
-static void Shown(int Type, const char FAR *v, char *Out)
+void BsShown(int Type, const char FAR *v, char *Out)
 {
     if (Type == FT_CURRENCY && *v) {
         char t[32]; double d; char *p; int k, n, intlen, o = 0;
@@ -136,8 +136,8 @@ static void Shown(int Type, const char FAR *v, char *Out)
 }
 
 /* compare two values of a type: <0, 0, >0 */
-static long DateNum(const char FAR *v) { int m = 0, d = 0, y = 0; char t[20]; _fstrncpy(t, v, 19); t[19] = 0; sscanf(t, "%d/%d/%d", &m, &d, &y); return y * 10000L + m * 100 + d; }
-static int Compare(int Type, const char FAR *a, const char FAR *b)
+long DateNum(const char FAR *v) { int m = 0, d = 0, y = 0; char t[20]; _fstrncpy(t, v, 19); t[19] = 0; sscanf(t, "%d/%d/%d", &m, &d, &y); return y * 10000L + m * 100 + d; }
+int Compare(int Type, const char FAR *a, const char FAR *b)
 {
     char x[64], y[64];
     if (Type == FT_NUMBER || Type == FT_CURRENCY || Type == FT_AUTO) {
@@ -152,7 +152,7 @@ static int Compare(int Type, const char FAR *a, const char FAR *b)
 }
 
 /* a query's records: their numbers in the table, in order */
-static int RunQuery(QUERY FAR *q, int *Out, int Max)
+int RunQuery(QUERY FAR *q, int *Out, int Max)
 {
     TABLE FAR *t = &Db->T[q->Table];
     int r, n = 0, i, j;
@@ -187,14 +187,14 @@ static int RunQuery(QUERY FAR *q, int *Out, int Max)
 }
 
 /* ------------------------------------------------------------------ the file */
-static void Clean(const char FAR *s, char *Out, int Max)     /* (no tabs or line ends in a stored value) */
+void Clean(const char FAR *s, char *Out, int Max)     /* (no tabs or line ends in a stored value) */
 {
     int k = 0;
     for (; *s && k < Max - 1; s++) Out[k++] = (*s == '\t' || *s == '\n' || *s == '\r') ? ' ' : *s;
     Out[k] = 0;
 }
 
-static BOOL DbSave(void)
+BOOL DbSave(void)
 {
     FILE *f;
     int i, r, k;
@@ -224,7 +224,7 @@ static BOOL DbSave(void)
     return !k;
 }
 
-static char *Next(char **p)         /* the next tab-separated part */
+char *Next(char **p)         /* the next tab-separated part */
 {
     char *s = *p, *t;
     if (!s) return "";
@@ -233,7 +233,7 @@ static char *Next(char **p)         /* the next tab-separated part */
     return s;
 }
 
-static BOOL DbLoad(const char *Path)
+BOOL DbLoad(const char *Path)
 {
     FILE *f = fopen(Path, "r");
     static char line[1200];
@@ -277,7 +277,7 @@ static BOOL DbLoad(const char *Path)
 
 /* ------------------------------------------------------------------ a source of records: a table, or a query's */
 typedef struct { int Table, Query; int *Rows; int N; } SRC;
-static void SrcOpen(SRC *s, int Source)
+void SrcOpen(SRC *s, int Source)
 {
     static int rows[4][MAXR];
     static int slot;
@@ -285,9 +285,9 @@ static void SrcOpen(SRC *s, int Source)
     if (Source >= 100) { s->Query = Source - 100; s->Table = Db->Q[s->Query].Table; s->N = RunQuery(&Db->Q[s->Query], s->Rows, MAXR); }
     else { int r; s->Query = -1; s->Table = Source; s->N = Db->T[Source].NR; for (r = 0; r < s->N; r++) s->Rows[r] = r; }
 }
-static BOOL SrcShows(SRC *s, int f) { return s->Query < 0 || (Db->Q[s->Query].Fields & (1 << f)); }
-static void SrcName(int Source, char *Out) { if (Source >= 100) _fstrcpy(Out, Db->Q[Source - 100].Name); else _fstrcpy(Out, Db->T[Source].Name); }
-static void Refresh(void);
+BOOL SrcShows(SRC *s, int f) { return s->Query < 0 || (Db->Q[s->Query].Fields & (1 << f)); }
+void SrcName(int Source, char *Out) { if (Source >= 100) _fstrcpy(Out, Db->Q[Source - 100].Name); else _fstrcpy(Out, Db->T[Source].Name); }
+void BsRefresh(void);
 
 /* ------------------------------------------------------------------ the datasheet: a table's (or query's) records in rows */
 enum { DS_FIRST = 300, DS_PREV, DS_NEXT, DS_LAST, DS_NEW, DS_DEL, DS_CLOSE, DS_FIND, DS_SORTUP, DS_SORTDOWN, DS_DESIGN, DS_PRINT };
@@ -310,7 +310,7 @@ typedef struct {
 } SHEET;
 #define SHT(w) ((SHEET FAR *)(w)->Data)
 
-static int VisFields(SHEET FAR *s, int *Out)
+int VisFields(SHEET FAR *s, int *Out)
 {
     TABLE FAR *t = &Db->T[s->S.Table];
     int f, n = 0;
@@ -318,7 +318,7 @@ static int VisFields(SHEET FAR *s, int *Out)
     return n;
 }
 
-static void Commit(WIN *w)
+void BsCommit(WIN *w)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
@@ -338,13 +338,13 @@ static void Commit(WIN *w)
     r = s->S.Rows[s->Row];
     SetVal(t, r, f, out);
     DbSave();
-    Refresh();
+    BsRefresh();
 }
 
-static RECT GridArea(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x, d.y, d.w - 16, d.h - 20); }
-static int GridRows(WIN *w) { return MAX(1, (GridArea(w).h - DROWH) / DROWH); }
+RECT GridArea(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x, d.y, d.w - 16, d.h - 20); }
+int GridRows(WIN *w) { return MAX(1, (GridArea(w).h - DROWH) / DROWH); }
 
-static void NavBar(WIN *w, RECT d, int Cur, int Total)
+void NavBar(WIN *w, RECT d, int Cur, int Total)
 {
     int y = d.y + d.h - 20, x = d.x + 4, i;
     char s[32];
@@ -370,7 +370,7 @@ static void NavBar(WIN *w, RECT d, int Cur, int Total)
     DrawText(&FontUi, x + 2 * 18 + 50 + 3 * 18 + 8, y + 3, s, Sc.Text);
 }
 
-static void SheetPaint(WIN *w, RECT d)
+void SheetPaint(WIN *w, RECT d)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
@@ -394,7 +394,7 @@ static void SheetPaint(WIN *w, RECT d)
                 DrawText(&FontUi, d.x + 134, y + 4, s->Edit, C_BLACK);
                 if ((Ticks() / 9) & 1) {} else VLine(d.x + 134 + TextWidthN(&FontUi, s->Edit, s->Caret), y + 3, 16, C_BLACK);
             } else if (r >= 0) {
-                Shown(t->F[f].Type, Val(t, r, f), v);
+                BsShown(t->F[f].Type, Val(t, r, f), v);
                 if (t->F[f].Type == FT_YESNO) { Bevel1(d.x + 134, y + 4, 14, 14, TRUE); FillRect(d.x + 135, y + 5, 12, 12, C_WHITE); if (v[0] == 'Y') { Line(d.x + 137, y + 10, d.x + 140, y + 13, C_BLACK); Line(d.x + 140, y + 13, d.x + 145, y + 7, C_BLACK); } }
                 else DrawTextFit(&FontUi, d.x + 134, y + 4, v, C_BLACK, d.w - 160);
             }
@@ -436,7 +436,7 @@ static void SheetPaint(WIN *w, RECT d)
             }
             if (cur && i == s->Col) FillRect(x, y, cw - 1, DROWH - 1, Sc.Highlight);
             if (r < 0) { if (t->F[f].Type == FT_AUTO && i == 0) DrawText(&FontUi, x + 3, y + 2, "(AutoNumber)", Sc.Shadow); continue; }
-            Shown(t->F[f].Type, Val(t, r, f), v);
+            BsShown(t->F[f].Type, Val(t, r, f), v);
             if (t->F[f].Type == FT_YESNO) {
                 int bx = x + cw / 2 - 6;
                 Bevel1(bx, y + 3, 12, 12, TRUE); FillRect(bx + 1, y + 4, 10, 10, C_WHITE);
@@ -454,18 +454,18 @@ nav:
     NavBar(w, d, s->Row, s->S.N);
 }
 
-static void SheetGo(WIN *w, int Row, int Col)
+void SheetGo(WIN *w, int Row, int Col)
 {
     SHEET FAR *s = SHT(w);
     int vis[MAXF], n = VisFields(s, vis), last = s->ReadOnly ? s->S.N - 1 : s->S.N;
-    Commit(w);
+    BsCommit(w);
     s->Row = MAX(0, MIN(last, Row)); s->Col = MAX(0, MIN(n - 1, Col));
     if (s->Row < s->Top) s->Top = s->Row;
     if (!s->Form && s->Row >= s->Top + GridRows(w)) s->Top = s->Row - GridRows(w) + 1;
     OfInvalidateDoc(w);
 }
 
-static void SheetEdit(WIN *w, BOOL Fresh)
+void SheetEdit(WIN *w, BOOL Fresh)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
@@ -478,22 +478,22 @@ static void SheetEdit(WIN *w, BOOL Fresh)
         if (s->Row >= s->S.N) { if ((r = AddRecord(t)) < 0) return; s->S.Rows[s->S.N++] = r; }
         r = s->S.Rows[s->Row];
         SetVal(t, r, f, Val(t, r, f)[0] == 'Y' ? "No" : "Yes");
-        DbSave(); Refresh();
+        DbSave(); BsRefresh();
         return;
     }
     s->Editing = TRUE;
     if (Fresh || s->Row >= s->S.N) s->Edit[0] = 0;
-    else { char v[70]; Shown(t->F[f].Type == FT_CURRENCY ? FT_TEXT : t->F[f].Type, Val(t, s->S.Rows[s->Row], f), v); strcpy(s->Edit, v); }
+    else { char v[70]; BsShown(t->F[f].Type == FT_CURRENCY ? FT_TEXT : t->F[f].Type, Val(t, s->S.Rows[s->Row], f), v); strcpy(s->Edit, v); }
     s->Caret = (int)strlen(s->Edit);
     OfInvalidateDoc(w);
 }
 
-static void SheetSort(WIN *w, BOOL Down)
+void SheetSort(WIN *w, BOOL Down)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
     int vis[MAXF], n = VisFields(s, vis), i, j, f;
-    Commit(w);
+    BsCommit(w);
     if (s->Col >= n) return;
     f = vis[s->Col];
     for (i = 0; i < s->S.N; i++) for (j = i + 1; j < s->S.N; j++) {
@@ -503,9 +503,9 @@ static void SheetSort(WIN *w, BOOL Down)
     OfInvalidateDoc(w);
 }
 
-static void PrintSource(WIN *w, int Source);
-static void OpenDesign(int Table);
-static void SheetCommand(WIN *w, int Id)
+void PrintSource(WIN *w, int Source);
+void OpenDesign(int Table);
+void SheetCommand(WIN *w, int Id)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
@@ -516,16 +516,16 @@ static void SheetCommand(WIN *w, int Id)
     case DS_LAST: SheetGo(w, s->S.N - 1, s->Col); break;
     case DS_NEW: if (!s->ReadOnly) SheetGo(w, s->S.N, 0); break;
     case DS_DEL:
-        Commit(w);
+        BsCommit(w);
         if (s->ReadOnly || s->Row >= s->S.N) break;
         if (MessageBox(w, "Apex Base", "You are about to delete 1 record.\n\nIf you click Yes, you won't be able to undo this.\nAre you sure?", ICO_WARN, MB_YESNO) != ID_YES) break;
         DelRecord(t, s->S.Rows[s->Row]);
-        DbSave(); Refresh();
+        DbSave(); BsRefresh();
         break;
     case DS_CLOSE: WinClose(w); break;
     case DS_SORTUP: SheetSort(w, FALSE); break;
     case DS_SORTDOWN: SheetSort(w, TRUE); break;
-    case DS_PRINT: Commit(w); PrintSource(w, s->Source); break;
+    case DS_PRINT: BsCommit(w); PrintSource(w, s->Source); break;
     case DS_DESIGN: if (s->Source < 100) { int tb = s->Source; WinClose(w); OpenDesign(tb); } else MessageBox(w, "Apex Base", "Change a query from the Database window: select it, then click Design.", ICO_INFO, MB_OK); break;
     case DS_FIND: {
         static char f[40];
@@ -534,7 +534,7 @@ static void SheetCommand(WIN *w, int Id)
         for (k = 1; k <= s->S.N; k++) {
             int row = (s->Row + k) % s->S.N;
             char v[70], lf[40];
-            Shown(t->F[vis[s->Col]].Type, Val(t, s->S.Rows[row], vis[s->Col]), v);
+            BsShown(t->F[vis[s->Col]].Type, Val(t, s->S.Rows[row], vis[s->Col]), v);
             strlwr(v); strcpy(lf, f); strlwr(lf);
             if (strstr(v, lf)) { SheetGo(w, row, s->Col); return; }
         }
@@ -544,7 +544,7 @@ static void SheetCommand(WIN *w, int Id)
     }
 }
 
-static BOOL SheetKey(WIN *w, int k)
+BOOL SheetKey(WIN *w, int k)
 {
     SHEET FAR *s = SHT(w);
     BYTE ch = (BYTE)(k & 0xFF);
@@ -586,7 +586,7 @@ static BOOL SheetKey(WIN *w, int k)
     return FALSE;
 }
 
-static void SheetMouse(WIN *w, int Ev, int x, int y)
+void SheetMouse(WIN *w, int Ev, int x, int y)
 {
     SHEET FAR *s = SHT(w);
     TABLE FAR *t = &Db->T[s->S.Table];
@@ -622,11 +622,11 @@ static void SheetMouse(WIN *w, int Ev, int x, int y)
     if (x < 20) SheetGo(w, s->Top + (y - DROWH) / DROWH, s->Col);
 }
 
-static void SheetTimer(WIN *w) { SHEET FAR *s = SHT(w); if (s->Editing && w->Tag++ % 9 == 0) OfInvalidateDoc(w); }
-static BOOL SheetClose(WIN *w) { Commit(w); return TRUE; }
-static void SheetDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
+void SheetTimer(WIN *w) { SHEET FAR *s = SHT(w); if (s->Editing && w->Tag++ % 9 == 0) OfInvalidateDoc(w); }
+BOOL SheetClose(WIN *w) { BsCommit(w); return TRUE; }
+void SheetDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
 
-static void OpenSheet(int Source, BOOL Form)
+void OpenSheet(int Source, BOOL Form)
 {
     SHEET FAR *s = (SHEET FAR *)OAlloc(sizeof(SHEET));
     WIN *w;
@@ -652,7 +652,7 @@ static void OpenSheet(int Source, BOOL Form)
 }
 
 /* every open sheet, after the data changed */
-static void Refresh(void)
+void BsRefresh(void)
 {
     int i;
     for (i = 0; i < NWins; i++) {
@@ -671,7 +671,7 @@ static void Refresh(void)
 
 /* ------------------------------------------------------------------ the report: a page */
 typedef struct { int Source, Top; } REPORTW;
-static void ReportPaint(WIN *w)
+void ReportPaint(WIN *w)
 {
     REPORTW FAR *rp = (REPORTW FAR *)w->Data;
     RECT c = w->Client, pg;
@@ -698,7 +698,7 @@ static void ReportPaint(WIN *w)
     for (k = 0; k < s.N && y < c.y + c.h; k++, y += 18) {
         int i;
         for (i = 0, x = pg.x + 24; i < n; x += t->F[vis[i]].Width, i++) {
-            Shown(t->F[vis[i]].Type, Val(t, s.Rows[k], vis[i]), v);
+            BsShown(t->F[vis[i]].Type, Val(t, s.Rows[k], vis[i]), v);
             DrawTextFit(&FontUi, x, y, v, C_BLACK, t->F[vis[i]].Width - 6);
         }
     }
@@ -708,8 +708,8 @@ static void ReportPaint(WIN *w)
     DrawText(&FontUi, pg.x + 24, y + 6, v, C_BLACK);
     DrawText(&FontUi, pg.x + pg.w - 24 - TextWidth(&FontUi, "Page 1 of 1"), y + 6, "Page 1 of 1", C_BLACK);
 }
-static void ReportCmd(WIN *w, int Id) { REPORTW FAR *rp = (REPORTW FAR *)w->Data; if (Id == 1) PrintSource(w, rp->Source); if (Id == 2) WinClose(w); }
-static BOOL ReportKey(WIN *w, int k)
+void ReportCmd(WIN *w, int Id) { REPORTW FAR *rp = (REPORTW FAR *)w->Data; if (Id == 1) PrintSource(w, rp->Source); if (Id == 2) WinClose(w); }
+BOOL ReportKey(WIN *w, int k)
 {
     REPORTW FAR *rp = (REPORTW FAR *)w->Data;
     if (k == K_DOWN || k == K_PGDN) rp->Top += k == K_DOWN ? 18 : 200;
@@ -720,8 +720,8 @@ static BOOL ReportKey(WIN *w, int k)
 }
 static MENUITEM RpFile[] = { { "&Print...", 1, -1 }, { "-" }, { "&Close", 2, -1 }, { NULL } };
 static MENU RpMenu[] = { { "&File", RpFile }, { NULL } };
-static void ReportDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
-static void OpenReport(int Source)
+void ReportDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
+void OpenReport(int Source)
 {
     REPORTW FAR *rp = (REPORTW FAR *)OAlloc(sizeof(REPORTW));
     WIN *w;
@@ -737,7 +737,7 @@ static void OpenReport(int Source)
     WinShow(w);
 }
 
-static void PrintSource(WIN *w, int Source)
+void PrintSource(WIN *w, int Source)
 {
     SRC s;
     TABLE FAR *t;
@@ -754,7 +754,7 @@ static void PrintSource(WIN *w, int Source)
     for (k = -1; k < s.N && n < 15500; k++) {
         for (i = 0; i < nv; i++) {
             int cw = t->F[vis[i]].Width / 7, m;
-            if (k < 0) _fstrcpy(v, t->F[vis[i]].Name); else Shown(t->F[vis[i]].Type, Val(t, s.Rows[k], vis[i]), v);
+            if (k < 0) _fstrcpy(v, t->F[vis[i]].Name); else BsShown(t->F[vis[i]].Type, Val(t, s.Rows[k], vis[i]), v);
             v[MIN(cw, 69)] = 0;
             for (m = 0; v[m]; m++) out[n++] = v[m];
             for (; m <= cw; m++) out[n++] = ' ';
@@ -772,7 +772,7 @@ static MENUITEM TdFile[] = { { "&Close", TD_CLOSE, -1 }, { NULL } };
 static MENUITEM TdEdit[] = { { "&Add Field...", TD_ADD, -1 }, { "&Change Field...", TD_EDIT, -1 }, { "&Delete Field", TD_DEL, -1 }, { NULL } };
 static MENU TdMenu[] = { { "&File", TdFile }, { "&Edit", TdEdit }, { NULL } };
 
-static void DesignPaint(WIN *w)
+void BsDesignPaint(WIN *w)
 {
     DESIGN FAR *dz = (DESIGN FAR *)w->Data;
     TABLE FAR *t = &Db->T[dz->Table];
@@ -798,7 +798,7 @@ static void DesignPaint(WIN *w)
 
 static char FName[20], FDesc[40];
 static int FType;
-static void FieldCmd(WIN *w, int Id)
+void FieldCmd(WIN *w, int Id)
 {
     CTRL *c;
     if ((c = FindCtrl(w, 10))) strncpy(FName, c->Buf, 19);
@@ -806,7 +806,7 @@ static void FieldCmd(WIN *w, int Id)
     if ((c = FindCtrl(w, 11)) && c->Value >= 0) FType = c->Value;
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static BOOL FieldDialog(WIN *Owner, const char *Title)
+BOOL FieldDialog(WIN *Owner, const char *Title)
 {
     WIN *w = WinCreate(Title, -1, 0, 0, 2 * FRAME + 360, 2 * FRAME + CAPTION + 130, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     CTRL *c;
@@ -826,7 +826,7 @@ static BOOL FieldDialog(WIN *Owner, const char *Title)
     return RunModal(w) == ID_OK && FName[0];
 }
 
-static void DesignCmd(WIN *w, int Id)
+void DesignCmd(WIN *w, int Id)
 {
     DESIGN FAR *dz = (DESIGN FAR *)w->Data;
     TABLE FAR *t = &Db->T[dz->Table];
@@ -841,7 +841,7 @@ static void DesignCmd(WIN *w, int Id)
             for (r = 0; r < t->NR; r++) { CELL(t, r, t->NF) = NULL; if (FType == FT_AUTO) { char n[12]; sprintf(n, "%ld", ++t->NextId); SetVal(t, r, t->NF, n); } }
             t->NF++;
             dz->Sel = t->NF - 1;
-            DbSave(); Refresh(); Invalidate(w->Client);
+            DbSave(); BsRefresh(); Invalidate(w->Client);
         }
         break;
     case TD_EDIT:
@@ -849,7 +849,7 @@ static void DesignCmd(WIN *w, int Id)
         _fstrcpy(FName, t->F[dz->Sel].Name); _fstrcpy(FDesc, t->F[dz->Sel].Desc); FType = t->F[dz->Sel].Type;
         if (FieldDialog(w, "Change Field")) {
             _fstrcpy(t->F[dz->Sel].Name, FName); _fstrcpy(t->F[dz->Sel].Desc, FDesc); t->F[dz->Sel].Type = (BYTE)FType;
-            DbSave(); Refresh(); Invalidate(w->Client);
+            DbSave(); BsRefresh(); Invalidate(w->Client);
         }
         break;
     case TD_DEL:
@@ -861,13 +861,13 @@ static void DesignCmd(WIN *w, int Id)
             _fmemmove(&t->F[f], &t->F[f + 1], (t->NF - f - 1) * sizeof(FIELD));
             t->NF--;
             for (r = 0; r < Db->NQ; r++) if (Db->Q[r].Table == dz->Table) { WORD m = Db->Q[r].Fields; Db->Q[r].Fields = (WORD)((m & ((1 << f) - 1)) | ((m >> 1) & ~((1 << f) - 1))); }
-            DbSave(); Refresh(); Invalidate(w->Client);
+            DbSave(); BsRefresh(); Invalidate(w->Client);
         }
         break;
     case TD_CLOSE: WinClose(w); break;
     }
 }
-static void DesignMouse(WIN *w, int Ev, int x, int y)
+void DesignMouse(WIN *w, int Ev, int x, int y)
 {
     DESIGN FAR *dz = (DESIGN FAR *)w->Data;
     int i = (y - 22) / 18;
@@ -878,7 +878,7 @@ static void DesignMouse(WIN *w, int Ev, int x, int y)
     if (Ev == M_DBL) DesignCmd(w, i < Db->T[dz->Table].NF ? TD_EDIT : TD_ADD);
     (void)x;
 }
-static BOOL DesignKey(WIN *w, int k)
+BOOL DesignKey(WIN *w, int k)
 {
     DESIGN FAR *dz = (DESIGN FAR *)w->Data;
     if (k == K_UP && dz->Sel > 0) dz->Sel--;
@@ -889,8 +889,8 @@ static BOOL DesignKey(WIN *w, int k)
     Invalidate(w->Client);
     return TRUE;
 }
-static void DesignDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
-static void OpenDesign(int Table)
+void DesignDestroy(WIN *w) { _ffree(w->Data); w->Data = NULL; }
+void OpenDesign(int Table)
 {
     DESIGN FAR *dz = (DESIGN FAR *)OAlloc(sizeof(DESIGN));
     WIN *w;
@@ -902,7 +902,7 @@ static void OpenDesign(int Table)
     w = WinCreate(t, ICO_TABLE, 90, 60, 2 * FRAME + 470, 2 * FRAME + CAPTION + MENUH + 22 + MAXF * 18 + 74, WS_CAPTION | WS_CLOSEBOX | WS_MINBOX);
     if (!w) { _ffree(dz); return; }
     w->Data = dz; w->Menu = TdMenu; WinLayout(w);
-    w->Paint = DesignPaint; w->Command = DesignCmd; w->Mouse = DesignMouse; w->Key = DesignKey; w->Destroy = DesignDestroy;
+    w->Paint = BsDesignPaint; w->Command = DesignCmd; w->Mouse = DesignMouse; w->Key = DesignKey; w->Destroy = DesignDestroy;
     AddCtrl(w, CT_BUTTON, TD_ADD, 8, w->Client.h - 34, 96, 25, "&Add Field...");
     AddCtrl(w, CT_BUTTON, TD_EDIT, 110, w->Client.h - 34, 96, 25, "&Change...");
     AddCtrl(w, CT_BUTTON, TD_DEL, 212, w->Client.h - 34, 96, 25, "&Delete");
@@ -912,7 +912,7 @@ static void OpenDesign(int Table)
 
 /* ------------------------------------------------------------------ queries */
 static QUERY QEdit;
-static void QueryCmd(WIN *w, int Id)
+void QueryCmd(WIN *w, int Id)
 {
     CTRL *c;
     int i;
@@ -931,7 +931,7 @@ rest:
     if (Id == 13 + 10000) Id = ID_OK;           /* (Enter or a double-click in the list) */
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static BOOL QueryDialog(WIN *Owner)
+BOOL QueryDialog(WIN *Owner)
 {
     static const char *tables[MAXT], *fields[MAXF + 1];
     static char tn[MAXT][24], fn[MAXF + 1][20];
@@ -982,8 +982,8 @@ static const TBITEM DbBar[] = { { TB_NEW, DB_NEW }, { TB_OPEN, DB_OPENDB }, { TB
     { TB_DESIGN, DB_DESIGN }, { TB_DATASHEET, DB_OPENOBJ }, { TB_DELETE, DB_DELOBJ }, { TBSEP }, { TB_HELP, DB_HELP }, { TBEND } };
 
 static OFRAME DbFrame;
-static int ObjCount(void) { return DbTab == TAB_TABLES ? Db->NT : DbTab == TAB_QUERIES ? Db->NQ : DbTab == TAB_FORMS ? Db->NFm : Db->NRp; }
-static void ObjName(int k, char *Out)
+int ObjCount(void) { return DbTab == TAB_TABLES ? Db->NT : DbTab == TAB_QUERIES ? Db->NQ : DbTab == TAB_FORMS ? Db->NFm : Db->NRp; }
+void ObjName(int k, char *Out)
 {
     if (DbTab == TAB_TABLES) _fstrcpy(Out, Db->T[k].Name);
     else if (DbTab == TAB_QUERIES) _fstrcpy(Out, Db->Q[k].Name);
@@ -991,7 +991,7 @@ static void ObjName(int k, char *Out)
     else _fstrcpy(Out, Db->Rep[k].Name);
 }
 
-static void DbPaint(WIN *w, RECT d)
+void DbPaint(WIN *w, RECT d)
 {
     int i, x = d.x + 8, n;
     (void)w;
@@ -1031,7 +1031,7 @@ static void DbPaint(WIN *w, RECT d)
     }
 }
 
-static void NewObject(WIN *w)
+void NewObject(WIN *w)
 {
     char nm[24];
     switch (DbTab) {
@@ -1103,13 +1103,13 @@ static void NewObject(WIN *w)
     }
 }
 
-static void OpenObject(WIN *w, BOOL Design)
+void OpenObject(WIN *w, BOOL Design)
 {
     if (DbSel < 0 || DbSel >= ObjCount()) { if (!ObjCount()) NewObject(w); return; }
     switch (DbTab) {
     case TAB_TABLES: if (Design) OpenDesign(DbSel); else OpenSheet(DbSel, FALSE); break;
     case TAB_QUERIES:
-        if (Design) { _fmemcpy(&QEdit, &Db->Q[DbSel], sizeof(QEdit)); if (QueryDialog(w)) { _fmemcpy(&Db->Q[DbSel], &QEdit, sizeof(QEdit)); DbSave(); Refresh(); } }
+        if (Design) { _fmemcpy(&QEdit, &Db->Q[DbSel], sizeof(QEdit)); if (QueryDialog(w)) { _fmemcpy(&Db->Q[DbSel], &QEdit, sizeof(QEdit)); DbSave(); BsRefresh(); } }
         else OpenSheet(100 + DbSel, FALSE);
         break;
     case TAB_FORMS: OpenSheet(Db->Form[DbSel].Source, TRUE); break;
@@ -1117,7 +1117,7 @@ static void OpenObject(WIN *w, BOOL Design)
     }
 }
 
-static BOOL CloseDbChildren(void)
+BOOL CloseDbChildren(void)
 {
     int i;
     for (i = NWins - 1; i >= 0; i--) {
@@ -1127,7 +1127,7 @@ static BOOL CloseDbChildren(void)
     return TRUE;
 }
 
-static void DbTitle(WIN *w)
+void DbTitle(WIN *w)
 {
     char t[64], p[96];
     _fstrcpy(p, Db ? Db->Path : (char FAR *)"");
@@ -1136,8 +1136,8 @@ static void DbTitle(WIN *w)
     WinSetTitle(w, t);
 }
 
-static BOOL StartNew(WIN *w, BOOL Wizard);
-static BOOL OpenDb(WIN *w, const char *Path)
+BOOL StartNew(WIN *w, BOOL Wizard);
+BOOL OpenDb(WIN *w, const char *Path)
 {
     DB FAR *old = Db;
     Db = (DB FAR *)OAlloc(sizeof(DB));
@@ -1163,7 +1163,7 @@ static BOOL OpenDb(WIN *w, const char *Path)
     return TRUE;
 }
 
-static void DbCommand(WIN *w, int Id)
+void DbCommand(WIN *w, int Id)
 {
     switch (Id) {
     case DB_NEW: StartNew(w, FALSE); break;
@@ -1215,7 +1215,7 @@ static void DbCommand(WIN *w, int Id)
     }
 }
 
-static void DbMouse(WIN *w, int Ev, int x, int y)
+void DbMouse(WIN *w, int Ev, int x, int y)
 {
     RECT d = OfDoc(w);
     int i, tx = 8;
@@ -1236,7 +1236,7 @@ static void DbMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static BOOL DbKey(WIN *w, int k)
+BOOL DbKey(WIN *w, int k)
 {
     BYTE ch = (BYTE)(k & 0xFF);
     if (ch == 14) { DbCommand(w, DB_NEW); return TRUE; }
@@ -1250,18 +1250,18 @@ static BOOL DbKey(WIN *w, int k)
     return FALSE;
 }
 
-static BOOL DbClose(WIN *w) { CloseDbChildren(); (void)w; return TRUE; }
-static void DbDestroy(WIN *w) { DbFree(); DbWin = NULL; (void)w; }
+BOOL DbClose(WIN *w) { CloseDbChildren(); (void)w; return TRUE; }
+void DbDestroy(WIN *w) { DbFree(); DbWin = NULL; (void)w; }
 
 /* ------------------------------------------------------------------ starting: the opening dialog, the Database Wizard */
 static int StartPick;
-static void StartCmd(WIN *w, int Id)
+void BsStartCmd(WIN *w, int Id)
 {
     int i;
     for (i = 0; i < 3; i++) { CTRL *c = FindCtrl(w, 20 + i); if (c && c->Value) StartPick = i; }
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static void StartPaint(WIN *w)
+void BsStartPaint(WIN *w)
 {
     RECT c = w->Client;
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
@@ -1283,7 +1283,7 @@ static const char *const WizRows[3][3] = {
     { "The Long Road|M. Fisher|1994|12.95|Yes", "Paper Moons|J. Alder|1988|8.50|No", "A Field Guide to Clouds|R. Quill|1996|24.00|Yes" },
     { "Television|Living Room|11/26/1996|399.00|Yes", "Bicycle|Garage|5/2/1995|229.99|No", "Grandfather Clock|Hall|1/15/1990|1200.00|Yes" } };
 
-static BOOL Wizard(WIN *w, int Kind)
+BOOL Wizard(WIN *w, int Kind)
 {
     TABLE FAR *t;
     char spec[200], *p, *part;
@@ -1315,7 +1315,7 @@ static BOOL Wizard(WIN *w, int Kind)
     return TRUE;
 }
 
-static BOOL StartNew(WIN *w, BOOL WizardToo)
+BOOL StartNew(WIN *w, BOOL WizardToo)
 {
     static char p[96];
     int kind = -1;
@@ -1383,7 +1383,7 @@ void OpenBase(const char *Path)
         int i;
         if (!d) return;
         WinCenter(d);
-        d->Owner = w; d->Paint = StartPaint; d->Command = StartCmd;
+        d->Owner = w; d->Paint = BsStartPaint; d->Command = BsStartCmd;
         for (i = 0; i < 3; i++) AddCtrl(d, CT_RADIO, 20 + i, 62, 40 + i * 47, 190, 20, items[i])->Value = i == 0;
         AddCtrl(d, CT_BUTTON, ID_OK, 272, 24, 76, 23, "OK")->Flags |= CF_DEFAULT;
         AddCtrl(d, CT_BUTTON, ID_CANCEL, 272, 52, 76, 23, "Cancel");

@@ -2,7 +2,7 @@
 #include "a97.h"
 #include "apps.h"
 
-static DWORD Now(void)                  /* in PIT counts (1.19 MHz), from the BIOS ticks and the PIT */
+DWORD Now(void)                  /* in PIT counts (1.19 MHz), from the BIOS ticks and the PIT */
 {
     DWORD t;
     WORD c;

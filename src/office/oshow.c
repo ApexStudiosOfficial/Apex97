@@ -78,7 +78,7 @@ static const DCOL DCols[NDESIGNS] = {
     { C_GREEN, C_BLACK, C_OLIVE }, { CUBE(5, 5, 3), C_WHITE, CUBE(5, 4, 2) }, { C_AQUA, C_WHITE, C_YELLOW } };
 
 /* a row of a smooth blend, dithered from the colour cube: r, g, b given in sixteenths of a cube step */
-static void GradRow(int x, int y, int w, int r16, int g16, int b16)
+void GradRow(int x, int y, int w, int r16, int g16, int b16)
 {
     static const BYTE bay[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     static BYTE row[1288];
@@ -93,7 +93,7 @@ static void GradRow(int x, int y, int w, int r16, int g16, int b16)
 }
 
 /* the background, scaled into r (the slide's whole area) */
-static void DrawBack(int Design, RECT r)
+void DrawBack(int Design, RECT r)
 {
     int y, i;
     RECT keep = Clip, cl;
@@ -139,7 +139,7 @@ static void DrawBack(int Design, RECT r)
 }
 
 /* the placeholders' places (in slide units) */
-static BOOL PhRect(int Layout, int Ph, RECT *r)
+BOOL PhRect(int Layout, int Ph, RECT *r)
 {
     switch (Layout) {
     case LY_TITLE:
@@ -158,11 +158,11 @@ static BOOL PhRect(int Layout, int Ph, RECT *r)
     return FALSE;
 }
 
-static char FAR *PhText(SLIDE FAR *s, int Ph) { return Ph == PH_TITLE ? s->Title : Ph == PH_BODY ? s->Body : s->Body2; }
-static unsigned PhCap(int Ph) { return Ph == PH_TITLE ? 79 : Ph == PH_BODY ? 399 : 199; }
+char FAR *PhText(SLIDE FAR *s, int Ph) { return Ph == PH_TITLE ? s->Title : Ph == PH_BODY ? s->Body : s->Body2; }
+unsigned PhCap(int Ph) { return Ph == PH_TITLE ? 79 : Ph == PH_BODY ? 399 : 199; }
 
 /* a placeholder's font: the title larger; at the slide's scale (Scale256: 256 = full size) */
-static void PhFont(SLIDE FAR *s, int Ph, int Scale256, TEXTBOX *t)
+void PhFont(SLIDE FAR *s, int Ph, int Scale256, TEXTBOX *t)
 {
     int px = Ph == PH_TITLE ? (s->Layout == LY_TITLE ? 44 : 38) : s->Layout == LY_TITLE ? 28 : 24, sc, k, best = 0;
     FONT *f;
@@ -176,11 +176,11 @@ static void PhFont(SLIDE FAR *s, int Ph, int Scale256, TEXTBOX *t)
     (void)f;
 }
 
-static RECT Scaled(RECT r, RECT a) { return MkRect(a.x + (int)((long)r.x * a.w / SW), a.y + (int)((long)r.y * a.h / SH), (int)((long)r.w * a.w / SW), (int)((long)r.h * a.h / SH)); }
+RECT Scaled(RECT r, RECT a) { return MkRect(a.x + (int)((long)r.x * a.w / SW), a.y + (int)((long)r.y * a.h / SH), (int)((long)r.w * a.w / SW), (int)((long)r.h * a.h / SH)); }
 
 /* a whole slide drawn into a: the background, the shapes, the placeholders' text (Edit: the empty ones
    say "Click to add ...", and the one being typed into is the TEXTBOX) */
-static void DrawSlide(SHOW FAR *sh, SLIDE FAR *s, RECT a, BOOL Edit, BOOL Current)
+void DrawSlide(SHOW FAR *sh, SLIDE FAR *s, RECT a, BOOL Edit, BOOL Current)
 {
     int ph, i;
     int scale = (int)((long)a.w * 256 / SW);
@@ -265,7 +265,7 @@ static void DrawSlide(SHOW FAR *sh, SLIDE FAR *s, RECT a, BOOL Edit, BOOL Curren
 }
 
 /* ------------------------------------------------------------------ the views */
-static RECT SlideArea(WIN *w)
+RECT SlideArea(WIN *w)
 {
     RECT d = OfDoc(w);
     int aw = d.w - 16 - 24, ah = d.h - 22 - 24, sw = aw, shh = (int)((long)aw * SH / SW);
@@ -273,7 +273,7 @@ static RECT SlideArea(WIN *w)
     return MkRect(d.x + (d.w - 16 - sw) / 2, d.y + 12 + (ah - shh) / 2, sw, shh);
 }
 
-static void ViewButtons(WIN *w, RECT d)
+void ViewButtons(WIN *w, RECT d)
 {
     SHOW FAR *sh = S(w);
     int i, y = d.y + d.h - 20;
@@ -288,7 +288,7 @@ static void ViewButtons(WIN *w, RECT d)
     }
 }
 
-static void SorterCell(WIN *w, int k, RECT *r)
+void SorterCell(WIN *w, int k, RECT *r)
 {
     SHOW FAR *sh = S(w);
     RECT d = OfDoc(w);
@@ -296,7 +296,7 @@ static void SorterCell(WIN *w, int k, RECT *r)
     *r = MkRect(d.x + 16 + (k % cols) * 176, d.y + 14 + row * 150, 160, 120);
 }
 
-static void DocPaint(WIN *w, RECT d)
+void ShDocPaint(WIN *w, RECT d)
 {
     SHOW FAR *sh = S(w);
     RECT keep = Clip, cl, area = MkRect(d.x, d.y, d.w - 16, d.h - 20);
@@ -361,7 +361,7 @@ static void DocPaint(WIN *w, RECT d)
     ViewButtons(w, d);
 }
 
-static void StatusPaint(WIN *w, RECT r)
+void ShStatusPaint(WIN *w, RECT r)
 {
     SHOW FAR *sh = S(w);
     char s[60];
@@ -373,7 +373,7 @@ static void StatusPaint(WIN *w, RECT r)
 }
 
 /* ------------------------------------------------------------------ editing */
-static void STitle(WIN *w)
+void STitle(WIN *w)
 {
     SHOW FAR *sh = S(w);
     char t[64], p[96];
@@ -381,9 +381,9 @@ static void STitle(WIN *w)
     if (p[0]) sprintf(t, "Apex Show - %s", BaseName(p)); else sprintf(t, "Apex Show - Presentation%d", sh->Untitled);
     WinSetTitle(w, t);
 }
-static void Redraw(WIN *w) { OfInvalidateDoc(w); Invalidate(MkRect(w->Client.x, w->Client.y + w->Client.h - STATUSH, w->Client.w, STATUSH)); OfInvalidateBars(w); }
+void Redraw(WIN *w) { OfInvalidateDoc(w); Invalidate(MkRect(w->Client.x, w->Client.y + w->Client.h - STATUSH, w->Client.w, STATUSH)); OfInvalidateBars(w); }
 
-static void EndEdit(WIN *w)
+void EndEdit(WIN *w)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -395,7 +395,7 @@ static void EndEdit(WIN *w)
     Redraw(w);
 }
 
-static void BeginEdit(WIN *w, int Ph)
+void BeginEdit(WIN *w, int Ph)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -421,9 +421,9 @@ static void BeginEdit(WIN *w, int Ph)
     Redraw(w);
 }
 
-static void Changed(WIN *w) { SHOW FAR *sh = S(w); sh->Dirty = TRUE; Redraw(w); }
+void ShChanged(WIN *w) { SHOW FAR *sh = S(w); sh->Dirty = TRUE; Redraw(w); }
 
-static void GoSlide(WIN *w, int k)
+void GoSlide(WIN *w, int k)
 {
     SHOW FAR *sh = S(w);
     EndEdit(w);
@@ -432,7 +432,7 @@ static void GoSlide(WIN *w, int k)
     Redraw(w);
 }
 
-static BOOL AddSlide(WIN *w, int Layout, int At)
+BOOL AddSlide(WIN *w, int Layout, int At)
 {
     SHOW FAR *sh = S(w);
     if (sh->N >= MAXSLIDES) { MessageBox(w, "Apex Show", "A presentation can have 30 slides.", ICO_WARN, MB_OK); return FALSE; }
@@ -442,15 +442,15 @@ static BOOL AddSlide(WIN *w, int Layout, int At)
     sh->S[At].Layout = (BYTE)Layout;
     sh->N++;
     sh->Cur = At; sh->Sel = PH_NONE;
-    Changed(w);
+    ShChanged(w);
     return TRUE;
 }
 
 /* ------------------------------------------------------------------ the dialogs: layouts, designs, starting */
 static int Pick;
-static RECT PickCell(WIN *w, int k, int Cols) { return MkRect(w->Client.x + 12 + (k % Cols) * 108, w->Client.y + 30 + (k / Cols) * 104, 96, 72); }
+RECT PickCell(WIN *w, int k, int Cols) { return MkRect(w->Client.x + 12 + (k % Cols) * 108, w->Client.y + 30 + (k / Cols) * 104, 96, 72); }
 
-static void LayoutPaint(WIN *w)
+void LayoutPaint(WIN *w)
 {
     int k;
     FillRect(w->Client.x, w->Client.y, w->Client.w, w->Client.h, Sc.Face);
@@ -469,7 +469,7 @@ static void LayoutPaint(WIN *w)
         DrawText(&FontUi, r.x + (r.w - TextWidth(&FontUi, LayoutNames[k])) / 2, r.y + r.h + 6, LayoutNames[k], Sc.Text);
     }
 }
-static void DesignPaint(WIN *w)
+void DesignPaint(WIN *w)
 {
     int k;
     SHOW tmp;
@@ -487,7 +487,7 @@ static void DesignPaint(WIN *w)
         DrawText(&FontUi, r.x + (r.w - TextWidth(&FontUi, DesignNames[k])) / 2, r.y + r.h + 6, DesignNames[k], Sc.Text);
     }
 }
-static void PickMouse(WIN *w, int Ev, int x, int y)
+void PickMouse(WIN *w, int Ev, int x, int y)
 {
     int k, n = w->Tag;
     for (k = 0; k < n; k++) {
@@ -498,8 +498,8 @@ static void PickMouse(WIN *w, int Ev, int x, int y)
         }
     }
 }
-static void PickCmd(WIN *w, int Id) { if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); } }
-static BOOL PickKey(WIN *w, int k)
+void PickCmd(WIN *w, int Id) { if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); } }
+BOOL PickKey(WIN *w, int k)
 {
     int n = w->Tag, o = Pick;
     if (k == K_LEFT && Pick > 0) Pick--;
@@ -510,7 +510,7 @@ static BOOL PickKey(WIN *w, int k)
     if (o != Pick) Invalidate(w->Client);
     return TRUE;
 }
-static int PickDialog(WIN *Owner, const char *Title, BOOL Designs, int Value)
+int PickDialog(WIN *Owner, const char *Title, BOOL Designs, int Value)
 {
     WIN *w = WinCreate(Title, -1, 0, 0, 2 * FRAME + 430, 2 * FRAME + CAPTION + 250, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     if (!w) return -1;
@@ -544,7 +544,7 @@ static const char *const KindSlides[6][6] = {
 
 static char WzTitle[80], WzName[48];
 static int WzKind, WzDesign;
-static void WzCmd(WIN *w, int Id)
+void WzCmd(WIN *w, int Id)
 {
     CTRL *c;
     if ((c = FindCtrl(w, 10)) && c->Value >= 0) WzKind = c->Value;
@@ -553,7 +553,7 @@ static void WzCmd(WIN *w, int Id)
     if ((c = FindCtrl(w, 13)) && c->Value >= 0) WzDesign = c->Value;
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static void WzPaint(WIN *w)
+void WzPaint(WIN *w)
 {
     RECT c = w->Client;
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
@@ -564,7 +564,7 @@ static void WzPaint(WIN *w)
     DrawTextFit(&FontUi, c.x + 20, c.y + 124, "Starts you off with", C_WHITE, 96);
     DrawTextFit(&FontUi, c.x + 20, c.y + 140, "slides to fill in.", C_WHITE, 96);
 }
-static BOOL AutoContent(WIN *w)
+BOOL AutoContent(WIN *w)
 {
     SHOW FAR *sh = S(w);
     WIN *d = WinCreate("AutoContent Wizard", -1, 0, 0, 2 * FRAME + 470, 2 * FRAME + CAPTION + 250, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
@@ -607,7 +607,7 @@ static BOOL AutoContent(WIN *w)
 }
 
 static int StartChoice;
-static void StartPaint(WIN *w)
+void StartPaint(WIN *w)
 {
     RECT c = w->Client;
     static const int icons[] = { ICO_WIZARD, ICO_TEMPLATE, ICO_ASH, ICO_FOLDEROPEN };
@@ -618,13 +618,13 @@ static void StartPaint(WIN *w)
     for (i = 0; i < 4; i++) DrawPic(i == 3 ? &Icon32[ICO_FOLDER] : &Icon32[icons[i]], c.x + 20, c.y + 34 + i * 46 + (i == 3) * 4);
     HLine(c.x + 14, c.y + 170, 252, Sc.Shadow); HLine(c.x + 14, c.y + 171, 252, Sc.Light);
 }
-static void StartCmd(WIN *w, int Id)
+void StartCmd(WIN *w, int Id)
 {
     int i;
     for (i = 0; i < 4; i++) { CTRL *c = FindCtrl(w, 20 + i); if (c && c->Value) StartChoice = i; }
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static int StartDialog(WIN *Owner)
+int StartDialog(WIN *Owner)
 {
     static const char *items[] = { "&AutoContent wizard", "&Template", "&Blank presentation", "&Open an existing presentation" };
     WIN *w = WinCreate("Apex Show", -1, 0, 0, 2 * FRAME + 370, 2 * FRAME + CAPTION + 228, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
@@ -641,7 +641,7 @@ static int StartDialog(WIN *Owner)
 }
 
 /* ------------------------------------------------------------------ files */
-static BOOL SSave(WIN *w, BOOL As)
+BOOL SSave(WIN *w, BOOL As)
 {
     SHOW FAR *sh = S(w);
     char p[96];
@@ -667,7 +667,7 @@ static BOOL SSave(WIN *w, BOOL As)
     return TRUE;
 }
 
-static BOOL SLoad(WIN *w, const char *Path)
+BOOL SLoad(WIN *w, const char *Path)
 {
     SHOW FAR *sh = S(w);
     FILE *f = fopen(Path, "rb");
@@ -692,7 +692,7 @@ static BOOL SLoad(WIN *w, const char *Path)
 /* ------------------------------------------------------------------ the slide show */
 static WIN *ShowWin;
 static int ShowAt;
-static void ShowPaint(WIN *w)
+void ShowPaint(WIN *w)
 {
     SHOW FAR *sh = S((WIN *)w->Owner);
     int sw = ScreenW, shh = (int)((long)ScreenW * SH / SW);
@@ -703,7 +703,7 @@ static void ShowPaint(WIN *w)
     if (ShowAt >= sh->N) { DrawText(&FontUi, 8, 8, "End of slide show, click to exit.", C_WHITE); return; }
     DrawSlide(sh, &sh->S[ShowAt], a, FALSE, FALSE);
 }
-static void ShowStep(WIN *w, int d)
+void ShowStep(WIN *w, int d)
 {
     SHOW FAR *sh = S((WIN *)w->Owner);
     if (ShowAt >= sh->N && d > 0) { WinDestroy(w); return; }
@@ -711,7 +711,7 @@ static void ShowStep(WIN *w, int d)
     if (ShowAt < 0) ShowAt = 0;
     Invalidate(w->R);
 }
-static BOOL ShowKey(WIN *w, int k)
+BOOL ShowKey(WIN *w, int k)
 {
     if (k == K_ESC) { WinDestroy(w); return TRUE; }
     if (k == K_RIGHT || k == K_DOWN || k == K_PGDN || k == K_ENTER || (k & 0xFF) == ' ' || (k & 0xFF) == 'n' || (k & 0xFF) == 'N') { ShowStep(w, 1); return TRUE; }
@@ -719,14 +719,14 @@ static BOOL ShowKey(WIN *w, int k)
     if (k == K_HOME) { ShowAt = 0; Invalidate(w->R); return TRUE; }
     return TRUE;
 }
-static void ShowMouse(WIN *w, int Ev, int x, int y) { if (Ev == M_DOWN) ShowStep(w, 1); else if (Ev == M_RDOWN) ShowStep(w, -1); (void)x; (void)y; }
-static void HideTopmost(BOOL Hide)       /* the taskbar and Shortcut Bar: out of the way while the show is on */
+void ShowMouse(WIN *w, int Ev, int x, int y) { if (Ev == M_DOWN) ShowStep(w, 1); else if (Ev == M_RDOWN) ShowStep(w, -1); (void)x; (void)y; }
+void HideTopmost(BOOL Hide)       /* the taskbar and Shortcut Bar: out of the way while the show is on */
 {
     int i;
     for (i = 0; i < NWins; i++) if (Wins[i]->Flags & WS_TOPMOST) Wins[i]->Visible = !Hide;
 }
-static void ShowDestroy(WIN *w) { ShowWin = NULL; HideTopmost(FALSE); (void)w; Invalidate(MkRect(0, 0, ScreenW, ScreenH)); }
-static void SlideShow(WIN *w, int From)
+void ShowDestroy(WIN *w) { ShowWin = NULL; HideTopmost(FALSE); (void)w; Invalidate(MkRect(0, 0, ScreenW, ScreenH)); }
+void SlideShow(WIN *w, int From)
 {
     WIN *s;
     EndEdit(w);
@@ -741,8 +741,8 @@ static void SlideShow(WIN *w, int From)
 }
 
 /* ------------------------------------------------------------------ commands */
-static BOOL SClose(WIN *w);
-static void SCommand(WIN *w, int Id)
+BOOL SClose(WIN *w);
+void SCommand(WIN *w, int Id)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -789,20 +789,20 @@ static void SCommand(WIN *w, int Id)
             if (Clipboard) _ffree(Clipboard);
             Clipboard = (char FAR *)OAlloc(n + 1);
             if (Clipboard) { _fstrcpy(Clipboard, p->Text); ClipLen = n; }
-            if (Id == SM_CUT) { _fmemmove(p, p + 1, (s->NShapes - (sh->Sel - 10) - 1) * sizeof(SHAPE)); s->NShapes--; sh->Sel = PH_NONE; Changed(w); }
+            if (Id == SM_CUT) { _fmemmove(p, p + 1, (s->NShapes - (sh->Sel - 10) - 1) * sizeof(SHAPE)); s->NShapes--; sh->Sel = PH_NONE; ShChanged(w); }
         }
         break;
     case SM_DELSLIDE:
         EndEdit(w);
-        if (sh->N <= 1) { _fmemset(&sh->S[0], 0, sizeof(SLIDE)); sh->S[0].Layout = LY_TITLE; Changed(w); break; }
+        if (sh->N <= 1) { _fmemset(&sh->S[0], 0, sizeof(SLIDE)); sh->S[0].Layout = LY_TITLE; ShChanged(w); break; }
         _fmemmove(&sh->S[sh->Cur], &sh->S[sh->Cur + 1], (sh->N - sh->Cur - 1) * sizeof(SLIDE));
         sh->N--;
         if (sh->Cur >= sh->N) sh->Cur = sh->N - 1;
         sh->Sel = PH_NONE;
-        Changed(w);
+        ShChanged(w);
         break;
     case SM_DUPSLIDE:
-        if (AddSlide(w, s->Layout, sh->Cur + 1)) { _fmemcpy(&sh->S[sh->Cur], &sh->S[sh->Cur - 1], sizeof(SLIDE)); Changed(w); }
+        if (AddSlide(w, s->Layout, sh->Cur + 1)) { _fmemcpy(&sh->S[sh->Cur], &sh->S[sh->Cur - 1], sizeof(SLIDE)); ShChanged(w); }
         break;
     case SM_VSLIDE: case SM_VOUTLINE: case SM_VSORTER:
         EndEdit(w);
@@ -818,17 +818,17 @@ static void SCommand(WIN *w, int Id)
     case SM_DATE: {
         char d[40];
         FmtDate(d, TRUE);
-        if (sh->Editing) { int i; for (i = 0; d[i]; i++) TbxKey(&sh->T, MkRect(0, 0, 400, 100), (BYTE)d[i]); Changed(w); }
+        if (sh->Editing) { int i; for (i = 0; d[i]; i++) TbxKey(&sh->T, MkRect(0, 0, 400, 100), (BYTE)d[i]); ShChanged(w); }
         else if (s->NShapes < MAXSHAPES) {
             SHAPE FAR *p = &s->Sh[s->NShapes++];
             _fmemset(p, 0, sizeof(SHAPE));
             p->Type = SH_TEXT; p->X = 400; p->Y = 440; p->W = 220; p->H = 30; p->Fill = C_CLEAR; p->Line = DCols[sh->Design].Text;
             _fstrcpy(p->Text, d);
-            Changed(w);
+            ShChanged(w);
         }
         break; }
-    case SM_DESIGN: { int k = PickDialog(w, "Apply Design", TRUE, sh->Design); if (k >= 0) { EndEdit(w); sh->Design = k; Changed(w); } break; }
-    case SM_LAYOUT: { int k = PickDialog(w, "Slide Layout", FALSE, s->Layout); if (k >= 0) { EndEdit(w); s->Layout = (BYTE)k; sh->Sel = PH_NONE; Changed(w); } break; }
+    case SM_DESIGN: { int k = PickDialog(w, "Apply Design", TRUE, sh->Design); if (k >= 0) { EndEdit(w); sh->Design = k; ShChanged(w); } break; }
+    case SM_LAYOUT: { int k = PickDialog(w, "Slide Layout", FALSE, s->Layout); if (k >= 0) { EndEdit(w); s->Layout = (BYTE)k; sh->Sel = PH_NONE; ShChanged(w); } break; }
     case SM_HELP: OfficeHelp(w, "Apex Show"); break;
     case SM_ABOUT: OfficeAbout(w, "Apex Show", ICO_SHOW); break;
     case SM_BOLD: case SM_ITALIC: case SM_UNDER: case SM_LEFT: case SM_CENTRE: case SM_BULLETS: {
@@ -841,7 +841,7 @@ static void SCommand(WIN *w, int Id)
         else if (Id == SM_CENTRE) *st &= ~0x10;
         else *st ^= bit;
         if (sh->Editing) { int sel = sh->Sel; unsigned c = sh->T.Caret; EndEdit(w); BeginEdit(w, sel); sh->T.Caret = sh->T.Anchor = MIN(c, sh->T.Len); }
-        Changed(w);
+        ShChanged(w);
         break; }
     case SM_ARROW: sh->Tool = 0; OfInvalidateBars(w); break;
     case SM_RECT: case SM_OVAL: case SM_LINE: case SM_TEXTBOX:
@@ -853,7 +853,7 @@ static void SCommand(WIN *w, int Id)
     case SM_FILL: case SM_TEXTCOL:
         if (sh->Sel >= 10) {
             int c = PickColour(w, MouseX - 40, MouseY + 12);
-            if (c >= 0) { if (Id == SM_FILL) s->Sh[sh->Sel - 10].Fill = (BYTE)c; else s->Sh[sh->Sel - 10].Line = (BYTE)c; Changed(w); }
+            if (c >= 0) { if (Id == SM_FILL) s->Sh[sh->Sel - 10].Fill = (BYTE)c; else s->Sh[sh->Sel - 10].Line = (BYTE)c; ShChanged(w); }
         } else MessageBox(w, "Apex Show", "Select a shape first (click one), then choose its colour.", ICO_INFO, MB_OK);
         break;
     case SM_PREV: GoSlide(w, sh->Cur - 1); break;
@@ -861,7 +861,7 @@ static void SCommand(WIN *w, int Id)
     }
 }
 
-static BOOL IsOn(WIN *w, int Id)
+BOOL ShIsOn(WIN *w, int Id)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -884,7 +884,7 @@ static BOOL IsOn(WIN *w, int Id)
 }
 
 /* ------------------------------------------------------------------ the keyboard and mouse */
-static BOOL SKey(WIN *w, int k)
+BOOL SKey(WIN *w, int k)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -920,8 +920,8 @@ static BOOL SKey(WIN *w, int k)
     case K_HOME: GoSlide(w, 0); return TRUE;
     case K_END: GoSlide(w, sh->N - 1); return TRUE;
     case K_DEL:
-        if (sh->Sel >= 10) { _fmemmove(&s->Sh[sh->Sel - 10], &s->Sh[sh->Sel - 9], (s->NShapes - (sh->Sel - 10) - 1) * sizeof(SHAPE)); s->NShapes--; sh->Sel = PH_NONE; Changed(w); }
-        else if (sh->Sel >= 0) { _fstrcpy(PhText(s, sh->Sel), ""); Changed(w); }
+        if (sh->Sel >= 10) { _fmemmove(&s->Sh[sh->Sel - 10], &s->Sh[sh->Sel - 9], (s->NShapes - (sh->Sel - 10) - 1) * sizeof(SHAPE)); s->NShapes--; sh->Sel = PH_NONE; ShChanged(w); }
+        else if (sh->Sel >= 0) { _fstrcpy(PhText(s, sh->Sel), ""); ShChanged(w); }
         else if (sh->View == V_SORTER) SCommand(w, SM_DELSLIDE);
         return TRUE;
     case K_ENTER: if (sh->View != V_SLIDE) { sh->View = V_SLIDE; Redraw(w); } else if (sh->Sel >= 0) BeginEdit(w, sh->Sel); return TRUE;
@@ -937,7 +937,7 @@ static BOOL SKey(WIN *w, int k)
     return FALSE;
 }
 
-static int HitAt(SHOW FAR *sh, int sx, int sy)      /* slide units: what's there (the shapes on top) */
+int HitAt(SHOW FAR *sh, int sx, int sy)      /* slide units: what's there (the shapes on top) */
 {
     SLIDE FAR *s = &sh->S[sh->Cur];
     int i, ph;
@@ -950,7 +950,7 @@ static int HitAt(SHOW FAR *sh, int sx, int sy)      /* slide units: what's there
     return PH_NONE;
 }
 
-static void DocMouse(WIN *w, int Ev, int x, int y)
+void ShDocMouse(WIN *w, int Ev, int x, int y)
 {
     SHOW FAR *sh = S(w);
     RECT d = OfDoc(w), a = SlideArea(w);
@@ -1009,7 +1009,7 @@ static void DocMouse(WIN *w, int Ev, int x, int y)
             }
             sh->DragMode = 0;
         }
-        Changed(w);
+        ShChanged(w);
         return;
     }
     if (Ev == M_DOWN || Ev == M_DBL) {
@@ -1053,7 +1053,7 @@ static void DocMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static void STimer(WIN *w)
+void STimer(WIN *w)
 {
     SHOW FAR *sh = S(w);
     BOOL on = ((Ticks() / 9) & 1) == 0;
@@ -1061,7 +1061,7 @@ static void STimer(WIN *w)
 }
 
 /* ------------------------------------------------------------------ opening and closing */
-static BOOL SClose(WIN *w)
+BOOL SClose(WIN *w)
 {
     SHOW FAR *sh = S(w);
     EndEdit(w);
@@ -1077,7 +1077,7 @@ static BOOL SClose(WIN *w)
     if (ShowWin && (WIN *)ShowWin->Owner == w) WinDestroy(ShowWin);
     return TRUE;
 }
-static void SDestroy(WIN *w) { SHOW FAR *sh = S(w); TbxFree(&sh->T); _ffree(sh->S); _ffree(sh); w->Data = NULL; }
+void SDestroy(WIN *w) { SHOW FAR *sh = S(w); TbxFree(&sh->T); _ffree(sh->S); _ffree(sh); w->Data = NULL; }
 
 void OpenShow(const char *Path)
 {
@@ -1096,7 +1096,7 @@ void OpenShow(const char *Path)
     w->Menu = SMenu;
     WinLayout(w);
     sh->F.Bar[0] = SBar1; sh->F.Bar[1] = SBar2; sh->F.NBars = 2; sh->F.Status = TRUE;
-    sh->F.IsOn = IsOn; sh->F.DocPaint = DocPaint; sh->F.DocMouse = DocMouse; sh->F.StatusPaint = StatusPaint; sh->F.AppTimer = STimer;
+    sh->F.IsOn = ShIsOn; sh->F.DocPaint = ShDocPaint; sh->F.DocMouse = ShDocMouse; sh->F.StatusPaint = ShStatusPaint; sh->F.AppTimer = STimer;
     sh->Untitled = ++UntitledN;
     OfInit(w, &sh->F);
     w->Command = SCommand; w->Key = SKey; w->Close = SClose; w->Destroy = SDestroy; w->Resized = InvalidateWin;

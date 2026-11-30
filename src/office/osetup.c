@@ -436,6 +436,16 @@ static BOOL Install(void)
     if ((f = fopen(p, "w")) != NULL) { fprintf(f, "OFFICE97.EXE\n"); fclose(f); }
     sprintf(p, "%s\\APEXOFF.PTH", HomeDir);          /* (so Apex97 knows where it is) */
     if ((f = fopen(p, "w")) != NULL) { fprintf(f, "%s\n", Dest); fclose(f); }
+    {   /* what Add/Remove Programs needs to take it away again */
+        sprintf(p, "%s\\UNINST", HomeDir); mkdir(p);
+        sprintf(p, "%s\\UNINST\\OFFICE.UNI", HomeDir);
+        if ((f = fopen(p, "w")) != NULL) {
+            fprintf(f, "; Apex Office 97 (Add/Remove Programs)\nName=Apex Office 97\nIcon=%d\n", ICO_OFFICE);
+            for (i = 0; i < NFiles; i++) fprintf(f, "File=%s\\%s\n", Dest, Files[i].Name);
+            fprintf(f, "File=%s\\OFFICE.INI\nFile=%s\\APEX97.APP\nFile=%s\\APEXOFF.PTH\nDir=%s\nDir=%s\\MAIL\n", Dest, Dest, HomeDir, Dest, Dest);
+            fclose(f);
+        }
+    }
     if (Comp[5]) { SetProgress(96, "Putting the sample documents in My Documents..."); Samples(); }
     {   /* each person's mail folder is made when they first start Apex Mail */
         sprintf(p, "%s\\MAIL", Dest); mkdir(p);
@@ -501,6 +511,7 @@ int main(int argc, char **argv)
     if (!User[0]) strcpy(User, Set.LastUser);
     strcpy(RegName, User);
     if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) { printf("Apex Office 97 Setup can't show Apex97's screen: %s\n", GfxWhy); return 1; }
+    ResWant48 = DeskWants48;            /* (the desktop's large icons, if they're on) */
     if (!ResLoad(path)) { GfxText(); printf("Apex Office 97 Setup can't read %s.\n", path); return 1; }
     ApplyScheme();
     DeskLoadLooks();

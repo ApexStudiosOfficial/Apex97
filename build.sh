@@ -22,12 +22,26 @@ python3 -W ignore tools/mkoffice.py $OUT >/dev/null
 CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big arrays in far segments of their own; -fpi: the maths chip if there is one, else emulated (a 386SX has none)
 COMMON="gfx wm res sound drv crash"
 DESK="desk"                         # the desktop as it looks: Apex97 and the programs it hands over to
-PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon themes"
+ROOT="shell"                        # (Apex97 itself: always in memory)
+PROGRAM="bench explorer notepad paint calc cpanel run mplayer logon themes display taskbar cpl2"   # (overlays: in memory when they're used)
 echo "  compiling"
-# (the drawing and the window manager made fast; the programs made small - memory's the scarcer)
-for f in $COMMON $DESK; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
-for f in $PROGRAM setup97; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/$f.obj src/$f.c; done
-wlink system dos option quiet option nofarcalls option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $DESK $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
+# (the drawing and the window manager made fast; the programs made small - memory's the scarcer; -of
+# everywhere: the overlay manager walks the stack to move overlays that are part-way through a call)
+for f in $COMMON $DESK; do wcc $CFLAGS -of -fo=$OBJ/$f.obj src/$f.c; done
+for f in $ROOT setup97; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/$f.obj src/$f.c; done
+for f in $PROGRAM; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/$f.obj src/$f.c; done
+# Apex97's programs are overlays, as Apex Office's are: each one's code comes in from APEX97.EXE when it's
+# used, into an area big enough for several at once; the memory goes to DOS programs and to documents
+{
+  echo "system dos"
+  echo "option quiet, nofarcalls, dynamic, area=32768, stack=12k"
+  echo "name $OUT/APEX97.EXE"
+  for f in $COMMON $DESK $ROOT; do echo "file $OBJ/$f.obj"; done
+  echo "begin"
+  for f in $PROGRAM; do echo "  autosection"; echo "  file $OBJ/$f.obj"; done
+  echo "end"
+} > $OBJ/apex97.lnk
+wlink @$OBJ/apex97.lnk
 wlink system dos option quiet option nofarcalls option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
 # Apex Office 97: its own program, on Apex97's windows and drawing. Its programs are overlays: each one's
 # code comes into memory from OFFICE97.EXE when it's used (Watcom's dynamic overlay manager), so the
@@ -38,7 +52,7 @@ mkdir -p $OBJ/office
 for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj src/office/$f.c; done
 # (Apex97's own parts, made small for Office: its overlay manager wants the code that stays in memory
 # to fit in 64 KB beside it)
-for f in $COMMON $DESK; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; done
+for f in $COMMON $DESK; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/c_$f.obj src/$f.c; done
 {
   echo "system dos"
   echo "option quiet, nofarcalls, dynamic, area=49152, stack=20k"
@@ -59,7 +73,7 @@ wlink system dos option quiet option nofarcalls option stack=12k name $OUT/OSETU
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
-upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/PSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
+upx -qq --8086 --best $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/PSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
 echo "  drivers"
 # the drivers: each one segment, like a .COM file, the header in drivers/drvhead.asm first
 wasm -q -fo=$OBJ/drvhead.obj drivers/drvhead.asm

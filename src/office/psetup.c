@@ -330,6 +330,14 @@ static BOOL Install(void)
         fprintf(f, "\nVersion=1.0\n");
         fclose(f);
     }
+    sprintf(p, "%s\\UNINST", Dest); mkdir(p);          /* (what Add/Remove Programs takes away again) */
+    sprintf(p, "%s\\UNINST\\PLUS.UNI", Dest);
+    if ((f = fopen(p, "w")) != NULL) {
+        fprintf(f, "; Apex Plus! 97 (Add/Remove Programs)\nName=Apex Plus! 97\nIcon=%d\n", ICO_THEMES);
+        for (i = 0; i < NFiles; i++) if (Files[i].Theme < 0 || Want[Files[i].Theme]) fprintf(f, "File=%s\\%s\\%s\n", Dest, Files[i].Folder, Files[i].Name);
+        fprintf(f, "File=%s\\THEMES\\PLUS.INI\n", Dest);
+        fclose(f);
+    }
     SetProgress(100, "Done.");
     return TRUE;
 }
@@ -389,6 +397,7 @@ int main(int argc, char **argv)
     SettingsLoad();
     sprintf(path, "%s\\APEX97.RES", HomeDir);
     if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) { GfxText(); printf("Apex Plus! 97 Setup can't show Apex97's screen: %s\n", GfxWhy); return 1; }
+    ResWant48 = DeskWants48;            /* (the desktop's large icons, if they're on) */
     if (!ResLoad(path)) { GfxText(); printf("Apex Plus! 97 Setup can't read %s.\n", path); return 1; }
     ApplyScheme();
     DeskLoadLooks();

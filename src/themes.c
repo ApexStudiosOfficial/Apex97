@@ -13,7 +13,7 @@
 
 const char *SaverNames[SAVER_COUNT] = { "(None)", "Starfield", "Polygons", "Marquee", "Fireworks", "Aquarium", "Code Rain", "Pipes", "Flying Objects" };
 
-static void ThemePath(char *Out, const char *Name) { sprintf(Out, "%s\\THEMES\\%s", HomeDir, Name); }
+void ThemePath(char *Out, const char *Name) { sprintf(Out, "%s\\THEMES\\%s", HomeDir, Name); }
 
 /* (the wallpaper and the sets of icons: desk.c, which the programs Apex97 hands over to share) */
 
@@ -27,10 +27,10 @@ void CursorsReload(void)
 
 /* ------------------------------------------------------------------ screen savers */
 static int SW, SH;
-static int Rnd(int n) { return n > 0 ? rand() % n : 0; }
+int Rnd(int n) { return n > 0 ? rand() % n : 0; }
 static const BYTE Bright[] = { C_RED, C_LIME, C_YELLOW, C_BLUE, C_FUCHSIA, C_AQUA, C_WHITE, CUBE(5, 3, 0), CUBE(5, 2, 4), CUBE(2, 5, 2) };
 #define NBRIGHT (sizeof(Bright))
-static BYTE Dim(BYTE c)
+BYTE Dim(BYTE c)
 {
     static const BYTE dimmer[16] = { 0, 0, 0, 3, 0, 0, 6, 8, 0, 1, 2, 3, 4, 5, 6, 7 };
     if (c < 16) return dimmer[c];
@@ -58,8 +58,8 @@ static union {
     struct { FLYER f[9]; } fly;
 } SV;
 
-static void StarInit(void) { int i; for (i = 0; i < 90; i++) { STAR *s = &SV.star.s[i]; s->x = Rnd(2000) - 1000; s->y = Rnd(2000) - 1000; s->z = 1 + Rnd(1000); s->sx = -1; } }
-static void StarStep(void)
+void StarInit(void) { int i; for (i = 0; i < 90; i++) { STAR *s = &SV.star.s[i]; s->x = Rnd(2000) - 1000; s->y = Rnd(2000) - 1000; s->z = 1 + Rnd(1000); s->sx = -1; } }
+void StarStep(void)
 {
     int i;
     for (i = 0; i < 90; i++) {
@@ -75,8 +75,8 @@ static void StarStep(void)
     }
 }
 
-static void PolyDraw(POLY *p, BYTE c) { int k; for (k = 0; k < 4; k++) Line(p->x[k], p->y[k], p->x[(k + 1) & 3], p->y[(k + 1) & 3], c); }
-static void PolyInit(void)
+void PolyDraw(POLY *p, BYTE c) { int k; for (k = 0; k < 4; k++) Line(p->x[k], p->y[k], p->x[(k + 1) & 3], p->y[(k + 1) & 3], c); }
+void PolyInit(void)
 {
     int s, k;
     for (s = 0; s < 2; s++) for (k = 0; k < 4; k++) {
@@ -87,7 +87,7 @@ static void PolyInit(void)
     SV.poly.n = 0;
     SV.poly.c[0] = Set.SaverColour; SV.poly.c[1] = Bright[Rnd(NBRIGHT)];
 }
-static void PolyStep(void)
+void PolyStep(void)
 {
     int s, k, slot = SV.poly.n % 8;
     for (s = 0; s < 2; s++) {
@@ -104,8 +104,8 @@ static void PolyStep(void)
     if (++SV.poly.n % 300 == 0) SV.poly.c[1] = Bright[Rnd(NBRIGHT)];
 }
 
-static void MarqInit(void) { SV.marq.w = TextWidth(&FontBold, Set.SaverText[0] ? Set.SaverText : "Apex97") * 4; SV.marq.x = SW; SV.marq.y = Rnd(SH - FontBold.Height * 4); }
-static void MarqStep(void)
+void MarqInit(void) { SV.marq.w = TextWidth(&FontBold, Set.SaverText[0] ? Set.SaverText : "Apex97") * 4; SV.marq.x = SW; SV.marq.y = Rnd(SH - FontBold.Height * 4); }
+void MarqStep(void)
 {
     const char *t = Set.SaverText[0] ? Set.SaverText : "Apex97";
     int h = FontBold.Height * 4;
@@ -115,9 +115,9 @@ static void MarqStep(void)
     DrawTextScaled(&FontBold, SV.marq.x, SV.marq.y, t, Set.SaverColour, 4);
 }
 
-static void FireInit(void) { memset(&SV.fire, 0, sizeof(SV.fire)); }
-static SPARK *FreeSpark(void) { int i; for (i = 0; i < 140; i++) if (SV.fire.s[i].life <= 0) return &SV.fire.s[i]; return NULL; }
-static void FireStep(void)
+void FireInit(void) { memset(&SV.fire, 0, sizeof(SV.fire)); }
+SPARK *FreeSpark(void) { int i; for (i = 0; i < 140; i++) if (SV.fire.s[i].life <= 0) return &SV.fire.s[i]; return NULL; }
+void FireStep(void)
 {
     int i, k;
     SPARK *s;
@@ -148,7 +148,7 @@ static void FireStep(void)
 }
 
 static const BYTE Sea = CUBE(0, 0, 2);
-static void FishDraw(FISH *f, BOOL Erase)
+void FishDraw(FISH *f, BOOL Erase)
 {
     int h = f->w / 2, tx = f->dir > 0 ? f->x - h / 2 : f->x + f->w + h / 2 - 1, bx = f->dir > 0 ? f->x : f->x + f->w - 1, j;
     if (Erase) { FillRect(f->x - h, f->y - 2, f->w + 2 * h, h + 4, Sea); return; }
@@ -157,7 +157,7 @@ static void FishDraw(FISH *f, BOOL Erase)
     PutPixel(f->dir > 0 ? f->x + f->w - f->w / 4 : f->x + f->w / 4, f->y + h / 3, C_BLACK);
 }
 static const BYTE FishColours[6] = { C_YELLOW, CUBE(5, 2, 0), C_RED, C_AQUA, CUBE(5, 3, 4), C_LIME };
-static void AquaInit(void)
+void AquaInit(void)
 {
     int i, x;
     FillRect(0, 0, SW, SH, Sea);
@@ -173,7 +173,7 @@ static void AquaInit(void)
     }
     for (i = 0; i < 16; i++) { BUBBLE *b = &SV.aqua.b[i]; b->x = Rnd(SW); b->y = Rnd(SH); b->r = 2 + Rnd(4); b->speed = 1 + Rnd(3); }
 }
-static void AquaStep(void)
+void AquaStep(void)
 {
     int i;
     for (i = 0; i < 6; i++) {
@@ -195,14 +195,14 @@ static void AquaStep(void)
     for (i = 0; i < 6; i++) FishDraw(&SV.aqua.f[i], FALSE);
 }
 
-static void RainInit(void)
+void RainInit(void)
 {
     int i;
     SV.rain.cw = 10; SV.rain.ch = FontFixed.Height + 2;
     SV.rain.cols = MIN(SW / SV.rain.cw, 160); SV.rain.rows = SH / SV.rain.ch;
     for (i = 0; i < SV.rain.cols; i++) { DROP *d = &SV.rain.d[i]; d->head = -Rnd(SV.rain.rows * 2); d->len = 6 + Rnd(SV.rain.rows / 2); d->speed = 1 + Rnd(2); d->wait = 0; }
 }
-static void RainChar(int col, int row, BYTE c)
+void RainChar(int col, int row, BYTE c)
 {
     char s[2];
     int x = col * SV.rain.cw, y = row * SV.rain.ch;
@@ -212,7 +212,7 @@ static void RainChar(int col, int row, BYTE c)
     s[0] = (char)(Rnd(3) ? '0' + Rnd(10) : 'A' + Rnd(26)); s[1] = 0;
     DrawText(&FontFixed, x + 1, y + 1, s, c);
 }
-static void RainStep(void)
+void RainStep(void)
 {
     int i;
     BYTE green = Set.SaverColour && Set.SaverColour != C_YELLOW ? Set.SaverColour : C_LIME;    /* (green, unless a theme says otherwise) */
@@ -230,9 +230,9 @@ static void RainStep(void)
 }
 
 #define PIPE 18
-static void PipeNew(void) { SV.pipe.x = Rnd(SW / PIPE); SV.pipe.y = Rnd(SH / PIPE); SV.pipe.dir = Rnd(4); SV.pipe.n = 0; SV.pipe.c = Bright[Rnd(NBRIGHT)]; SV.pipe.pipes++; }
-static void PipeInit(void) { SV.pipe.pipes = 0; PipeNew(); }
-static void PipeStep(void)
+void PipeNew(void) { SV.pipe.x = Rnd(SW / PIPE); SV.pipe.y = Rnd(SH / PIPE); SV.pipe.dir = Rnd(4); SV.pipe.n = 0; SV.pipe.c = Bright[Rnd(NBRIGHT)]; SV.pipe.pipes++; }
+void PipeInit(void) { SV.pipe.pipes = 0; PipeNew(); }
+void PipeStep(void)
 {
     static const int dx[4] = { 1, 0, -1, 0 }, dy[4] = { 0, 1, 0, -1 };
     int x0 = SV.pipe.x * PIPE + PIPE / 2, y0 = SV.pipe.y * PIPE + PIPE / 2, nx, ny, d = SV.pipe.dir;
@@ -250,13 +250,13 @@ static void PipeStep(void)
     SV.pipe.x = nx; SV.pipe.y = ny; SV.pipe.n++;
 }
 
-static PIC *FlyPic(int Frame) { return DeskSprite[Frame & 1].Bits ? &DeskSprite[Frame & 1] : DeskSprite[0].Bits ? &DeskSprite[0] : &Icon32[ICO_COMPUTER]; }
-static void FlyInit(void)
+PIC *FlyPic(int Frame) { return DeskSprite[Frame & 1].Bits ? &DeskSprite[Frame & 1] : DeskSprite[0].Bits ? &DeskSprite[0] : &Icon32[ICO_COMPUTER]; }
+void FlyInit(void)
 {
     int i;
     for (i = 0; i < 9; i++) { FLYER *f = &SV.fly.f[i]; f->x = Rnd(SW + 200); f->y = Rnd(SH) - 100; f->vx = -(2 + Rnd(3)); f->vy = 1 + Rnd(2); f->frame = Rnd(2); }
 }
-static void FlyStep(void)
+void FlyStep(void)
 {
     int i;
     static int tick;
@@ -309,10 +309,6 @@ void SaverRun(int Which)
     CursorShow();
 }
 
-static void SaverIdle(void)
-{
-    if (Set.Saver > 0 && Ticks() - InputTick > (DWORD)Set.SaverWait * 1092UL) SaverRun(Set.Saver);
-}
 
 /* ------------------------------------------------------------------ themes */
 typedef struct {
@@ -324,7 +320,7 @@ typedef struct {
     char Event[10][13];
 } THEME;
 
-static void ThemeFromSettings(THEME *t)
+void ThemeFromSettings(THEME *t)
 {
     memset(t, 0, sizeof(*t));
     strcpy(t->Name, "Current Settings");
@@ -337,16 +333,16 @@ static void ThemeFromSettings(THEME *t)
     memcpy(t->Event, Set.EventWav, sizeof(t->Event));
 }
 
-static void ThemeStandard(THEME *t)
+void ThemeStandard(THEME *t)
 {
     memset(t, 0, sizeof(*t));
     strcpy(t->Name, "Apex97 Standard");
     t->WallMode = 2; t->Desktop = C_TEAL; t->SaverColour = C_YELLOW; strcpy(t->SaverText, "Apex97");
 }
 
-static void Trim(char *s) { char *e = s + strlen(s); while (e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ')) *--e = 0; }
+void Trim(char *s) { char *e = s + strlen(s); while (e > s && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ')) *--e = 0; }
 
-static BOOL ThemeRead(const char *File, THEME *t)
+BOOL ThemeRead(const char *File, THEME *t)
 {
     char p[96], line[100];
     FILE *f;
@@ -381,7 +377,7 @@ static BOOL ThemeRead(const char *File, THEME *t)
     return TRUE;
 }
 
-static BOOL ThemeWrite(const char *File, const THEME *t)
+BOOL ThemeWrite(const char *File, const THEME *t)
 {
     char p[96];
     FILE *f;
@@ -398,7 +394,7 @@ static BOOL ThemeWrite(const char *File, const THEME *t)
 
 enum { TM_SAVER = 1, TM_SOUNDS = 2, TM_POINTERS = 4, TM_WALL = 8, TM_ICONS = 16, TM_COLORS = 32, TM_ALL = 63 };
 
-static void ThemeApply(const THEME *t, int Mask)
+void ThemeApply(const THEME *t, int Mask)
 {
     if (Mask & TM_COLORS) {
         Set.Desktop = t->Desktop; Set.Pattern = 0;
@@ -424,7 +420,6 @@ void ThemesStart(void)
     WallReload();
     CursorsReload();
     IconsReload();
-    IdleHook = SaverIdle;
 }
 
 BOOL ThemesInstalled(void)
@@ -472,14 +467,14 @@ typedef struct {
 static DT *Dt;
 static WIN *DtWin;
 
-static void DtFreePreview(void)
+void DtFreePreview(void)
 {
     int k;
     PackFree(&Dt->Wall);
     for (k = 0; k < 3; k++) { if (Dt->Ico[k].Bits) _ffree(Dt->Ico[k].Bits); Dt->Ico[k].Bits = NULL; }
 }
 
-static void DtLoad(int i)
+void DtLoad(int i)
 {
     char p[96];
     DtFreePreview();
@@ -491,7 +486,7 @@ static void DtLoad(int i)
     if (Dt->T.Icons[0]) AicRead(Dt->T.Icons, Dt->Ico);
 }
 
-static void DtList(void)
+void DtList(void)
 {
     char p[96];
     struct find_t ff;
@@ -520,7 +515,7 @@ static void DtList(void)
 #define PVW 368
 #define PVH 276
 
-static void MiniCaption(int x, int y, int w, const char *t, BOOL On)
+void MiniCaption(int x, int y, int w, const char *t, BOOL On)
 {
     FillRect(x, y, w, 13, On ? Sc.Title : Sc.InactiveTitle);
     FillRect(x + w * 3 / 4, y, w - w * 3 / 4, 13, On ? Sc.TitleRight : Sc.InactiveRight);
@@ -528,7 +523,7 @@ static void MiniCaption(int x, int y, int w, const char *t, BOOL On)
     FillRect(x + w - 13, y + 2, 11, 9, Sc.Face); Bevel1(x + w - 13, y + 2, 11, 9, FALSE);
 }
 
-static void MiniWindow(int x, int y, int w, int h, const char *t, BOOL On)
+void MiniWindow(int x, int y, int w, int h, const char *t, BOOL On)
 {
     FillRect(x, y, w, h, Sc.Face);
     Bevel(x, y, w, h, FALSE);
@@ -536,7 +531,7 @@ static void MiniWindow(int x, int y, int w, int h, const char *t, BOOL On)
 }
 
 /* the preview: a small screen in the theme's looks */
-static void DtPreview(WIN *w)
+void DtPreview(WIN *w)
 {
     RECT r = MkRect(w->Client.x + PVX, w->Client.y + PVY, PVW, PVH), keep = Clip, cl;
     SCHEME old = Sc;
@@ -585,13 +580,13 @@ static void DtPreview(WIN *w)
     Clip = keep;
 }
 
-static void DtPaint(WIN *w)
+void DtPaint(WIN *w)
 {
     FillRect(w->Client.x, w->Client.y, w->Client.w, w->Client.h, Sc.Face);
     DtPreview(w);
 }
 
-static int DtMask(WIN *w) { int k, m = 0; for (k = 0; k < 6; k++) if (FindCtrl(w, 20 + k)->Value) m |= 1 << k; return m; }
+int DtMask(WIN *w) { int k, m = 0; for (k = 0; k < 6; k++) if (FindCtrl(w, 20 + k)->Value) m |= 1 << k; return m; }
 
 /* Pointers, Sounds, etc.: the theme's pointers and sounds, one by one */
 static const char *PsItems[CUR_COUNT + 10];
@@ -600,7 +595,7 @@ static const char *SndNames[10] = { "Start Apex97", "Exit Apex97", "Critical Sto
 static char PsText[20][60];
 static int PsFrame;
 
-static void PsPaint(WIN *w)
+void PsPaint(WIN *w)
 {
     CTRL *l = FindCtrl(w, 10);
     RECT b = MkRect(w->Client.x + 262, w->Client.y + 34, 110, 110);
@@ -612,13 +607,13 @@ static void PsPaint(WIN *w)
         CursorShow();
     } else if (l->Value >= CUR_COUNT) DrawPic(&Icon32[ICO_SOUND], b.x + 39, b.y + 39);
 }
-static void PsTimer(WIN *w)
+void PsTimer(WIN *w)
 {
     CTRL *l = FindCtrl(w, 10);
     static DWORD last;
     if (l->Value >= 0 && l->Value < CUR_COUNT && Ticks() - last >= 3) { last = Ticks(); PsFrame++; InvalidateClient(w, 296, 64, 40, 48); }
 }
-static void PsCommand(WIN *w, int Id)
+void PsCommand(WIN *w, int Id)
 {
     CTRL *l = FindCtrl(w, 10);
     if (Id == 10 || Id == 10 + 10000 || Id == 11) {
@@ -633,7 +628,7 @@ static void PsCommand(WIN *w, int Id)
     }
     if (Id == ID_OK || Id == ID_CANCEL) WinDestroy(w);
 }
-static void PointersSounds(WIN *Owner)
+void PointersSounds(WIN *Owner)
 {
     WIN *w = WinCreate("Pointers, Sounds, etc.", -1, 0, 0, 2 * FRAME + 390, 2 * FRAME + CAPTION + 300, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     CTRL *c;
@@ -660,7 +655,7 @@ static void PointersSounds(WIN *Owner)
     CursorsReload();
 }
 
-static void DtSelect(WIN *w, int i)
+void DtSelect(WIN *w, int i)
 {
     int k;
     DtLoad(i);
@@ -669,7 +664,7 @@ static void DtSelect(WIN *w, int i)
     InvalidateWin(w);
 }
 
-static void DtCommand(WIN *w, int Id)
+void DtCommand(WIN *w, int Id)
 {
     CTRL *c = FindCtrl(w, 10);
     switch (Id) {
@@ -730,7 +725,7 @@ static void DtCommand(WIN *w, int Id)
     }
 }
 
-static void DtDestroy(WIN *w)
+void DtDestroy(WIN *w)
 {
     (void)w;
     if (Dt) { DtFreePreview(); free(Dt); Dt = NULL; }
@@ -775,7 +770,7 @@ void OpenThemes(void)
 
 /* ------------------------------------------------------------------ Screen Saver (from Display) */
 static int SsOld;
-static void SsCommand(WIN *w, int Id)
+void SsCommand(WIN *w, int Id)
 {
     CTRL *c = FindCtrl(w, 10);
     if (Id == 12 || Id == ID_OK) {

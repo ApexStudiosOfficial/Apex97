@@ -29,17 +29,17 @@ static MENUITEM NpSearch[] = { { "&Find...", NP_FIND, -1 }, { "Find &Next\tF3", 
 static MENUITEM NpHelp[] = { { "&Help Topics", NP_HELP, -1 }, { "-", 0, -1 }, { "&About Notepad", NP_ABOUT, -1 }, { NULL } };
 static MENU NpMenu[] = { { "&File", NpFile }, { "&Edit", NpEdit }, { "&Search", NpSearch }, { "&Help", NpHelp }, { NULL } };
 
-static RECT TextArea(WIN *w) { return MkRect(w->Client.x + 2, w->Client.y + 2, w->Client.w - 4 - 16, w->Client.h - 4); }
-static int CharW(void) { return FontFixed.Width['M']; }
-static int LineH(void) { return FontFixed.Height; }
-static int Cols(WIN *w) { return MAX((TextArea(w).w - 4) / CharW(), 1); }
-static int Rows(WIN *w) { return MAX(TextArea(w).h / LineH(), 1); }
+RECT TextArea(WIN *w) { return MkRect(w->Client.x + 2, w->Client.y + 2, w->Client.w - 4 - 16, w->Client.h - 4); }
+int CharW(void) { return FontFixed.Width['M']; }
+int LineH(void) { return FontFixed.Height; }
+int NpCols(WIN *w) { return MAX((TextArea(w).w - 4) / CharW(), 1); }
+int Rows(WIN *w) { return MAX(TextArea(w).h / LineH(), 1); }
 
 /* the start of the line after the one starting at s (with word wrap, a long line breaks) */
-static unsigned NextLine(WIN *w, unsigned s)
+unsigned NextLine(WIN *w, unsigned s)
 {
     NOTEPAD FAR *n = N(w);
-    unsigned i = s, cols = (unsigned)Cols(w), lastSpace = 0;
+    unsigned i = s, cols = (unsigned)NpCols(w), lastSpace = 0;
     while (i < n->Len && n->Buf[i] != '\n') {
         if (n->Wrap) {
             if (n->Buf[i] == ' ') lastSpace = i + 1;
@@ -50,7 +50,7 @@ static unsigned NextLine(WIN *w, unsigned s)
     return i < n->Len ? i + 1 : n->Len + 1;     /* past the end: no more lines */
 }
 
-static unsigned LineEnd(WIN *w, unsigned s)
+unsigned LineEnd(WIN *w, unsigned s)
 {
     NOTEPAD FAR *n = N(w);
     unsigned e = NextLine(w, s);
@@ -61,7 +61,7 @@ static unsigned LineEnd(WIN *w, unsigned s)
 }
 
 /* where offset `at` is: its line number and the line's start */
-static int LineOf(WIN *w, unsigned at, unsigned *Start)
+int LineOf(WIN *w, unsigned at, unsigned *Start)
 {
     unsigned s = 0, nx;
     int line = 0;
@@ -70,16 +70,16 @@ static int LineOf(WIN *w, unsigned at, unsigned *Start)
     return line;
 }
 
-static unsigned LineStart(WIN *w, int Line)
+unsigned LineStart(WIN *w, int Line)
 {
     unsigned s = 0;
     while (Line-- > 0) { unsigned nx = NextLine(w, s); if (nx > N(w)->Len) break; s = nx; }
     return s;
 }
 
-static int LineCount(WIN *w) { return LineOf(w, N(w)->Len, NULL) + 1; }
+int LineCount(WIN *w) { return LineOf(w, N(w)->Len, NULL) + 1; }
 
-static void Visible(WIN *w)
+void Visible(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     unsigned s;
@@ -88,11 +88,11 @@ static void Visible(WIN *w)
     if (line >= n->Top + Rows(w)) n->Top = line - Rows(w) + 1;
     if (!n->Wrap) {
         if (col < n->Left) n->Left = MAX(col - 8, 0);
-        if (col >= n->Left + Cols(w)) n->Left = col - Cols(w) + 8;
+        if (col >= n->Left + NpCols(w)) n->Left = col - NpCols(w) + 8;
     } else n->Left = 0;
 }
 
-static void NpPaint(WIN *w)
+void NpPaint(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     RECT a = TextArea(w), keep = Clip, cl;
@@ -133,7 +133,7 @@ static void NpPaint(WIN *w)
     DrawScrollbar(MkRect(w->Client.x + w->Client.w - 16, w->Client.y, 16, w->Client.h), TRUE, n->Top, LineCount(w), Rows(w));
 }
 
-static void Changed(WIN *w)
+void Changed(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     if (!n->Dirty) n->Dirty = TRUE;
@@ -143,7 +143,7 @@ static void Changed(WIN *w)
 
 /* only the rows that changed, lines a to b (or to the bottom), when the view hasn't moved: on a slow
    computer a keystroke repaints a line, not the window */
-static void Refresh(WIN *w, int OldTop, int OldLeft, int a, int b, BOOL ToEnd)
+void Refresh(WIN *w, int OldTop, int OldLeft, int a, int b, BOOL ToEnd)
 {
     NOTEPAD FAR *n = N(w);
     RECT t = TextArea(w);
@@ -156,7 +156,7 @@ static void Refresh(WIN *w, int OldTop, int OldLeft, int a, int b, BOOL ToEnd)
     if (ToEnd) Invalidate(MkRect(w->Client.x + w->Client.w - 16, w->Client.y, 16, w->Client.h));    /* (the scroll bar: the lines may have changed) */
 }
 
-static void SetTitle(WIN *w)
+void SetTitle(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     char t[64], p[96];
@@ -165,7 +165,7 @@ static void SetTitle(WIN *w)
     WinSetTitle(w, t);
 }
 
-static void DelSel(WIN *w)
+void DelSel(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     unsigned lo = MIN(n->Anchor, n->Caret), hi = MAX(n->Anchor, n->Caret);
@@ -175,7 +175,7 @@ static void DelSel(WIN *w)
     n->Caret = n->Anchor = lo;
 }
 
-static void Insert(WIN *w, const char FAR *s, unsigned k)
+void Insert(WIN *w, const char FAR *s, unsigned k)
 {
     NOTEPAD FAR *n = N(w);
     DelSel(w);
@@ -186,7 +186,7 @@ static void Insert(WIN *w, const char FAR *s, unsigned k)
     n->Caret += k; n->Anchor = n->Caret;
 }
 
-static void CopySel(WIN *w)
+void CopySel(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     unsigned lo = MIN(n->Anchor, n->Caret), hi = MAX(n->Anchor, n->Caret);
@@ -198,7 +198,7 @@ static void CopySel(WIN *w)
     ClipLen = hi - lo;
 }
 
-static BOOL Load(WIN *w, const char *Path)
+BOOL Load(WIN *w, const char *Path)
 {
     NOTEPAD FAR *n = N(w);
     FILE *f = fopen(Path, "rb");
@@ -219,7 +219,7 @@ static BOOL Load(WIN *w, const char *Path)
     return TRUE;
 }
 
-static BOOL Save(WIN *w, BOOL As)
+BOOL Save(WIN *w, BOOL As)
 {
     NOTEPAD FAR *n = N(w);
     char path[96];
@@ -242,7 +242,7 @@ static BOOL Save(WIN *w, BOOL As)
 }
 
 /* "Do you want to save the changes?": FALSE if the person cancelled */
-static BOOL AskSave(WIN *w)
+BOOL AskSave(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     char m[140], p[96];
@@ -256,7 +256,7 @@ static BOOL AskSave(WIN *w)
     return TRUE;
 }
 
-static void FindNext(WIN *w)
+void FindNext(WIN *w)
 {
     NOTEPAD FAR *n = N(w);
     char f[64];
@@ -276,7 +276,7 @@ static void FindNext(WIN *w)
     }
 }
 
-static void NpCommand(WIN *w, int Id)
+void NpCommand(WIN *w, int Id)
 {
     NOTEPAD FAR *n = N(w);
     char path[96];
@@ -319,7 +319,7 @@ static void NpCommand(WIN *w, int Id)
     }
 }
 
-static unsigned At(WIN *w, int x, int y)
+unsigned At(WIN *w, int x, int y)
 {
     NOTEPAD FAR *n = N(w);
     RECT a = TextArea(w);
@@ -332,7 +332,7 @@ static unsigned At(WIN *w, int x, int y)
     return MIN(s + n->Left + (unsigned)col, e);
 }
 
-static void NpMouse(WIN *w, int Ev, int x, int y)
+void NpMouse(WIN *w, int Ev, int x, int y)
 {
     NOTEPAD FAR *n = N(w);
     if (x >= w->Client.w - 16) {
@@ -359,7 +359,7 @@ static void NpMouse(WIN *w, int Ev, int x, int y)
     if (Ev == M_RDOWN) PopupMenu(w, NpEdit, MouseX, MouseY, 0);
 }
 
-static BOOL NpKey(WIN *w, int k)
+BOOL NpKey(WIN *w, int k)
 {
     NOTEPAD FAR *n = N(w);
     BYTE ch = (BYTE)(k & 0xFF);
@@ -424,8 +424,8 @@ static BOOL NpKey(WIN *w, int k)
     return FALSE;
 }
 
-static BOOL NpClose(WIN *w) { return AskSave(w); }
-static void NpDestroy(WIN *w) { _ffree(N(w)->Buf); _ffree(w->Data); }
+BOOL NpClose(WIN *w) { return AskSave(w); }
+void NpDestroy(WIN *w) { _ffree(N(w)->Buf); _ffree(w->Data); }
 
 void OpenNotepad(const char *Path)
 {

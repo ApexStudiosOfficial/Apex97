@@ -110,6 +110,7 @@ static void TaskCommand(WIN *w, int Id) { StartCommand(Id); (void)w; }
 static void TaskTimer(WIN *w)
 {
     if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h));
+    TaskbarAutoHide();
 }
 
 void OfficeTaskbar(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
@@ -284,6 +285,7 @@ int main(int argc, char **argv)
         return 1;
     }
     sprintf(path, "%s\\APEX97.RES", HomeDir);
+    ResWant48 = DeskWants48;            /* (the desktop's large icons, if they're on) */
     ResWant = WantIcon;
     if (!ResLoad(path)) { GfxText(); printf("Apex Office 97 can't read %s (Apex97 needs to be installed).\n", path); return 1; }
     ResPics5 = TbPic; ResPics5N = TB_COUNT;
@@ -306,6 +308,7 @@ int main(int argc, char **argv)
     ShortBar = WinCreate("Office Shortcut Bar", -1, ScreenW - 176, 0, 172, 28, WS_TOPMOST | WS_NOTASK);
     ShortBar->Paint = ShortPaint; ShortBar->Mouse = ShortMouse; ShortBar->Timer = ShortTimer;
     WinShow(ShortBar);
+    TaskbarPlace();                     /* (Taskbar Properties: on top or not, tucked away or not) */
     TaskTimer(TaskbarWin);
     TaskbarChanged = OfficeTaskbar;
     ShellHook = ShellKey;

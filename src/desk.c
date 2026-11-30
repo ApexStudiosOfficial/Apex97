@@ -21,7 +21,29 @@ const DESKICON DeskIcons[DESK_COUNT] = {
 BOOL DeskShowIcons = TRUE;
 int DeskSel = -1;
 
-RECT DeskIconRect(int i) { return MkRect(8, 8 + i * 72, 76, 66); }
+RECT DeskIconRect(int i) { return Set.LargeIcons ? MkRect(6, 6 + i * 88, 84, 84) : MkRect(8, 8 + i * 72, 76, 66); }
+
+/* the icon each shows: its own, or the one Display's Plus! tab chose (My Computer, My Documents, the Bin) */
+static int DeskIconOf(int i)
+{
+    const DESKICON *d = &DeskIcons[i];
+    int k = d->Kind == DI_COMPUTER ? 0 : d->Kind == DI_DOCS ? 1 : d->Kind == DI_BIN ? 2 : -1;
+    BOOL full = d->Kind == DI_BIN && BinHasItems();
+    int icon = full ? ICO_BINFULL : d->Icon;
+    if (full) k = 3;
+    if (k >= 0 && Set.DeskIcon[k] >= 0 && Set.DeskIcon[k] < ICO_COUNT && Icon32[Set.DeskIcon[k]].Bits) icon = Set.DeskIcon[k];
+    if (!Icon32[icon].Bits) icon = d->Icon;
+    return icon;
+}
+
+/* the large (48 x 48) icons wanted: the desktop's, and what they were changed to */
+BOOL DeskWants48(int Id)
+{
+    int i;
+    for (i = 0; i < DESK_COUNT; i++) if (DeskIcons[i].Icon == Id) return TRUE;
+    for (i = 0; i < 4; i++) if (Set.DeskIcon[i] == Id) return TRUE;
+    return Id == ICO_BINFULL;
+}
 int DeskIconAt(int x, int y)
 {
     int i;
@@ -138,6 +160,29 @@ void IconsReload(void)
     if (Set.Icons[0]) AicRead(Set.Icons, NULL);
 }
 
+/* the icons from APEX97.RES again, after Plus!'s settings changed: 16 or 256 colours, large or not (only
+   those already loaded: Apex Office keeps few) */
+void IconsRefresh(void)
+{
+    char p[96];
+    static BYTE had[ICO_COUNT];
+    int k;
+    IconsRestore();
+    for (k = 0; k < ICO_COUNT; k++) {
+        had[k] = Icon32[k].Bits != NULL;
+        if (Icon32[k].Bits) _ffree(Icon32[k].Bits);
+        if (Icon16[k].Bits) _ffree(Icon16[k].Bits);
+        if (Icon48[k].Bits) _ffree(Icon48[k].Bits);
+        Icon32[k].Bits = Icon16[k].Bits = Icon48[k].Bits = NULL;
+    }
+    sprintf(p, "%s\\APEX97.RES", HomeDir);
+    ResIconsOnly = TRUE;
+    ResLoad(p);
+    ResIconsOnly = FALSE;
+    for (k = 0; k < ICO_COUNT; k++) if (!had[k] && Icon32[k].Bits) { _ffree(Icon32[k].Bits); Icon32[k].Bits = NULL; if (Icon16[k].Bits) { _ffree(Icon16[k].Bits); Icon16[k].Bits = NULL; } }
+    if (Set.Icons[0]) AicRead(Set.Icons, NULL);
+}
+
 /* ------------------------------------------------------------------ the desktop */
 static const BYTE Patterns[8][8] = {
     {0}, {0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00}, {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55},
@@ -165,29 +210,32 @@ void DeskDraw(void)
     for (i = 0; DeskShowIcons && i < DESK_COUNT; i++) {
         const DESKICON *d = &DeskIcons[i];
         RECT r = DeskIconRect(i);
-        int tw = TextWidth(&FontUi, d->Name), icon = d->Icon;
+        int tw = TextWidth(&FontUi, d->Name), icon, is = 32, ty = 36;
         BOOL sel = i == DeskSel;
+        PIC *pic;
         if (!RectOverlap(&r, &Clip)) continue;
-        if (d->Kind == DI_BIN && BinHasItems() && Icon32[ICO_BINFULL].Bits) icon = ICO_BINFULL;
+        icon = DeskIconOf(i);
+        pic = &Icon32[icon];
+        if (Set.LargeIcons && Icon48[icon].Bits) { pic = &Icon48[icon]; is = 48; ty = 52; }
         if (wall && !sel) {     /* over a wallpaper, the names on the desktop's colour */
             const char *sp = strchr(d->Name, ' ');
             if (tw > r.w && sp) {
                 int n = (int)(sp - d->Name), w1 = TextWidthN(&FontUi, d->Name, n), w2 = TextWidth(&FontUi, sp + 1), mw = MAX(w1, w2);
-                FillRect(r.x + (r.w - mw) / 2 - 1, r.y + 35, mw + 2, 2 * FontUi.Height + 2, Sc.Desktop);
-            } else FillRect(r.x + (r.w - tw) / 2 - 1, r.y + 35, tw + 2, FontUi.Height + 2, Sc.Desktop);
+                FillRect(r.x + (r.w - mw) / 2 - 1, r.y + ty - 1, mw + 2, 2 * FontUi.Height + 2, Sc.Desktop);
+            } else FillRect(r.x + (r.w - tw) / 2 - 1, r.y + ty - 1, tw + 2, FontUi.Height + 2, Sc.Desktop);
         }
-        if (sel) DrawPicDim(&Icon32[icon], r.x + (r.w - 32) / 2, r.y, Sc.Highlight);
-        else DrawPic(&Icon32[icon], r.x + (r.w - 32) / 2, r.y);
+        if (sel) DrawPicDim(pic, r.x + (r.w - is) / 2, r.y, Sc.Highlight);
+        else DrawPic(pic, r.x + (r.w - is) / 2, r.y);
         if (tw > r.w) {     /* two lines */
             const char *sp = strchr(d->Name, ' ');
             int n = sp ? (int)(sp - d->Name) : (int)strlen(d->Name);
             int w1 = TextWidthN(&FontUi, d->Name, n), w2 = TextWidth(&FontUi, d->Name + n + 1);
-            if (sel) { FillRect(r.x + (r.w - MAX(w1, w2)) / 2 - 2, r.y + 35, MAX(w1, w2) + 4, 2 * FontUi.Height + 2, Sc.Highlight); }
-            DrawTextN(&FontUi, r.x + (r.w - w1) / 2, r.y + 36, d->Name, n, sel ? Sc.HighlightText : C_WHITE);
-            DrawText(&FontUi, r.x + (r.w - w2) / 2, r.y + 36 + FontUi.Height, d->Name + n + 1, sel ? Sc.HighlightText : C_WHITE);
+            if (sel) { FillRect(r.x + (r.w - MAX(w1, w2)) / 2 - 2, r.y + ty - 1, MAX(w1, w2) + 4, 2 * FontUi.Height + 2, Sc.Highlight); }
+            DrawTextN(&FontUi, r.x + (r.w - w1) / 2, r.y + ty, d->Name, n, sel ? Sc.HighlightText : C_WHITE);
+            DrawText(&FontUi, r.x + (r.w - w2) / 2, r.y + ty + FontUi.Height, d->Name + n + 1, sel ? Sc.HighlightText : C_WHITE);
         } else {
-            if (sel) FillRect(r.x + (r.w - tw) / 2 - 2, r.y + 35, tw + 4, FontUi.Height + 2, Sc.Highlight);
-            DrawText(&FontUi, r.x + (r.w - tw) / 2, r.y + 36, d->Name, sel ? Sc.HighlightText : C_WHITE);
+            if (sel) FillRect(r.x + (r.w - tw) / 2 - 2, r.y + ty - 1, tw + 4, FontUi.Height + 2, Sc.Highlight);
+            DrawText(&FontUi, r.x + (r.w - tw) / 2, r.y + ty, d->Name, sel ? Sc.HighlightText : C_WHITE);
         }
     }
 }
@@ -283,6 +331,30 @@ BOOL TaskbarClick(WIN *w, int x)
     return TRUE;
 }
 
+/* the taskbar's place (Taskbar Properties): on top of the windows or among them; tucked away (two pixels
+   showing) or out */
+static int TaskHidden = -1;          /* (-1: not yet known - tucked away from the start, with Auto hide) */
+void TaskbarPlace(void)
+{
+    int flags = (Set.TaskOnTop ? WS_TOPMOST : WS_DESKTOP) | WS_NOTASK;
+    if (!TaskbarWin) return;
+    if (TaskHidden < 0) TaskHidden = Set.TaskAutoHide;
+    if (!Set.TaskAutoHide) TaskHidden = FALSE;
+    if (TaskbarWin->Flags != flags) { TaskbarWin->Flags = flags; WinRelayer(TaskbarWin); }
+    WinMove(TaskbarWin, 0, TaskHidden ? ScreenH - 2 : ScreenH - TASKH, ScreenW, TASKH);
+    WorkArea = MkRect(0, 0, ScreenW, Set.TaskOnTop && !Set.TaskAutoHide ? ScreenH - TASKH : ScreenH);
+    InvalidateWin(TaskbarWin);
+}
+
+/* each tick, with Auto hide: out when the pointer reaches the bottom edge, away when it leaves */
+void TaskbarAutoHide(void)
+{
+    BOOL want;
+    if (!Set.TaskAutoHide || !TaskbarWin) return;
+    want = MouseY >= ScreenH - 2 || OpenMenu != NULL || (!TaskHidden && MouseY >= ScreenH - TASKH - 6);
+    if (want == TaskHidden) { TaskHidden = !want; TaskbarPlace(); }
+}
+
 /* ------------------------------------------------------------------ handing over */
 /* everything but the desktop and taskbar gone from the screen (and an icon's highlight), ready for the
    next program to keep the screen as it is */
@@ -309,7 +381,7 @@ void DeskLoadLooks(void)
 
 static void BarPaint(WIN *w) { TaskbarDraw(w, FALSE); }
 static void BarMouse(WIN *w, int Ev, int x, int y) { if (Ev == M_DOWN) TaskbarClick(w, x); (void)y; }
-static void BarTimer(WIN *w) { if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h)); }
+static void BarTimer(WIN *w) { if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h)); TaskbarAutoHide(); }
 static void BarChanged(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
 static void DeskWinPaint(WIN *w) { DeskDraw(); (void)w; }
 
@@ -326,6 +398,7 @@ void DeskTakeOver(void)
     WinShow(TaskbarWin);
     TaskClockTick();
     TaskbarChanged = BarChanged;
+    TaskbarPlace();
     if (GfxKept) InvalidateWin(TaskbarWin);
     else Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }

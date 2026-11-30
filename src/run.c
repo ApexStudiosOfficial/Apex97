@@ -6,30 +6,58 @@
 #include <io.h>
 #include <process.h>
 
-/* what kind of program a file is: 0 DOS, 1 Windows 3.x (16-bit, NE), 2 Windows 95 (32-bit, PE), -1 can't read */
-static int ProgramKind(const char *Path)
+/* what kind of program a file is: 0 DOS, 1 Windows 3.x (16-bit, NE), 2 Windows 95 (32-bit, PE), -1 can't
+   read. For a Windows 95 one, *Gui says whether it has windows (subsystem 2) or is a console program (3),
+   and *Machine whether it's for a 386 (14Ch) at all */
+static int PeSubsystem, PeMachine;
+int ProgramKind(const char *Path)
 {
     FILE *f = fopen(Path, "rb");
-    BYTE mz[64], sig[4];
+    BYTE mz[64], pe[24 + 70];
     DWORD at;
     int kind = 0;
+    PeSubsystem = PeMachine = 0;
     if (!f) return -1;
     if (fread(mz, 1, 64, f) == 64 && mz[0] == 'M' && mz[1] == 'Z' && *(WORD *)(mz + 0x18) >= 0x40) {
         at = *(DWORD *)(mz + 0x3C);
-        if (at > 0x40 && fseek(f, (long)at, SEEK_SET) == 0 && fread(sig, 1, 4, f) == 4) {
-            if (sig[0] == 'P' && sig[1] == 'E' && !sig[2] && !sig[3]) kind = 2;
-            else if (sig[0] == 'N' && sig[1] == 'E') kind = 1;
+        if (at > 0x40 && fseek(f, (long)at, SEEK_SET) == 0 && fread(pe, 1, sizeof(pe), f) >= 4) {
+            if (pe[0] == 'P' && pe[1] == 'E' && !pe[2] && !pe[3]) {
+                kind = 2;
+                PeMachine = *(WORD *)(pe + 4);
+                PeSubsystem = *(WORD *)(pe + 24 + 68);       /* (the optional header's Subsystem) */
+            }
+            else if (pe[0] == 'N' && pe[1] == 'E') kind = 1;
         }
     }
     fclose(f);
     return kind;
 }
 
-/* the HX DOS Extender (Apex97's Windows program support), if Setup put it in */
-static BOOL HxPath(char *Out)
+/* the HX DOS Extender (Apex97's Windows program support), if it's been installed (Add/Remove Programs,
+   Apex97 Setup tab): its loader, and the DPMI server it runs on */
+BOOL HxPath(char *Out)
 {
     sprintf(Out, "%s\\HX\\DPMILD32.EXE", HomeDir);
     return access(Out, 0) == 0;
+}
+
+/* a Windows 95 program through HX: a little batch file in HX's folder loads the DPMI server (if there's
+   one there and none is running), then the program; Apex97 steps aside for it as for a DOS program */
+static void RunWin32(const char *Path)
+{
+    char bat[96], dir[96], cmd[200];
+    FILE *f;
+    sprintf(dir, "%s\\HX", HomeDir);
+    sprintf(bat, "%s\\RUNWIN.BAT", dir);
+    if ((f = fopen(bat, "w")) != NULL) {
+        fprintf(f, "@echo off\r\nrem Apex97: a Windows program through the HX DOS Extender\r\nset PATH=%s;%%PATH%%\r\n", dir);
+        sprintf(cmd, "%s\\HDPMI32.EXE", dir);
+        if (access(cmd, 0) == 0) fprintf(f, "%s -r >nul\r\n", cmd);
+        fprintf(f, "%s\\DPMILD32.EXE %%1 %%2 %%3 %%4 %%5\r\n", dir);
+        fclose(f);
+    }
+    sprintf(cmd, "%s %s", bat, Path);
+    RunDos(cmd);
 }
 
 /* a program made for Apex97 itself (Apex Office 97's Setup, say): its folder's APEX97.APP lists it. Such a
@@ -54,17 +82,25 @@ void RunProgram(const char *Path)
 {
     int kind = ProgramKind(Path);
     char cmd[200], hx[96];
+    (void)cmd;
     if (kind == 1) {
         MessageBox(NULL, "Apex97", "This is a program for Windows 3.x (16-bit).\n\nApex97 can't run Windows 3.x programs yet.", ICO_WARN, MB_OK);
         return;
     }
     if (kind == 2) {
-        if (!HxPath(hx)) {
-            MessageBox(NULL, "Apex97", "This is a program for Windows 95.\n\nTo run Windows programs, install Apex97's Windows\nprogram support (the HX DOS Extender) with Apex97 Setup.", ICO_WARN, MB_OK);
+        char gui[64];
+        if (PeMachine && PeMachine != 0x14C) {
+            MessageBox(NULL, "Apex97", "This Windows program isn't for this kind of processor (it's 64-bit, or for another computer).", ICO_ERROR, MB_OK);
             return;
         }
-        sprintf(cmd, "%s %s", hx, Path);
-        RunDos(cmd);
+        if (!HxPath(hx)) {
+            MessageBox(NULL, "Apex97", "This is a program for Windows 95.\n\nTo run Windows programs, install Apex97's Windows\nprogram support (the HX DOS Extender): Control Panel,\nAdd/Remove Programs, Apex97 Setup tab.", ICO_WARN, MB_OK);
+            return;
+        }
+        sprintf(gui, "%s\\HX\\DUSER32.DLL", HomeDir);
+        if (PeSubsystem == 2 && access(gui, 0) &&
+            MessageBox(NULL, "Apex97", "This Windows program has windows of its own. HX's GUI support\n(DUSER32.DLL and the rest) isn't installed, so it may not start.\n\nTry it anyway?", ICO_QUESTION, MB_YESNO) != ID_YES) return;
+        RunWin32(Path);
         return;
     }
     if (IsApexApp(Path)) { OfficeRun(Path, "/RUN"); return; }
@@ -72,7 +108,7 @@ void RunProgram(const char *Path)
 }
 
 /* ------------------------------------------------------------------ Apex Office 97 */
-static BOOL OfficePath(char *Out)
+BOOL OfficePath(char *Out)
 {
     /* where Office Setup put it: HomeDir\APEXOFF.PTH says (C:\APEXOFF unless it was changed) */
     char p[96], d[64] = "C:\\APEXOFF";

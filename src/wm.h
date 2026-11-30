@@ -10,7 +10,7 @@
 #define MENUH   19
 #define TASKH   28              /* the taskbar */
 #define MAXWIN  32
-#define MAXCTRL 40
+#define MAXCTRL 72
 
 typedef struct WIN WIN;
 
@@ -30,7 +30,8 @@ struct MENU { const char *Title; MENUITEM *Items; };
 #define MF_BIG   8              /* the Start menu's big items */
 
 /* ------------------------------------------------------------------ controls */
-enum { CT_BUTTON, CT_LABEL, CT_EDIT, CT_CHECK, CT_RADIO, CT_LIST, CT_GROUP, CT_ICON, CT_COMBO, CT_SLIDER, CT_BOX, CT_SWATCH };   /* SWATCH: a colour (Value) to pick; Flags CF_DEFAULT when chosen */
+enum { CT_BUTTON, CT_LABEL, CT_EDIT, CT_CHECK, CT_RADIO, CT_LIST, CT_GROUP, CT_ICON, CT_COMBO, CT_SLIDER, CT_BOX, CT_SWATCH, CT_TABS, CT_CUSTOM };   /* TABS: Items the tabs' names, Value the one showing; CUSTOM: drawn by the window's CtrlDraw */
+/* SWATCH: a colour (Value) to pick; Flags CF_DEFAULT when chosen */
 typedef struct {
     int Type, Id;
     RECT R;                     /* in the client area */
@@ -43,6 +44,7 @@ typedef struct {
     const char **Items; int Count, Top;     /* LIST, COMBO */
     const int *Icons;           /* LIST: an icon each (or NULL) */
     int Min, Max;               /* SLIDER */
+    int Page;                   /* on a tabbed dialog: the tab it's on (1..; 0 all of them) */
 } CTRL;
 #define CF_DEFAULT  1
 #define CF_GREY     2
@@ -79,7 +81,7 @@ struct WIN {
     BOOL Minimized, Maximized, Visible;
     RECT Restore;
     MENU *Menu;                 /* the menu bar: MENU entries up to one with Title NULL */
-    CTRL Ctrl[MAXCTRL];
+    CTRL *Ctrl;                 /* MAXCTRL of them, from the first one added (most windows have none) */
     int NCtrl, Focus;
     int MinW, MinH;
     void (*Paint)(WIN *w);                      /* draws the client area (Clip is already set) */
@@ -90,6 +92,7 @@ struct WIN {
     BOOL (*Close)(WIN *w);                      /* FALSE: stay open */
     void (*Destroy)(WIN *w);
     void (*Resized)(WIN *w);
+    void (*CtrlDraw)(WIN *w, CTRL *c, RECT r);  /* draws its CT_CUSTOM controls (r: on the screen); clicks on them go to Mouse */
     void FAR *Data;
     WIN *Owner;                 /* a dialog's window; a popup menu's window */
     int Result;                 /* a dialog's answer */
@@ -109,6 +112,7 @@ extern RECT WorkArea;           /* the screen without the taskbar */
 WIN *WinCreate(const char *Title, int Icon, int x, int y, int w, int h, int Flags);
 void WinLayout(WIN *w);
 void WinShow(WIN *w);
+void WinRelayer(WIN *w);        /* after a change of WS_TOPMOST / WS_DESKTOP */
 void WinClose(WIN *w);          /* asks Close() first */
 void WinDestroy(WIN *w);
 void WinActivate(WIN *w);
@@ -125,7 +129,8 @@ void Flush(void);
 void RunLoop(BOOL *Done);
 void RunStep(void);             /* one time round the loop */       /* the event loop, until *Done */
 int RunModal(WIN *w);
-extern DWORD InputTick;         /* when the mouse or keyboard was last used (Ticks) */
+extern DWORD InputTick;
+extern DWORD StepCount, PaintCount;     /* times round the event loop; repaints */         /* when the mouse or keyboard was last used (Ticks) */
 extern void (*IdleHook)(void);  /* called each tick */           /* until w closes; its Result */
 void SetDefaultCursor(int Shape);
 extern void (*ShellHook)(int Key);      /* the shell's keys (the Start menu) */
@@ -146,6 +151,8 @@ void DrawCheck(int x, int y, BOOL On, BOOL Radio, BOOL Grey);
 void DrawScrollbar(RECT r, BOOL Vertical, long Pos, long Range, long Page);
 int ScrollbarHit(RECT r, BOOL Vertical, int x, int y, long Pos, long Range, long Page);   /* -1 up, 1 down, -2 page up, 2 page down, 3 thumb */
 void DrawSunken(RECT r, BYTE Fill);
+void TabsShow(WIN *w, int Page);    /* a tabbed dialog: the controls of tab Page (1..) shown, the others hidden */
+extern int CtrlPage;                   /* (AddCtrl gives each new control this Page) */
 
 /* menus */
 WIN *PopupMenu(WIN *Owner, MENUITEM *Items, int x, int y, int Banner);   /* Banner: the Start menu's side banner width */
@@ -176,6 +183,8 @@ BOOL WallShown(void);
 void WallPaint(RECT Scr);       /* the wallpaper, as if Scr were the screen, where Clip allows */
 void WallPaintPic(PACKPIC *p, int Mode, RECT Scr, BYTE Back);
 void IconsReload(void);         /* the desktop theme's icons, over those loaded */
+void IconsRefresh(void);        /* all the icons again (16 or 256 colours, large or not) */
+BOOL DeskWants48(int Id);       /* (ResWant48 for the desktop's large icons) */
 BOOL AicRead(const char *Name, PIC *Want);
 extern PIC DeskSprite[2];       /* the theme's flying object (screen saver) */
 extern BOOL DeskSpriteWanted;
@@ -187,5 +196,7 @@ BOOL TaskbarClick(WIN *w, int x);
 void DeskLoadLooks(void);       /* the desktop theme's pointers, wallpaper and icons */
 void DeskTakeOver(void);        /* a Setup: the desktop and taskbar windows, the screen kept as Apex97 left it */
 WIN *SetupBackdrop(const char *Picture, const char *Title, const char *Line);   /* a Setup's picture over the desktop (under its windows) */
+void TaskbarPlace(void);        /* the taskbar on top or not, tucked away or not, as Set says */
+void TaskbarAutoHide(void);     /* (each tick) */
 void DeskHandOver(void);        /* about to hand over: the screen tidied, the pointer off, the mode passed on */
 #endif

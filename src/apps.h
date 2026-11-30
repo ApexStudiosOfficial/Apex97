@@ -18,12 +18,33 @@ void OpenBin(void);
 void OpenFind(void);
 void OpenControlPanel(void);
 void OpenApplet(int Which);                 /* CPL_DISPLAY, ... */
-enum { CPL_DISPLAY, CPL_MOUSE, CPL_DATETIME, CPL_SYSTEM, CPL_SOUNDS, CPL_THEMES, CPL_COUNT };
+enum { CPL_DISPLAY, CPL_MOUSE, CPL_DATETIME, CPL_SYSTEM, CPL_SOUNDS, CPL_THEMES, CPL_COLORS, CPL_ADDREMOVE, CPL_MULTIMEDIA, CPL_TASKBAR, CPL_COUNT };
+void OpenDisplay(void);
+void OpenDisplayAt(int Page);               /* 1 Background, 2 Screen Saver, 3 Colors, 4 Settings, 5 Plus! */
+void OpenColors(void);
+/* the taskbar and the Start menu (taskbar.c, shell.c) */
+#define MAXUSER 12
+extern char UserName_[MAXUSER][32], UserPath[MAXUSER][80];
+extern int NUser;
+void StartUserLoad(void);
+void StartUserSave(void);
+void RecentClear(void);
+void OpenTaskbarProps(void);
+void OpenTaskList(void);
+void WinArrange(int How);                   /* 0 cascade, 1 tile, 2 minimize all */
+void TaskListKey(void);                     /* Ctrl+Alt+Del: the Task List; with it up, a restart */
+void OpenSysMon(void);
+void OpenAddRemove(void);
+void OpenMultimedia(void);
+void OpenSystem(void);
+void OpenVolume(void);                      /* the tray's volume slider */
+DWORD XmsFreeKB(void);
 void OpenHelp(void);
 void OpenAbout(WIN *Owner, const char *Program, int Icon);
 unsigned long FreeMemory(void);             /* bytes free for programs (DOS and the far heap) */
 void OpenFile(const char *Path);            /* by its kind: a folder, a program, text, a picture */
 void RunDos(const char *Command);
+BOOL HxPath(char *Out);                     /* HX's loader, if Windows program support is installed */
 void RunProgram(const char *Path);         /* a DOS program, or a Windows one through HX */
 void OpenOffice(const char *Path);          /* an Apex Office 97 document (or NULL: which program is in Tag) */
 BOOL OfficeInstalled(void);

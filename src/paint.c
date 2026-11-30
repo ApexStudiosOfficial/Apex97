@@ -30,13 +30,13 @@ static MENUITEM PtHelp[] = { { "&About Paint", PT_ABOUT, -1 }, { NULL } };
 static MENU PtMenu[] = { { "&File", PtFile }, { "&Image", PtImage }, { "&Help", PtHelp }, { NULL } };
 
 #define TOOLW 52
-static RECT Canvas(WIN *w) { return MkRect(w->Client.x + TOOLW + 8, w->Client.y + 6, P(w)->W, P(w)->H); }
-static RECT Well(WIN *w) { return MkRect(w->Client.x + TOOLW + 2, w->Client.y, w->Client.w - TOOLW - 2, w->Client.h - 48); }
-static RECT ToolRect(WIN *w, int t) { return MkRect(w->Client.x + 3 + (t % 2) * 24, w->Client.y + 4 + (t / 2) * 24, 23, 23); }
-static RECT SwatchRect(WIN *w, int i) { return MkRect(w->Client.x + 40 + (i % 14) * 17, w->Client.y + w->Client.h - 40 + (i / 14) * 17, 16, 16); }
+RECT Canvas(WIN *w) { return MkRect(w->Client.x + TOOLW + 8, w->Client.y + 6, P(w)->W, P(w)->H); }
+RECT Well(WIN *w) { return MkRect(w->Client.x + TOOLW + 2, w->Client.y, w->Client.w - TOOLW - 2, w->Client.h - 48); }
+RECT ToolRect(WIN *w, int t) { return MkRect(w->Client.x + 3 + (t % 2) * 24, w->Client.y + 4 + (t / 2) * 24, 23, 23); }
+RECT SwatchRect(WIN *w, int i) { return MkRect(w->Client.x + 40 + (i % 14) * 17, w->Client.y + w->Client.h - 40 + (i / 14) * 17, 16, 16); }
 
 /* ------------------------------------------------------------------ drawing on the picture */
-static void Dot(WIN *w, int x, int y, BYTE c, int Size)
+void Dot(WIN *w, int x, int y, BYTE c, int Size)
 {
     PAINTDOC FAR *p = P(w);
     int i, j;
@@ -47,7 +47,7 @@ static void Dot(WIN *w, int x, int y, BYTE c, int Size)
         }
 }
 
-static void PLine(WIN *w, int x0, int y0, int x1, int y1, BYTE c, int Size)
+void PLine(WIN *w, int x0, int y0, int x1, int y1, BYTE c, int Size)
 {
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
     for (;;) {
@@ -60,7 +60,7 @@ static void PLine(WIN *w, int x0, int y0, int x1, int y1, BYTE c, int Size)
     }
 }
 
-static void PRect(WIN *w, int x0, int y0, int x1, int y1, BYTE c, BOOL Filled, BYTE Fill)
+void PRect(WIN *w, int x0, int y0, int x1, int y1, BYTE c, BOOL Filled, BYTE Fill)
 {
     int t;
     if (x0 > x1) { t = x0; x0 = x1; x1 = t; }
@@ -70,7 +70,7 @@ static void PRect(WIN *w, int x0, int y0, int x1, int y1, BYTE c, BOOL Filled, B
     PLine(w, x0, y0, x0, y1, c, 1); PLine(w, x1, y0, x1, y1, c, 1);
 }
 
-static void PEllipse(WIN *w, int x0, int y0, int x1, int y1, BYTE c)
+void PEllipse(WIN *w, int x0, int y0, int x1, int y1, BYTE c)
 {
     long a = abs(x1 - x0) / 2, b = abs(y1 - y0) / 2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, t;
     int px, py, lx = 0, ly = -1;
@@ -91,7 +91,7 @@ static void PEllipse(WIN *w, int x0, int y0, int x1, int y1, BYTE c)
     }
 }
 
-static void PFill(WIN *w, int x, int y, BYTE c)
+void PFill(WIN *w, int x, int y, BYTE c)
 {
     PAINTDOC FAR *p = P(w);
     static int stack[1500][2];
@@ -122,7 +122,7 @@ static void PFill(WIN *w, int x, int y, BYTE c)
 }
 
 /* ------------------------------------------------------------------ the window */
-static void ToolIcon(RECT r, int t)
+void ToolIcon(RECT r, int t)
 {
     int x = r.x + 4, y = r.y + 4, i;
     switch (t) {
@@ -138,7 +138,7 @@ static void ToolIcon(RECT r, int t)
     }
 }
 
-static void PtPaint(WIN *w)
+void PtPaint(WIN *w)
 {
     PAINTDOC FAR *p = P(w);
     RECT c = Canvas(w), well = Well(w);
@@ -181,7 +181,7 @@ static void PtPaint(WIN *w)
     for (i = 0; i < 28; i++) { RECT r = SwatchRect(w, i); FillRect(r.x, r.y, r.w, r.h, Colors[i]); Bevel1(r.x - 1, r.y - 1, r.w + 2, r.h + 2, TRUE); }
 }
 
-static void Changed(WIN *w, int x0, int y0, int x1, int y1)
+void PtChanged(WIN *w, int x0, int y0, int x1, int y1)
 {
     RECT c = Canvas(w);
     int t;
@@ -190,7 +190,7 @@ static void Changed(WIN *w, int x0, int y0, int x1, int y1)
     Invalidate(MkRect(c.x + x0 - 8, c.y + y0 - 8, x1 - x0 + 17, y1 - y0 + 17));
 }
 
-static void PtMouse(WIN *w, int Ev, int x, int y)
+void PtMouse(WIN *w, int Ev, int x, int y)
 {
     PAINTDOC FAR *p = P(w);
     RECT c = Canvas(w);
@@ -216,7 +216,7 @@ static void PtMouse(WIN *w, int Ev, int x, int y)
         case T_ERASER: Dot(w, cx, cy, p->Bg, 7); break;
         }
         p->Down = TRUE; p->Dirty = TRUE;
-        Changed(w, cx, cy, cx, cy);
+        PtChanged(w, cx, cy, cx, cy);
         return;
     }
     if (!p->Down) return;
@@ -228,12 +228,12 @@ static void PtMouse(WIN *w, int Ev, int x, int y)
     if (Ev == M_DRAG) {
         if (p->Tool == T_PENCIL || p->Tool == T_BRUSH || p->Tool == T_ERASER) {
             PLine(w, p->LastX, p->LastY, cx, cy, p->Tool == T_ERASER ? p->Bg : col, p->Tool == T_PENCIL ? 1 : p->Tool == T_BRUSH ? 3 : 7);
-            Changed(w, p->LastX, p->LastY, cx, cy);
+            PtChanged(w, p->LastX, p->LastY, cx, cy);
             p->LastX = cx; p->LastY = cy;
         } else {
-            Changed(w, p->X0, p->Y0, p->X1, p->Y1);
+            PtChanged(w, p->X0, p->Y0, p->X1, p->Y1);
             p->X1 = cx; p->Y1 = cy;
-            Changed(w, p->X0, p->Y0, p->X1, p->Y1);
+            PtChanged(w, p->X0, p->Y0, p->X1, p->Y1);
         }
     }
     if (Ev == M_UP) {
@@ -244,8 +244,8 @@ static void PtMouse(WIN *w, int Ev, int x, int y)
         case T_FRECT: PRect(w, p->X0, p->Y0, cx, cy, col, TRUE, p->Btn == 2 ? p->Fg : p->Bg); break;
         case T_ELLIPSE: PEllipse(w, p->X0, p->Y0, cx, cy, col); break;
         }
-        Changed(w, p->X0, p->Y0, cx, cy);
-        Changed(w, p->X0, p->Y0, p->X1, p->Y1);
+        PtChanged(w, p->X0, p->Y0, cx, cy);
+        PtChanged(w, p->X0, p->Y0, p->X1, p->Y1);
     }
 }
 
@@ -254,7 +254,7 @@ static void PtMouse(WIN *w, int Ev, int x, int y)
 typedef struct { WORD Type; DWORD Size; WORD R1, R2; DWORD Off; DWORD HSize; long W, H; WORD Planes, Bpp; DWORD Comp, ImgSize; long XR, YR; DWORD Used, Imp; } BMPHDR;
 #pragma pack()
 
-static void SetTitle(WIN *w)
+void PtSetTitle(WIN *w)
 {
     char t[64], p[96];
     _fstrcpy(p, P(w)->Path);
@@ -262,7 +262,7 @@ static void SetTitle(WIN *w)
     WinSetTitle(w, t);
 }
 
-static BOOL SaveBmp(WIN *w, const char *Path)
+BOOL SaveBmp(WIN *w, const char *Path)
 {
     PAINTDOC FAR *p = P(w);
     FILE *f = fopen(Path, "wb");
@@ -289,7 +289,7 @@ static BOOL SaveBmp(WIN *w, const char *Path)
     return TRUE;
 }
 
-static BOOL LoadBmp(WIN *w, const char *Path)
+BOOL LoadBmp(WIN *w, const char *Path)
 {
     PAINTDOC FAR *p = P(w);
     FILE *f = fopen(Path, "rb");
@@ -326,7 +326,7 @@ static BOOL LoadBmp(WIN *w, const char *Path)
     return TRUE;
 }
 
-static BOOL Save(WIN *w, BOOL As)
+BOOL PtSave(WIN *w, BOOL As)
 {
     PAINTDOC FAR *p = P(w);
     char path[96];
@@ -338,40 +338,40 @@ static BOOL Save(WIN *w, BOOL As)
     if (!SaveBmp(w, path)) { MessageBox(w, "Paint", "The picture couldn't be saved.", ICO_ERROR, MB_OK); return FALSE; }
     _fstrcpy(p->Path, path);
     p->Dirty = FALSE;
-    SetTitle(w);
+    PtSetTitle(w);
     RecentAdd(path);
     return TRUE;
 }
 
-static BOOL AskSave(WIN *w)
+BOOL PtAskSave(WIN *w)
 {
     int r;
     if (!P(w)->Dirty) return TRUE;
     r = MessageBox(w, "Paint", "Save changes to this picture?", ICO_WARN, MB_YESNOCANCEL);
     if (r == ID_CANCEL) return FALSE;
-    if (r == ID_YES) return Save(w, FALSE);
+    if (r == ID_YES) return PtSave(w, FALSE);
     return TRUE;
 }
 
-static void PtCommand(WIN *w, int Id)
+void PtCommand(WIN *w, int Id)
 {
     PAINTDOC FAR *p = P(w);
     char path[96];
     long i;
     int x, y;
     switch (Id) {
-    case PT_NEW: if (AskSave(w)) { p->W = CW; p->H = CH; _fmemset(p->Pix, C_WHITE, (size_t)CW * CH); p->Path[0] = 0; p->Dirty = FALSE; SetTitle(w); Invalidate(w->Client); } break;
+    case PT_NEW: if (PtAskSave(w)) { p->W = CW; p->H = CH; _fmemset(p->Pix, C_WHITE, (size_t)CW * CH); p->Path[0] = 0; p->Dirty = FALSE; PtSetTitle(w); Invalidate(w->Client); } break;
     case PT_OPEN:
-        if (!AskSave(w)) break;
+        if (!PtAskSave(w)) break;
         sprintf(path, "%s\\", MyDocs);
         if (FileDialog(w, FALSE, "Open", "*.BMP", path)) {
-            if (LoadBmp(w, path)) { _fstrcpy(p->Path, path); p->Dirty = FALSE; SetTitle(w); RecentAdd(path); }
+            if (LoadBmp(w, path)) { _fstrcpy(p->Path, path); p->Dirty = FALSE; PtSetTitle(w); RecentAdd(path); }
             else MessageBox(w, "Paint", "Paint can't read this file. It can open 4, 8 and 24-bit uncompressed BMP pictures.", ICO_ERROR, MB_OK);
             Invalidate(w->Client);
         }
         break;
-    case PT_SAVE: Save(w, FALSE); break;
-    case PT_SAVEAS: Save(w, TRUE); break;
+    case PT_SAVE: PtSave(w, FALSE); break;
+    case PT_SAVEAS: PtSave(w, TRUE); break;
     case PT_EXIT: WinClose(w); break;
     case PT_CLEAR: _fmemset(p->Pix, p->Bg, (size_t)p->W * p->H); p->Dirty = TRUE; Invalidate(w->Client); break;
     case PT_INVERT: for (i = 0; i < (long)p->W * p->H; i++) { BYTE c = p->Pix[i]; p->Pix[i] = c < 16 ? (BYTE)(15 - c) : c < C_GREYS ? (BYTE)(C_CUBE + 215 - (c - C_CUBE)) : (BYTE)(C_GREYS + 21 - (c - C_GREYS)); } p->Dirty = TRUE; Invalidate(w->Client); break;
@@ -381,8 +381,8 @@ static void PtCommand(WIN *w, int Id)
     }
 }
 
-static BOOL PtClose(WIN *w) { return AskSave(w); }
-static void PtDestroy(WIN *w) { _ffree(P(w)->Pix); _ffree(w->Data); }
+BOOL PtClose(WIN *w) { return PtAskSave(w); }
+void PtDestroy(WIN *w) { _ffree(P(w)->Pix); _ffree(w->Data); }
 
 void OpenPaint(const char *Path)
 {
@@ -391,6 +391,7 @@ void OpenPaint(const char *Path)
     if (!w) return;
     p = (PAINTDOC FAR *)_fmalloc(sizeof(PAINTDOC));
     if (p) { _fmemset(p, 0, sizeof(PAINTDOC)); p->Pix = (BYTE FAR *)_fmalloc((size_t)CW * CH); }
+    if (p && !p->Pix) { OffFree(); p->Pix = (BYTE FAR *)_fmalloc((size_t)CW * CH); }     /* (the drawing strip gives way: it comes back smaller) */
     if (!p || !p->Pix) { if (p) _ffree(p); free(w); MessageBox(NULL, "Paint", "There isn't enough memory to start Paint.\n\nClose some windows and try again.", ICO_ERROR, MB_OK); return; }
     w->Data = p;
     p->W = CW; p->H = CH; p->Fg = C_BLACK; p->Bg = C_WHITE; p->Tool = T_PENCIL;
@@ -404,6 +405,6 @@ void OpenPaint(const char *Path)
         if (LoadBmp(w, Path)) _fstrncpy(p->Path, Path, 95);
         else MessageBox(NULL, "Paint", "Paint can't read this file.", ICO_ERROR, MB_OK);
     }
-    SetTitle(w);
+    PtSetTitle(w);
     WinShow(w);
 }

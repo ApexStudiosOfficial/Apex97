@@ -64,10 +64,10 @@ typedef struct {
 static WIN *MailWin;
 
 /* ------------------------------------------------------------------ dates */
-static int DaysIn(int y, int m) { static const int d[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }; return m == 2 && ((y % 4 == 0 && y % 100) || y % 400 == 0) ? 29 : d[m - 1]; }
-static int Weekday(int y, int m, int d) { static const int t[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }; if (m < 3) y--; return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7; }
-static long Today(void) { struct dosdate_t d; _dos_getdate(&d); return d.year * 10000L + d.month * 100 + d.day; }
-static long AddDays(long Day, int n)
+int DaysIn(int y, int m) { static const int d[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }; return m == 2 && ((y % 4 == 0 && y % 100) || y % 400 == 0) ? 29 : d[m - 1]; }
+int Weekday(int y, int m, int d) { static const int t[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }; if (m < 3) y--; return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7; }
+long Today(void) { struct dosdate_t d; _dos_getdate(&d); return d.year * 10000L + d.month * 100 + d.day; }
+long AddDays(long Day, int n)
 {
     int y = (int)(Day / 10000), m = (int)(Day / 100 % 100), d = (int)(Day % 100);
     while (n > 0) { if (++d > DaysIn(y, m)) { d = 1; if (++m > 12) { m = 1; y++; } } n--; }
@@ -76,25 +76,25 @@ static long AddDays(long Day, int n)
 }
 static const char *MonthNames[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
 static const char *DayNames[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
-static void DayText(long Day, char *Out)
+void DayText(long Day, char *Out)
 {
     int y = (int)(Day / 10000), m = (int)(Day / 100 % 100), d = (int)(Day % 100);
     sprintf(Out, "%s, %s %d, %d", DayNames[Weekday(y, m, d)], MonthNames[m - 1], d, y);
 }
-static void TimeText(int Mins, char *Out) { int h = Mins / 60 % 12; sprintf(Out, "%d:%02d %s", h ? h : 12, Mins % 60, Mins < 720 ? "AM" : "PM"); }
-static void Stamp(char *Out) { struct dosdate_t d; struct dostime_t t; _dos_getdate(&d); _dos_gettime(&t); sprintf(Out, "%04d%02d%02d%02d%02d%02d", d.year, d.month, d.day, t.hour, t.minute, t.second); }
+void TimeText(int Mins, char *Out) { int h = Mins / 60 % 12; sprintf(Out, "%d:%02d %s", h ? h : 12, Mins % 60, Mins < 720 ? "AM" : "PM"); }
+void Stamp(char *Out) { struct dosdate_t d; struct dostime_t t; _dos_getdate(&d); _dos_gettime(&t); sprintf(Out, "%04d%02d%02d%02d%02d%02d", d.year, d.month, d.day, t.hour, t.minute, t.second); }
 
 /* ------------------------------------------------------------------ the mailboxes */
-static void BoxName(const char *User, char *Out)        /* a person's name as a folder name: 8 letters and figures */
+void BoxName(const char *User, char *Out)        /* a person's name as a folder name: 8 letters and figures */
 {
     int k = 0;
     for (; *User && k < 8; User++) if (isalnum((BYTE)*User)) Out[k++] = (char)toupper((BYTE)*User);
     if (!k) { strcpy(Out, "GUEST"); return; }
     Out[k] = 0;
 }
-static void BoxDir(const char *User, char *Out) { char b[10]; BoxName(User, b); sprintf(Out, "%s\\MAIL\\%s", OfficeDir, b); }
+void BoxDir(const char *User, char *Out) { char b[10]; BoxName(User, b); sprintf(Out, "%s\\MAIL\\%s", OfficeDir, b); }
 
-static void MakeBox(const char *Dir)
+void MakeBox(const char *Dir)
 {
     char p[96];
     int i;
@@ -104,7 +104,7 @@ static void MakeBox(const char *Dir)
 }
 
 /* the people who log on here (USERS.INI), and anyone who already has a mailbox */
-static int KnownUsers(char Names[][24], int Max)
+int KnownUsers(char Names[][24], int Max)
 {
     char p[96], line[80];
     FILE *f;
@@ -131,7 +131,7 @@ static int KnownUsers(char Names[][24], int Max)
     return n;
 }
 
-static BOOL WriteMsg(const char *Dir, const char *From, const char *To, const char *Subject, const char FAR *Body, unsigned Len, BOOL Read)
+BOOL WriteMsg(const char *Dir, const char *From, const char *To, const char *Subject, const char FAR *Body, unsigned Len, BOOL Read)
 {
     char p[96], date[40], t[12], st[16];
     FILE *f;
@@ -147,7 +147,7 @@ static BOOL WriteMsg(const char *Dir, const char *From, const char *To, const ch
     return TRUE;
 }
 
-static void Welcome(const char *Dir)
+void Welcome(const char *Dir)
 {
     static const char body[] =
         "Welcome to Apex Mail, part of Apex Office 97.\n\n"
@@ -160,7 +160,7 @@ static void Welcome(const char *Dir)
     WriteMsg(Dir, "Apex Office", UserName[0] ? UserName : "You", "Welcome to Apex Mail!", body, sizeof(body) - 1, FALSE);
 }
 
-static void LoadFolder(MAIL FAR *m)
+void LoadFolder(MAIL FAR *m)
 {
     char p[96], line[100];
     struct find_t ff;
@@ -196,10 +196,10 @@ static void LoadFolder(MAIL FAR *m)
     if (m->SelM < 0 && m->NM) m->SelM = 0;
 }
 
-static void MsgPath(MAIL FAR *m, int k, char *Out) { char f[13]; _fstrcpy(f, m->M[k].File); sprintf(Out, "%s\\%s\\%s", m->Dir, FolderDirs[m->Folder], f); }
+void MsgPath(MAIL FAR *m, int k, char *Out) { char f[13]; _fstrcpy(f, m->M[k].File); sprintf(Out, "%s\\%s\\%s", m->Dir, FolderDirs[m->Folder], f); }
 
 /* the message's text (after its header) into Buf */
-static unsigned ReadBody(const char *Path, char FAR *Buf, unsigned Max, BOOL MarkRead)
+unsigned ReadBody(const char *Path, char FAR *Buf, unsigned Max, BOOL MarkRead)
 {
     FILE *f = fopen(Path, MarkRead ? "r+b" : "rb");
     char line[100];
@@ -220,9 +220,9 @@ static unsigned ReadBody(const char *Path, char FAR *Buf, unsigned Max, BOOL Mar
 }
 
 /* ------------------------------------------------------------------ the calendar, contacts and tasks: files */
-static void DataPath(MAIL FAR *m, const char *Name, char *Out) { char d[80]; _fstrcpy(d, m->Dir); sprintf(Out, "%s\\%s", d, Name); }
+void DataPath(MAIL FAR *m, const char *Name, char *Out) { char d[80]; _fstrcpy(d, m->Dir); sprintf(Out, "%s\\%s", d, Name); }
 
-static void LoadData(MAIL FAR *m)
+void LoadData(MAIL FAR *m)
 {
     char p[96], line[200];
     FILE *f;
@@ -271,7 +271,7 @@ static void LoadData(MAIL FAR *m)
     }
 }
 
-static void SaveData(MAIL FAR *m)
+void SaveData(MAIL FAR *m)
 {
     char p[96], s[200];
     FILE *f;
@@ -308,9 +308,9 @@ static MENUITEM RwFile[] = { { "&Print...", MW_PRINT, -1 }, { "&Delete", MW_DELE
 static MENUITEM RwCompose[] = { { "&Reply", MW_REPLY, -1 }, { "Reply to &All", MW_REPLYALL, -1 }, { "For&ward", MW_FORWARD, -1 }, { NULL } };
 static MENU RwMenu[] = { { "&File", RwFile }, { "&Compose", RwCompose }, { NULL } };
 
-static RECT BodyRect(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x + 8, d.y + 88, d.w - 16, d.h - 96); }
+RECT BodyRect(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x + 8, d.y + 88, d.w - 16, d.h - 96); }
 
-static void MwPaint(WIN *w, RECT d)
+void MwPaint(WIN *w, RECT d)
 {
     MSGWIN FAR *mw = MW(w);
     RECT b = BodyRect(w);
@@ -327,7 +327,7 @@ static void MwPaint(WIN *w, RECT d)
     TbxPaint(&mw->Body, b, w == Active);
 }
 
-static void MwMouse(WIN *w, int Ev, int x, int y)
+void MwMouse(WIN *w, int Ev, int x, int y)
 {
     MSGWIN FAR *mw = MW(w);
     RECT d = OfDoc(w), b = BodyRect(w);
@@ -340,10 +340,10 @@ static void MwMouse(WIN *w, int Ev, int x, int y)
     }
 }
 
-static void SendMail(WIN *w);
-static void MwCommand(WIN *w, int Id);
-static void Select(WIN *w, int k);
-static BOOL MwKey(WIN *w, int k)
+void SendMail(WIN *w);
+void MwCommand(WIN *w, int Id);
+void Select(WIN *w, int k);
+BOOL MwKey(WIN *w, int k)
 {
     MSGWIN FAR *mw = MW(w);
     if ((k & 0xFF) == 10 && (KeyShift() & SHIFT_CTRL) && mw->Compose) { SendMail(w); return TRUE; }     /* Ctrl+Enter */
@@ -360,13 +360,13 @@ static BOOL MwKey(WIN *w, int k)
     return FALSE;
 }
 
-static void MwTimer(WIN *w)
+void MwTimer(WIN *w)
 {
     BOOL on = ((Ticks() / 9) & 1) == 0;
     if (on != TbxCaretOn && w == Active && w->Focus < 0) { TbxCaretOn = on; Invalidate(BodyRect(w)); }
 }
 
-static BOOL MwClose(WIN *w)
+BOOL MwClose(WIN *w)
 {
     MSGWIN FAR *mw = MW(w);
     if (mw->Compose && (mw->Dirty || mw->Body.Len)) {
@@ -375,9 +375,9 @@ static BOOL MwClose(WIN *w)
     }
     return TRUE;
 }
-static void MwDestroy(WIN *w) { MSGWIN FAR *mw = MW(w); TbxFree(&mw->Body); _ffree(mw); w->Data = NULL; }
+void MwDestroy(WIN *w) { MSGWIN FAR *mw = MW(w); TbxFree(&mw->Body); _ffree(mw); w->Data = NULL; }
 
-static WIN *OpenMsgWin(BOOL Compose, const char *To, const char *Subject, const char FAR *Body, const char *From, const char *Date)
+WIN *OpenMsgWin(BOOL Compose, const char *To, const char *Subject, const char FAR *Body, const char *From, const char *Date)
 {
     MSGWIN FAR *mw = (MSGWIN FAR *)OAlloc(sizeof(MSGWIN));
     WIN *w;
@@ -418,7 +418,7 @@ static WIN *OpenMsgWin(BOOL Compose, const char *To, const char *Subject, const 
     return w;
 }
 
-static void Deliver(WIN *w, const char *ToList, const char *Cc, const char *Subject, const char FAR *Body, unsigned Len)
+void Deliver(WIN *w, const char *ToList, const char *Cc, const char *Subject, const char FAR *Body, unsigned Len)
 {
     static char names[20][24];
     char all[200], *p, me[10], dir[96], bad[160] = "";
@@ -461,7 +461,7 @@ static void Deliver(WIN *w, const char *ToList, const char *Cc, const char *Subj
     (void)w;
 }
 
-static void SendMail(WIN *w)
+void SendMail(WIN *w)
 {
     MSGWIN FAR *mw = MW(w);
     CTRL *to = FindCtrl(w, MW_TO), *cc = FindCtrl(w, MW_CC), *sj = FindCtrl(w, MW_SUBJ);
@@ -474,7 +474,7 @@ static void SendMail(WIN *w)
 
 /* the Address Book: pick people */
 static char PickedNames[160];
-static void AbCmd(WIN *w, int Id)
+void AbCmd(WIN *w, int Id)
 {
     CTRL *l = FindCtrl(w, 10);
     if ((Id == 11 || Id == 10 + 10000) && l && l->Value >= 0 && l->Items) {
@@ -487,7 +487,7 @@ static void AbCmd(WIN *w, int Id)
         w->Result = Id; WinDestroy(w);
     }
 }
-static BOOL AddressBook(WIN *Owner, char *Out, int Max)
+BOOL AddressBook(WIN *Owner, char *Out, int Max)
 {
     static char names[20][24];
     static const char *items[20];
@@ -512,7 +512,7 @@ static BOOL AddressBook(WIN *Owner, char *Out, int Max)
     return TRUE;
 }
 
-static void Reply(WIN *From, int How, const char *Sender, const char *To, const char *Subject, const char FAR *Body, const char *Date)
+void Reply(WIN *From, int How, const char *Sender, const char *To, const char *Subject, const char FAR *Body, const char *Date)
 {
     char FAR *quoted = (char FAR *)OAlloc(6100);
     char subj[80], to[100];
@@ -532,7 +532,7 @@ static void Reply(WIN *From, int How, const char *Sender, const char *To, const 
     (void)From;
 }
 
-static void MwCommand(WIN *w, int Id)
+void MwCommand(WIN *w, int Id)
 {
     MSGWIN FAR *mw = MW(w);
     CTRL *to = FindCtrl(w, MW_TO), *sj = FindCtrl(w, MW_SUBJ);
@@ -553,9 +553,9 @@ static void MwCommand(WIN *w, int Id)
 }
 
 /* ------------------------------------------------------------------ the main window: painting */
-static RECT Content(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x + BARW, d.y + BANNERH, d.w - BARW, d.h - BANNERH); }
+RECT Content(WIN *w) { RECT d = OfDoc(w); return MkRect(d.x + BARW, d.y + BANNERH, d.w - BARW, d.h - BANNERH); }
 
-static void PaintBar(WIN *w, RECT d)
+void PaintBar(WIN *w, RECT d)
 {
     MAIL FAR *m = ML(w);
     int i;
@@ -574,7 +574,7 @@ static void PaintBar(WIN *w, RECT d)
     VLine(d.x + BARW - 1, d.y, d.h, C_BLACK);
 }
 
-static void Banner(WIN *w, RECT d)
+void Banner(WIN *w, RECT d)
 {
     MAIL FAR *m = ML(w);
     char s[60];
@@ -591,9 +591,9 @@ static void Banner(WIN *w, RECT d)
     if (m->Folder != F_CALENDAR) DrawPic(&Icon16[FolderIcons[m->Folder]], b.x + b.w - 8 - 16 - 160, b.y + 7);
 }
 
-static int ListRows(WIN *w) { MAIL FAR *m = ML(w); RECT c = Content(w); int h = m->Preview ? c.h / 2 : c.h; return MAX(1, (h - 20) / 18); }
+int ListRows(WIN *w) { MAIL FAR *m = ML(w); RECT c = Content(w); int h = m->Preview ? c.h / 2 : c.h; return MAX(1, (h - 20) / 18); }
 
-static void PaintMessages(WIN *w, RECT c)
+void PaintMessages(WIN *w, RECT c)
 {
     MAIL FAR *m = ML(w);
     int i, y, lh = m->Preview ? c.h / 2 : c.h;
@@ -631,9 +631,9 @@ static void PaintMessages(WIN *w, RECT c)
     }
 }
 
-static RECT MonthRect(RECT c) { return MkRect(c.x + c.w - 190, c.y + 6, 180, 150); }
+RECT MonthRect(RECT c) { return MkRect(c.x + c.w - 190, c.y + 6, 180, 150); }
 
-static void PaintCalendar(WIN *w, RECT c)
+void PaintCalendar(WIN *w, RECT c)
 {
     MAIL FAR *m = ML(w);
     int slot, y, i, day = (int)(m->Day % 100), mon = (int)(m->Day / 100 % 100), yr = (int)(m->Day / 10000);
@@ -709,14 +709,14 @@ static void PaintCalendar(WIN *w, RECT c)
     }
 }
 
-static void CardRect(WIN *w, int k, RECT *r)
+void CardRect(WIN *w, int k, RECT *r)
 {
     RECT c = Content(w);
     int cols = MAX(1, (c.w - 8) / 200);
     *r = MkRect(c.x + 8 + (k % cols) * 200, c.y + 8 + (k / cols) * 96, 190, 88);
 }
 
-static void PaintContacts(WIN *w, RECT c)
+void PaintContacts(WIN *w, RECT c)
 {
     MAIL FAR *m = ML(w);
     int i;
@@ -738,7 +738,7 @@ static void PaintContacts(WIN *w, RECT c)
     }
 }
 
-static void PaintTasks(WIN *w, RECT c)
+void PaintTasks(WIN *w, RECT c)
 {
     MAIL FAR *m = ML(w);
     int i, y;
@@ -770,7 +770,7 @@ static void PaintTasks(WIN *w, RECT c)
     }
 }
 
-static void MainPaint(WIN *w, RECT d)
+void MainPaint(WIN *w, RECT d)
 {
     MAIL FAR *m = ML(w);
     RECT c = Content(w);
@@ -787,14 +787,14 @@ static void MainPaint(WIN *w, RECT d)
 /* ------------------------------------------------------------------ the dialogs: appointment, contact, task */
 static char DlgF[5][64];
 static int DlgV[2];
-static void DlgCmd(WIN *w, int Id)
+void DlgCmd(WIN *w, int Id)
 {
     int i;
     for (i = 0; i < 5; i++) { CTRL *c = FindCtrl(w, 10 + i); if (c && c->Type == CT_EDIT) strncpy(DlgF[i], c->Buf, 63); }
     for (i = 0; i < 2; i++) { CTRL *c = FindCtrl(w, 20 + i); if (c && c->Value >= 0) DlgV[i] = c->Value; }
     if (Id == ID_OK || Id == ID_CANCEL) { w->Result = Id; WinDestroy(w); }
 }
-static WIN *Dlg(WIN *Owner, const char *Title, int H)
+WIN *Dlg(WIN *Owner, const char *Title, int H)
 {
     WIN *w = WinCreate(Title, -1, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + H, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     if (!w) return NULL;
@@ -802,14 +802,14 @@ static WIN *Dlg(WIN *Owner, const char *Title, int H)
     w->Owner = Owner; w->Command = DlgCmd;
     return w;
 }
-static void DlgField(WIN *w, int k, int y, const char *Label, const char *Value)
+void DlgField(WIN *w, int k, int y, const char *Label, const char *Value)
 {
     AddCtrl(w, CT_LABEL, 0, 12, y + 4, 80, 16, Label);
     AddCtrl(w, CT_EDIT, 10 + k, 96, y, 270, 22, Value);
     strncpy(DlgF[k], Value, 63);
 }
 
-static void EditAppt(WIN *w, int Index, int StartMins)
+void EditAppt(WIN *w, int Index, int StartMins)
 {
     MAIL FAR *m = ML(w);
     static const char *times[24], *durs[] = { "30 minutes", "1 hour", "1.5 hours", "2 hours", "3 hours", "4 hours", "All day (8 hours)" };
@@ -842,7 +842,7 @@ static void EditAppt(WIN *w, int Index, int StartMins)
     OfInvalidateDoc(w);
 }
 
-static void EditContact(WIN *w, int Index)
+void EditContact(WIN *w, int Index)
 {
     MAIL FAR *m = ML(w);
     WIN *dw;
@@ -866,7 +866,7 @@ static void EditContact(WIN *w, int Index)
     OfInvalidateDoc(w);
 }
 
-static void EditTask(WIN *w, int Index)
+void EditTask(WIN *w, int Index)
 {
     MAIL FAR *m = ML(w);
     WIN *dw;
@@ -899,7 +899,7 @@ static void EditTask(WIN *w, int Index)
 }
 
 /* ------------------------------------------------------------------ the main window: commands */
-static void Select(WIN *w, int k)
+void Select(WIN *w, int k)
 {
     MAIL FAR *m = ML(w);
     char p[96];
@@ -914,7 +914,7 @@ static void Select(WIN *w, int k)
     OfInvalidateDoc(w);
 }
 
-static void SetFolder(WIN *w, int f)
+void SetFolder(WIN *w, int f)
 {
     MAIL FAR *m = ML(w);
     char t[48];
@@ -927,7 +927,7 @@ static void SetFolder(WIN *w, int f)
     OfInvalidateBars(w);
 }
 
-static void OpenSelected(WIN *w)
+void OpenSelected(WIN *w)
 {
     MAIL FAR *m = ML(w);
     char p[96], to[64], subj[64], from[24], date[24];
@@ -946,7 +946,7 @@ static void OpenSelected(WIN *w)
     OfInvalidateDoc(w);
 }
 
-static void DeleteSelected(WIN *w)
+void DeleteSelected(WIN *w)
 {
     MAIL FAR *m = ML(w);
     if (m->Folder == F_CALENDAR) { if (m->SelA >= 0 && m->SelA < m->NA) { _fmemmove(&m->A[m->SelA], &m->A[m->SelA + 1], (m->NA - m->SelA - 1) * sizeof(APPT)); m->NA--; m->SelA = -1; SaveData(m); OfInvalidateDoc(w); } return; }
@@ -972,7 +972,7 @@ static void DeleteSelected(WIN *w)
     }
 }
 
-static void MCommand(WIN *w, int Id)
+void MCommand(WIN *w, int Id)
 {
     MAIL FAR *m = ML(w);
     switch (Id) {
@@ -1027,7 +1027,7 @@ static void MCommand(WIN *w, int Id)
     }
 }
 
-static BOOL IsGrey(WIN *w, int Id)
+BOOL MlIsGrey(WIN *w, int Id)
 {
     MAIL FAR *m = ML(w);
     BOOL msgs = m->Folder == F_INBOX || m->Folder == F_SENT || m->Folder == F_DELETED;
@@ -1037,7 +1037,7 @@ static BOOL IsGrey(WIN *w, int Id)
     return FALSE;
 }
 
-static BOOL MKey(WIN *w, int k)
+BOOL MKey(WIN *w, int k)
 {
     MAIL FAR *m = ML(w);
     BYTE ch = (BYTE)(k & 0xFF);
@@ -1071,7 +1071,7 @@ static BOOL MKey(WIN *w, int k)
     return FALSE;
 }
 
-static void MMouse(WIN *w, int Ev, int x, int y)
+void MMouse(WIN *w, int Ev, int x, int y)
 {
     MAIL FAR *m = ML(w);
     RECT d = OfDoc(w), c = Content(w);
@@ -1148,13 +1148,13 @@ static void MMouse(WIN *w, int Ev, int x, int y)
     } }
 }
 
-static void MTimer(WIN *w)
+void MTimer(WIN *w)
 {
     /* new mail, every so often (someone else may have sent some: another person logged on earlier) */
     if (w->Tag++ % (18 * 30) == 0 && w->Tag > 1) { MAIL FAR *m = ML(w); if (m->Folder == F_INBOX) { int n = m->NM; LoadFolder(m); if (m->NM > n) { SoundPlay(SND_NOTIFY); OfInvalidateDoc(w); } } }
 }
 
-static void MDestroy(WIN *w)
+void MDestroy(WIN *w)
 {
     MAIL FAR *m = ML(w);
     SaveData(m);
@@ -1198,7 +1198,7 @@ void OpenMail(void)
     w->Menu = MMenu;
     WinLayout(w);
     m->F.Bar[0] = MBar; m->F.NBars = 1; m->F.Status = TRUE;
-    m->F.IsGrey = IsGrey; m->F.DocPaint = MainPaint; m->F.DocMouse = MMouse; m->F.AppTimer = MTimer;
+    m->F.IsGrey = MlIsGrey; m->F.DocPaint = MainPaint; m->F.DocMouse = MMouse; m->F.AppTimer = MTimer;
     OfInit(w, &m->F);
     w->Command = MCommand; w->Key = MKey; w->Destroy = MDestroy; w->Resized = InvalidateWin;
     w->MinW = 420; w->MinH = 300;

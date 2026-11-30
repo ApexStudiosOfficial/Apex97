@@ -14,7 +14,7 @@ char UserName[24];
 static char LName[24], LPass[32], LPass2[32];
 
 /* the check value: FNV-1a over "Apex97", the name in capitals, and the password */
-static DWORD PassHash(const char *Name, const char *Pass)
+DWORD PassHash(const char *Name, const char *Pass)
 {
     DWORD h = 2166136261UL;
     const char *s;
@@ -25,9 +25,9 @@ static DWORD PassHash(const char *Name, const char *Pass)
     return h;
 }
 
-static void UsersPath(char *p) { sprintf(p, "%s\\USERS.INI", HomeDir); }
+void UsersPath(char *p) { sprintf(p, "%s\\USERS.INI", HomeDir); }
 
-static BOOL UserFind(const char *Name, DWORD *Hash)
+BOOL UserFind(const char *Name, DWORD *Hash)
 {
     char path[96], line[80];
     FILE *f;
@@ -43,7 +43,7 @@ static BOOL UserFind(const char *Name, DWORD *Hash)
     return FALSE;
 }
 
-static void UserSave(const char *Name, DWORD Hash)
+void UserSave(const char *Name, DWORD Hash)
 {
     char path[96], line[80];
     static char keep[40][80];
@@ -67,7 +67,7 @@ static void UserSave(const char *Name, DWORD Hash)
 }
 
 /* ------------------------------------------------------------------ the boxes */
-static void LogCommand(WIN *w, int Id)
+void LogCommand(WIN *w, int Id)
 {
     if (Id == ID_OK) {
         CTRL *n = FindCtrl(w, 100), *p = FindCtrl(w, 101), *q = FindCtrl(w, 102);
@@ -78,9 +78,9 @@ static void LogCommand(WIN *w, int Id)
     }
     if (Id == ID_CANCEL) { w->Result = ID_CANCEL; WinDestroy(w); }
 }
-static BOOL LogClose(WIN *w) { w->Result = ID_CANCEL; return TRUE; }
+BOOL LogClose(WIN *w) { w->Result = ID_CANCEL; return TRUE; }
 
-static int LogBox(BOOL Confirm)
+int LogBox(BOOL Confirm)
 {
     WIN *w = WinCreate(Confirm ? "Set Apex97 Password" : "Welcome to Apex97", -1, 0, 0, 2 * FRAME + 400, 2 * FRAME + CAPTION + (Confirm ? 150 : 160),
                        WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
@@ -111,7 +111,7 @@ static int LogBox(BOOL Confirm)
     return RunModal(w);
 }
 
-static void SetUser(const char *Name);
+void SetUser(const char *Name);
 
 /* the log-on box until someone's logged on (TRUE), or Cancel (FALSE: Apex97 closes, back to APEX-DOS) */
 BOOL LogOn(BOOL AtStart)
@@ -152,7 +152,7 @@ BOOL LogOn(BOOL AtStart)
 
 /* the Start menu's "Log Off ..." follows the name */
 extern char LogOffText[40];
-static void SetUser(const char *Name)
+void SetUser(const char *Name)
 {
     strcpy(UserName, Name);
     if (Name[0]) { strcpy(Set.LastUser, Name); SettingsSave(); }

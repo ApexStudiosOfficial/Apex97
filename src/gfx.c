@@ -342,6 +342,8 @@ void GfxPalette(void)
     else if (Planar || Reduce) for (i = 0; i < 16; i++) { outp(0x3C8, i); outp(0x3C9, Base16[i][0] >> 2); outp(0x3C9, Base16[i][1] >> 2); outp(0x3C9, Base16[i][2] >> 2); }
 }
 
+void PaletteRGB(BYTE i, BYTE *r, BYTE *g, BYTE *b) { *r = PalR[i]; *g = PalG[i]; *b = PalB[i]; }
+
 BYTE NearestColor(BYTE r, BYTE g, BYTE b)
 {
     int i, best = 0;
@@ -989,6 +991,39 @@ int TextWidth(const FONT *f, const char *s) { return TextWidthN(f, s, 0x7FFF); }
 /* text: a whole line of it a row of pixels at a time (one BlitRow a row, not one a run of each letter:
    the calls cost far more than the pixels) */
 static BYTE __near TextRow[1288];
+/* Apex Plus! 97's smooth fonts: in the big ones, each empty pixel in a stair-step's corner (set pixels on
+   two sides of it, at right angles) gets a colour part-way between the text's and what's behind it, which
+   takes the jaggedness off curves and slopes. In the strip, in 256 colours (the screen's own colours are
+   at hand there to mix between); the mixes are remembered, the nearest colour being slow to find. */
+BOOL Smooth;
+static struct { BYTE Fg, Bg, Out, Ok; } MixCache[256];
+static BYTE Mix(BYTE fg, BYTE bg)
+{
+    int h = (fg * 31 + bg * 7) & 255;
+    if (!MixCache[h].Ok || MixCache[h].Fg != fg || MixCache[h].Bg != bg) {
+        MixCache[h].Fg = fg; MixCache[h].Bg = bg; MixCache[h].Ok = 1;
+        MixCache[h].Out = NearestColor((BYTE)((PalR[fg] * 2 + PalR[bg] * 3) / 5), (BYTE)((PalG[fg] * 2 + PalG[bg] * 3) / 5), (BYTE)((PalB[fg] * 2 + PalB[bg] * 3) / 5));
+    }
+    return MixCache[h].Out;
+}
+static BOOL GlyphBit(const BYTE FAR *g, int stride, int w, int h, int i, int r) { return i >= 0 && i < w && r >= 0 && r < h && (g[r * stride + (i >> 3)] & (0x80 >> (i & 7))); }
+static void SmoothGlyph(const FONT *f, BYTE ch, int cx, int y, int j, int j1, int x0, int x1, BYTE c)
+{
+    int w = f->Width[ch], stride = (w + 7) >> 3, h = f->Height, r, i;
+    const BYTE FAR *g = f->Bits + f->Offset[ch];
+    if (c >= C_ANIM) return;
+    for (r = j; r < j1; r++) {
+        BYTE FAR *d = OffBuf + (WORD)(y + r - OffR.y) * (WORD)OffR.w + (WORD)(cx - OffR.x);
+        for (i = 0; i < w; i++) {
+            BOOL l, rt, u, dn;
+            if (cx + i < x0 || cx + i >= x1 || GlyphBit(g, stride, w, h, i, r)) continue;
+            l = GlyphBit(g, stride, w, h, i - 1, r); rt = GlyphBit(g, stride, w, h, i + 1, r);
+            u = GlyphBit(g, stride, w, h, i, r - 1); dn = GlyphBit(g, stride, w, h, i, r + 1);
+            if ((l || rt) && (u || dn) && !(l && rt) && !(u && dn)) d[i] = Mix(c, d[i]);
+        }
+    }
+}
+
 void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
 {
     int len, total = 0, x0, x1, j, j1;
@@ -1026,6 +1061,7 @@ void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
                         }
                     }
                 }
+                if (Smooth && f->Height >= 16 && OffRaw && !Reduce) SmoothGlyph(f, ch, cx, y, j, j1, x0, x1, c);
             }
             cx += w;
         }
