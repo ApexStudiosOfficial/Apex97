@@ -116,6 +116,10 @@ int Drv3(WORD Width)                    /* SetMode */
     CrMask(0x03, 0x80, 0x80); CrSet(0x08, 0); CrMask(0x09, 0, 0x1F); CrSet(0x14, 0); CrSet(0x17, 0x63);   /* (sync stays off) */
     CrMulti(LineCompare, 0xFFFFFFFFUL);
     CrMulti(StartAddr, 0);
+    CrMask(0x31, 0x00, 0x30); CrMask(0x51, 0x00, 0x03);      /* the start address's high bits too (CR31, CR51) */
+    /* the whole of the card's memory shown, not just the first 256 KB over and over: VGA BIOSes leave the
+       old 256 KB wrap on (CR32 bit 6), and at 1280 x 720 the screen needs 900 KB */
+    CrMask(0x32, 0x00, 0x40);
     /* S3: no linear frame buffer (the window at A0000h, banked), memory past 256 KB on */
     CrMask(0x58, 0x00, 0x10);
     CrMask(0x31, 0x09, 0x09);
