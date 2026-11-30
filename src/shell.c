@@ -341,6 +341,11 @@ static void RunDialog(void)
             if (f.attrib & _A_SUBDIR) { OpenExplorer(up); return; }
             if (!sp) { OpenFile(up); return; }
         }
+        {   /* (a program of Apex97's own, typed without its .EXE: A:\SETUP) */
+            char exe[100];
+            sprintf(exe, "%s.EXE", up);
+            if (!sp && !strchr(strrchr(up, '\\') ? strrchr(up, '\\') : up, '.') && _dos_findfirst(exe, _A_NORMAL | _A_RDONLY | _A_ARCH, &f) == 0 && IsApexApp(exe)) { OfficeRun(exe, "/RUN"); return; }
+        }
         RunDos(cmd);
     }
 }
@@ -489,7 +494,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     SoundDone();
     CrashDone();
     strcpy(user, UserName[0] ? UserName : "-");
-    execl(Exe, Exe, "/APEX97", HomeDir, user, Arg && Arg[0] ? Arg : "/WRITE", NULL);
+    execl(Exe, Exe, "/APEX97", HomeDir, user, Arg && Arg[0] ? Arg : "/RUN", NULL);
     /* (only if DOS couldn't) */
     GfxPalette();
     Resume();

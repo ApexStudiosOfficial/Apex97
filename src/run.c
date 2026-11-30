@@ -32,6 +32,24 @@ static BOOL HxPath(char *Out)
     return access(Out, 0) == 0;
 }
 
+/* a program made for Apex97 itself (Apex Office 97's Setup, say): its folder's APEX97.APP lists it. Such a
+   program needs the computer to itself, so Apex97 hands over to it rather than stepping aside */
+BOOL IsApexApp(const char *Path)
+{
+    char p[100], line[40], *slash;
+    const char *name;
+    FILE *f;
+    BOOL yes = FALSE;
+    strncpy(p, Path, 80); p[80] = 0;
+    slash = strrchr(p, '\\');
+    name = strrchr(Path, '\\') ? strrchr(Path, '\\') + 1 : Path;
+    if (slash) strcpy(slash + 1, "APEX97.APP"); else strcpy(p, "APEX97.APP");
+    if (!(f = fopen(p, "r"))) return FALSE;
+    while (fgets(line, sizeof(line), f)) { line[strcspn(line, "\r\n ")] = 0; if (line[0] && !stricmp(line, name)) yes = TRUE; }
+    fclose(f);
+    return yes;
+}
+
 void RunProgram(const char *Path)
 {
     int kind = ProgramKind(Path);
@@ -49,13 +67,23 @@ void RunProgram(const char *Path)
         RunDos(cmd);
         return;
     }
+    if (IsApexApp(Path)) { OfficeRun(Path, "/RUN"); return; }
     RunDos(Path);
 }
 
 /* ------------------------------------------------------------------ Apex Office 97 */
 static BOOL OfficePath(char *Out)
 {
-    sprintf(Out, "C:\\APEXOFF\\OFFICE97.EXE");
+    /* where Office Setup put it: HomeDir\APEXOFF.PTH says (C:\APEXOFF unless it was changed) */
+    char p[96], d[64] = "C:\\APEXOFF";
+    FILE *f;
+    sprintf(p, "%s\\APEXOFF.PTH", HomeDir);
+    if ((f = fopen(p, "r")) != NULL) {
+        if (fgets(d, sizeof(d), f)) { char *e = d + strlen(d); while (e > d && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ')) *--e = 0; }
+        fclose(f);
+        if (!d[0]) strcpy(d, "C:\\APEXOFF");
+    }
+    sprintf(Out, "%s\\OFFICE97.EXE", d);
     return access(Out, 0) == 0;
 }
 
@@ -66,5 +94,5 @@ void OpenOffice(const char *Arg)
 {
     char exe[96];
     if (!OfficePath(exe)) { MessageBox(NULL, "Apex97", "Apex Office 97 isn't installed.\n\nRun SETUP from Apex Office 97 Disk 1 to install it.", ICO_INFO, MB_OK); return; }
-    OfficeRun(exe, Arg);
+    OfficeRun(exe, Arg && Arg[0] ? Arg : "/WRITE");
 }

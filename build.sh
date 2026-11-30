@@ -44,10 +44,13 @@ for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj 
   echo "end"
 } > $OBJ/office/office97.lnk
 wlink @$OBJ/office/office97.lnk
+# Apex Office 97 Setup (SETUP.EXE on the Office disks; OSETUP.EXE here, beside Apex97's own Setup)
+wcc $CFLAGS -fo=$OBJ/office/osetup.obj src/office/osetup.c
+wlink system dos option quiet option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
-upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/SCANDISK.EXE >/dev/null
+upx -qq --8086 --best $OUT/APEX97.EXE $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
 echo "  drivers"
 # the drivers: each one segment, like a .COM file, the header in drivers/drvhead.asm first
 wasm -q -fo=$OBJ/drvhead.obj drivers/drvhead.asm
@@ -82,4 +85,24 @@ python3 tools/mkfloppy.py $DISKS/APEX97_2.IMG --label "APEX97 2" $S/DISK2.TAG $(
 python3 tools/mkfloppy.py $DISKS/APEX97_3.IMG --label "APEX97 3" $S/DISK3.TAG $(for f in $DISK3; do echo $S/$f; done)
 cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT
 ( cd $DISKS && rm -f ../Apex97-$VERSION-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex97-$VERSION-Floppies.zip APEX97_1.IMG APEX97_2.IMG APEX97_3.IMG README.TXT )
-echo "Done: build/disks/APEX97_1.IMG, APEX97_2.IMG, APEX97_3.IMG and build/Apex97-$VERSION-Floppies.zip"
+# the Apex Office 97 disks: Setup, its backdrop and the resources on Disk 1, the program on Disk 2
+O=$OBJ/ostage && mkdir -p $O
+cp $OUT/OSETUP.EXE $O/SETUP.EXE
+cp $OUT/OSETUPBG.SYS $OUT/OFFICE.RES $OUT/OFONTS.RES $OUT/OFFICE97.EXE COPYING $O/
+cp disks/OFFICE.TXT $O/README.TXT && sed -i 's/\r*$/\r/' $O/README.TXT
+printf 'SETUP.EXE\r\n' > $O/APEX97.APP                 # (Apex97 hands the computer over to it)
+echo "Apex Office 97 Disk 1" > $O/DISK1.TAG
+echo "Apex Office 97 Disk 2" > $O/DISK2.TAG
+OD1="OFFICE.RES OFONTS.RES"
+OD2="OFFICE97.EXE"
+{
+    echo "; SETUP.INF - the Apex Office 97 files: disk,name,size"
+    echo "[files]"
+    for f in $OD1; do echo "1,$f,$(stat -c %s $O/$f)"; done
+    for f in $OD2; do echo "2,$f,$(stat -c %s $O/$f)"; done
+} | sed 's/$/\r/' > $O/SETUP.INF
+python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $O/SETUP.EXE $O/SETUP.INF $O/APEX97.APP $O/OSETUPBG.SYS $O/README.TXT $O/COPYING $(for f in $OD1; do echo $O/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEXOFF2.IMG --label "APEXOFF 2" $O/DISK2.TAG $(for f in $OD2; do echo $O/$f; done)
+cp $O/README.TXT $DISKS/OFFICE.TXT && sed -i 's/\r$//' $DISKS/OFFICE.TXT
+( cd $DISKS && rm -f ../Apex-Office-97-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Floppies.zip APEXOFF1.IMG APEXOFF2.IMG OFFICE.TXT )
+echo "Done: build/Apex97-$VERSION-Floppies.zip (APEX97_1-3.IMG) and build/Apex-Office-97-Floppies.zip (APEXOFF1-2.IMG)"
