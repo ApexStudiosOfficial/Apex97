@@ -342,10 +342,13 @@ static void MwMouse(WIN *w, int Ev, int x, int y)
 
 static void SendMail(WIN *w);
 static void MwCommand(WIN *w, int Id);
+static void Select(WIN *w, int k);
 static BOOL MwKey(WIN *w, int k)
 {
     MSGWIN FAR *mw = MW(w);
     if ((k & 0xFF) == 10 && (KeyShift() & SHIFT_CTRL) && mw->Compose) { SendMail(w); return TRUE; }     /* Ctrl+Enter */
+    if (k == K_TAB && w->Focus >= 0 && w->Ctrl[w->Focus].Id == MW_SUBJ) { w->Focus = -1; InvalidateWin(w); return TRUE; }    /* on into the message */
+    if (k == K_STAB && w->Focus < 0) { int i; for (i = 0; i < w->NCtrl; i++) if (w->Ctrl[i].Id == MW_SUBJ) w->Focus = i; InvalidateWin(w); return TRUE; }
     if (w->Focus >= 0 && w->Ctrl[w->Focus].Type == CT_EDIT) return FALSE;      /* (the To, Cc and Subject boxes) */
     if (k == K_TAB || k == K_STAB) return FALSE;
     if (TbxKey(&mw->Body, BodyRect(w), k)) { mw->Dirty = mw->Compose; Invalidate(BodyRect(w)); return TRUE; }
@@ -449,7 +452,7 @@ static void Deliver(WIN *w, const char *ToList, const char *Cc, const char *Subj
             WriteMsg(dir, "Apex Mail", UserName, us, msg, (unsigned)strlen(msg), FALSE);
         }
     }
-    if (MailWin) { LoadFolder(ML(MailWin)); InvalidateWin(MailWin); }
+    if (MailWin) { LoadFolder(ML(MailWin)); if (ML(MailWin)->NM) Select(MailWin, 0); InvalidateWin(MailWin); }
     (void)w;
 }
 
@@ -580,7 +583,7 @@ static void Banner(WIN *w, RECT d)
         sprintf(s, "%d Item%s, %d Unread", m->NM, m->NM == 1 ? "" : "s", unread);
         DrawText(&FontUi, b.x + b.w - 8 - TextWidth(&FontUi, s), b.y + 8, s, C_WHITE);
     }
-    DrawPic(&Icon16[FolderIcons[m->Folder]], b.x + b.w - 8 - 16 - 160, b.y + 7);
+    if (m->Folder != F_CALENDAR) DrawPic(&Icon16[FolderIcons[m->Folder]], b.x + b.w - 8 - 16 - 160, b.y + 7);
 }
 
 static int ListRows(WIN *w) { MAIL FAR *m = ML(w); RECT c = Content(w); int h = m->Preview ? c.h / 2 : c.h; return MAX(1, (h - 20) / 18); }
