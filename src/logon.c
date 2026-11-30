@@ -3,8 +3,8 @@
  *
  * Users are kept in USERS.INI next to APEX97.EXE, a line each: the name, then a check value worked out
  * from the name and the password (not the password itself). As on Windows 95, this keeps honest people
- * honest: it isn't security, since anyone at the computer can start APEX-DOS instead. Cancel logs on
- * without a name. A name that hasn't logged on before is offered a place in USERS.INI.
+ * honest: it isn't security, since anyone at the computer can start APEX-DOS instead. Cancel closes
+ * Apex97 and goes back to APEX-DOS. A name that hasn't logged on before is offered a place in USERS.INI.
  */
 #include "a97.h"
 #include "apps.h"
@@ -112,16 +112,17 @@ static int LogBox(BOOL Confirm)
 
 static void SetUser(const char *Name);
 
-/* the log-on box until someone's logged on (or Cancel: no name) */
-void LogOn(BOOL AtStart)
+/* the log-on box until someone's logged on (TRUE), or Cancel (FALSE: Apex97 closes, back to APEX-DOS) */
+BOOL LogOn(BOOL AtStart)
 {
     (void)AtStart;
     for (;;) {
         DWORD h;
         LName[0] = LPass[0] = 0;
-        if (LogBox(FALSE) != ID_OK || !LName[0]) { SetUser(""); return; }
+        if (LogBox(FALSE) != ID_OK) return FALSE;
+        if (!LName[0]) { MessageBox(NULL, "Welcome to Apex97", "Type a user name to log on (or Cancel to leave Apex97).", ICO_INFO, MB_OK); continue; }
         if (UserFind(LName, &h)) {
-            if (h == PassHash(LName, LPass)) { SetUser(LName); return; }
+            if (h == PassHash(LName, LPass)) { SetUser(LName); return TRUE; }
             MessageBox(NULL, "Welcome to Apex97", "The password isn't right. Type it again\n(capital and small letters count).", ICO_WARN, MB_OK);
             continue;
         }
@@ -143,7 +144,7 @@ void LogOn(BOOL AtStart)
                 UserSave(LName, PassHash(LName, LPass));
             }
             SetUser(LName);
-            return;
+            return TRUE;
         }
     }
 }

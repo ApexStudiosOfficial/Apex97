@@ -32,6 +32,9 @@ static const BYTE Patterns[8][8] = {
     {0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10, 0x00}, {0xF0, 0xF0, 0xF0, 0xF0, 0x0F, 0x0F, 0x0F, 0x0F}, {0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01},
 };
 
+/* before anyone's logged on, the desktop is just its colour: no icons, no taskbar */
+static BOOL LoggedOn = TRUE;
+
 static void DeskPaint(WIN *w)
 {
     int i;
@@ -44,7 +47,7 @@ static void DeskPaint(WIN *w)
             for (x = Clip.x; x < Clip.x + Clip.w; x++) if (row & (0x80 >> (x & 7))) PutPixel(x, y, C_BLACK);
         }
     }
-    for (i = 0; i < (int)NDESK; i++) {
+    for (i = 0; LoggedOn && i < (int)NDESK; i++) {
         RECT r = DeskIconRect(i);
         int tw = TextWidth(&FontUi, Desk[i].Name), icon = Desk[i].Icon;
         BOOL sel = i == DeskSel;
@@ -95,6 +98,7 @@ static MENUITEM IconMenu[] = { { "&Open", 911, -1, NULL, 0 }, { "-", 0, -1, NULL
 static void DeskMouse(WIN *w, int Ev, int x, int y)
 {
     int i, hit = -1;
+    if (!LoggedOn) return;
     for (i = 0; i < (int)NDESK; i++) { RECT r = DeskIconRect(i); if (RectHit(&r, x, y)) hit = i; }
     if (Ev == M_DOWN || Ev == M_RDOWN) DeskSelect(hit);
     if (Ev == M_DBL && hit >= 0) DeskOpen(hit);
@@ -103,6 +107,7 @@ static void DeskMouse(WIN *w, int Ev, int x, int y)
 
 static BOOL DeskKey(WIN *w, int k)
 {
+    if (!LoggedOn) return TRUE;
     (void)w;
     if (DeskSel < 0) return FALSE;
     if (k == K_ENTER) { DeskOpen(DeskSel); return TRUE; }
@@ -522,6 +527,26 @@ static BOOL CloseAll(void)
     return TRUE;
 }
 
+static void ShutDown(int How);
+
+/* the desktop with or without its icons and taskbar */
+static void ShowShell(BOOL On)
+{
+    LoggedOn = On;
+    TaskbarWin->Visible = On;
+    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    Flush();
+}
+
+/* the log-on box over a bare desktop; Cancel closes Apex97 (back to APEX-DOS) */
+static void LogOnOrLeave(BOOL AtStart)
+{
+    ShowShell(FALSE);
+    if (!LogOn(AtStart)) { ShutDown(2); return; }
+    ShowShell(TRUE);
+    SoundPlay(SND_START);
+}
+
 /* Log Off: everything closed, then the log-on box again */
 static void LogOff(void)
 {
@@ -530,16 +555,13 @@ static void LogOff(void)
     if (MessageBox(NULL, "Log Off Apex97", m, ICO_QUESTION, MB_YESNO) != ID_YES) return;
     if (!CloseAll()) return;
     SettingsSave();
-    SoundPlay(SND_EXIT);
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
-    Flush();
-    LogOn(FALSE);
-    SoundPlay(SND_START);
+    SoundPlayWait(SND_EXIT);
+    LogOnOrLeave(FALSE);
 }
 
 static void ShutDown(int How)
 {
-    if (How == 3) { if (CloseAll()) { SettingsSave(); Flush(); LogOn(FALSE); SoundPlay(SND_START); } return; }
+    if (How == 3) { if (CloseAll()) { SettingsSave(); SoundPlayWait(SND_EXIT); LogOnOrLeave(FALSE); } return; }
     if (!CloseAll()) return;
     CrashDone();                        /* (the last screen waits for ever, on purpose) */
     SettingsSave();
@@ -616,6 +638,7 @@ static void TaskCommand(WIN *w, int Id)
 
 static void ShellKey(int k)
 {
+    if (!LoggedOn) return;
     if ((k == 0x011B && (KeyShift() & SHIFT_CTRL))) { ShowStart(); if (OpenMenu) { OpenMenu->Hot = 0; } return; }
     if (k == K_ALTF4) ShutDownDialog();
 }
@@ -663,6 +686,7 @@ int main(int argc, char **argv)
         TaskbarWin = WinCreate("Taskbar", -1, 0, ScreenH - TASKH, ScreenW, TASKH, WS_TOPMOST | WS_NOTASK);
         TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
         WinShow(TaskbarWin);
+        if (Set.Logon) { LoggedOn = FALSE; TaskbarWin->Visible = FALSE; }      /* nothing but the colour till log-on */
         TaskTimer(TaskbarWin);
         TaskbarChanged = TaskbarRepaint;
         ShellHook = ShellKey;
@@ -670,14 +694,14 @@ int main(int argc, char **argv)
         Flush();
         PalHold = FALSE;
         GfxPalette();
-        SoundPlay(SND_START);
+        if (!Set.Logon) SoundPlay(SND_START);      /* (with a log-on, the sound comes after it) */
         CursorShow();
         if (!mouse)
             MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
     }
     CrashInit();                        /* from here on, a crash or a hang gets the blue screen */
     atexit(CrashDone);
-    if (Set.Logon) LogOn(TRUE);         /* "Welcome to Apex97": a name and password */
+    if (Set.Logon) LogOnOrLeave(TRUE);  /* "Welcome to Apex97": a name and password (Cancel: back to APEX-DOS) */
     if (Set.ShowTips) OpenWelcome();
     RunLoop(&Quit);
     SoundDone();

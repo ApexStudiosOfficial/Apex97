@@ -14,7 +14,8 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
 - **Programs**: Apex Explorer (folders, icons or details, rename, new folder, Garbage Bin), Notepad, Paint (BMP files), Calculator,
   Minesweeper, Media Player (.WAV files, streamed from the disk), Find, and the Control Panel (Display: background, colour schemes,
   640x480, 800x600, 1024x768 or 1280x720, with a 15-second "keep this setting?"; Mouse; Date/Time; Sounds; System).
-- **Log-on**: "Welcome to Apex97" asks for a user name and password (kept in `USERS.INI` as check values, not the passwords);
+- **Log-on**: "Welcome to Apex97" asks for a user name and password over a bare desktop (kept in `USERS.INI` as check values,
+  not the passwords); Cancel closes Apex97 and goes back to APEX-DOS;
   Log Off in the Start menu and the Shut Down box.
 - **Sounds**: Start, Exit, Critical Stop, Exclamation, Default Beep, Error, Notify, Asterisk, Question and Empty Garbage Bin, all
   Apex97's own; each can be changed to a .WAV in `C:\APEX97\MEDIA`, or none.
