@@ -462,7 +462,7 @@ static void UndoSave(WDOC FAR *d, int Kind, unsigned Pos, unsigned Len)
     UndoFree(d);
     d->UKind = Kind; d->UPos = Pos; d->ULen = Len;
     if (Kind != U_INSERT && Len) {
-        d->UT = (char FAR *)_fmalloc(Len); d->UA = (WORD FAR *)_fmalloc(Len * 2);
+        d->UT = (char FAR *)OAlloc(Len); d->UA = (WORD FAR *)OAlloc(Len * 2);
         if (!d->UT || !d->UA) { UndoFree(d); return; }
         _fmemcpy(d->UT, d->Text + Pos, Len); _fmemcpy(d->UA, d->Attr + Pos, Len * 2);
     }
@@ -939,7 +939,7 @@ static void WCommand(WIN *w, int Id)
     case WM_CUT: case WM_COPY:
         if (hi == lo) break;
         if (Clipboard) _ffree(Clipboard);
-        Clipboard = (char FAR *)_fmalloc(hi - lo + 1);
+        Clipboard = (char FAR *)OAlloc(hi - lo + 1);
         if (Clipboard) { _fmemcpy(Clipboard, d->Text + lo, hi - lo); ClipLen = hi - lo; }
         if (Id == WM_CUT) { DelSel(w); Changed(w); ShowCaret(w); }
         break;
@@ -1263,12 +1263,12 @@ void OpenWrite(const char *Path)
     int slot, n = 0;
     for (slot = 0; slot < 8 && Docs[slot]; slot++) ;
     if (slot >= 8) { MessageBox(NULL, "Apex Write", "Apex Write has as many documents open as it can.\n\nClose one first.", ICO_WARN, MB_OK); return; }
-    d = (WDOC FAR *)_fmalloc(sizeof(WDOC));
+    d = (WDOC FAR *)OAlloc(sizeof(WDOC));
     if (!d) goto nomem;
     _fmemset(d, 0, sizeof(WDOC));
-    d->Text = (char FAR *)_fmalloc(WMAX + 1); d->Attr = (WORD FAR *)_fmalloc((WMAX + 1) * 2);
-    d->LStart = (unsigned FAR *)_fmalloc(LMAX * 2); d->LY = (long FAR *)_fmalloc(LMAX * 4);
-    d->LH = (BYTE FAR *)_fmalloc(LMAX); d->LA = (BYTE FAR *)_fmalloc(LMAX); d->LPage = (BYTE FAR *)_fmalloc(LMAX);
+    d->Text = (char FAR *)OAlloc(WMAX + 1); d->Attr = (WORD FAR *)OAlloc((WMAX + 1) * 2);
+    d->LStart = (unsigned FAR *)OAlloc(LMAX * 2); d->LY = (long FAR *)OAlloc(LMAX * 4);
+    d->LH = (BYTE FAR *)OAlloc(LMAX); d->LA = (BYTE FAR *)OAlloc(LMAX); d->LPage = (BYTE FAR *)OAlloc(LMAX);
     if (!d->Text || !d->Attr || !d->LStart || !d->LY || !d->LH || !d->LA || !d->LPage) {
         if (d->Text) _ffree(d->Text);
         if (d->Attr) _ffree(d->Attr);

@@ -138,7 +138,7 @@ static void SetSrc(BOOK FAR *b, int s, int r, int c, const char *Src)
     }
     if (!(e = CellMake(b, s, r, c))) return;
     if (e->Src) _ffree(e->Src);
-    e->Src = (char FAR *)_fmalloc(strlen(Src) + 1);
+    e->Src = (char FAR *)OAlloc(strlen(Src) + 1);
     if (e->Src) _fstrcpy(e->Src, Src);
 }
 
@@ -427,7 +427,7 @@ static void Eval(CELL FAR *e)
         if (*P && !Err) Err = 2;
         e->Busy = 0;
         if (Err) { e->Kind = K_ERR; e->Val = Err; }
-        else if (v.t == K_TEXT) { e->Kind = K_TEXT; e->Str = (char FAR *)_fmalloc(strlen(v.s) + 1); if (e->Str) _fstrcpy(e->Str, v.s); }
+        else if (v.t == K_TEXT) { e->Kind = K_TEXT; e->Str = (char FAR *)OAlloc(strlen(v.s) + 1); if (e->Str) _fstrcpy(e->Str, v.s); }
         else { e->Kind = K_NUM; e->Val = v.n; }
         ES = save; Err = saveErr; P = saveP;
     } else {
@@ -443,7 +443,7 @@ static void Eval(CELL FAR *e)
         if (k && clean[k - 1] == '%') { clean[--k] = 0; pct = TRUE; }
         d = strtod(clean, &end);
         if (k && !*end && (isdigit((BYTE)clean[0]) || clean[0] == '-' || clean[0] == '.')) { e->Kind = K_NUM; e->Val = pct ? d / 100 : d; }
-        else { e->Kind = K_TEXT; e->Str = (char FAR *)_fmalloc(strlen(src) + 1); if (e->Str) _fstrcpy(e->Str, src[0] == '\'' ? src + 1 : src); }
+        else { e->Kind = K_TEXT; e->Str = (char FAR *)OAlloc(strlen(src) + 1); if (e->Str) _fstrcpy(e->Str, src[0] == '\'' ? src + 1 : src); }
     }
     e->Pass = Cur->Pass;
 }
@@ -818,10 +818,10 @@ static void CopySel(WIN *w, BOOL Cut)
     char s[80];
     Commit(w);
     SelBox(b, &c0, &r0, &c1, &r1);
-    if (!CellClip) CellClip = _fmalloc(400 * sizeof(*CellClip));
+    if (!CellClip) CellClip = OAlloc(400 * sizeof(*CellClip));
     if (!CellClip) return;
     if (Clipboard) _ffree(Clipboard);
-    Clipboard = (char FAR *)_fmalloc(4000); ClipLen = 0;
+    Clipboard = (char FAR *)OAlloc(4000); ClipLen = 0;
     for (r = r0; r <= r1; r++) {
         for (c = c0; c <= c1; c++) {
             CELL FAR *e = CellAt(b, b->Sheet, r, c);
@@ -943,7 +943,7 @@ static void Shift(WIN *w, BOOL Rows, int At, int n)
         if (e->Sheet != b->Sheet || !e->Src || e->Src[0] != '=') continue;
         Rewrite(e->Src, out, Rows ? RW_ROWS : RW_COLS, At, n);
         _ffree(e->Src);
-        e->Src = (char FAR *)_fmalloc(strlen(out) + 1);
+        e->Src = (char FAR *)OAlloc(strlen(out) + 1);
         if (e->Src) _fstrcpy(e->Src, out);
     }
     if (!Rows && n < 0) { int c; for (c = At; c < NCOLS; c++) b->ColW[b->Sheet][c] = c - n < NCOLS ? b->ColW[b->Sheet][c - n] : 64; }
@@ -1231,7 +1231,7 @@ static void OpenChart(WIN *bw)
         types[0] = ChartTypes[0]; types[1] = ChartTypes[1]; types[2] = ChartTypes[2];
         t = 0;
     }
-    ch = (CHART FAR *)_fmalloc(sizeof(CHART));
+    ch = (CHART FAR *)OAlloc(sizeof(CHART));
     if (!ch) return;
     /* headings in the first row of the selection: the series' names, and not charted */
     {
@@ -1364,7 +1364,7 @@ static void BCommand(WIN *w, int Id)
     case BK_SAVEAS: BSave(w, TRUE); break;
     case BK_PRINT: {
         /* the sheet as plain text: each column as wide as it shows */
-        char FAR *t = (char FAR *)_fmalloc(16000);
+        char FAR *t = (char FAR *)OAlloc(16000);
         unsigned n = 0;
         int r, c, last = -1, lastc = -1, i;
         char s[80], p[96];
@@ -1732,13 +1732,13 @@ static void BDestroy(WIN *w)
 
 void OpenBooks(const char *Path)
 {
-    BOOK FAR *b = (BOOK FAR *)_fmalloc(sizeof(BOOK));
+    BOOK FAR *b = (BOOK FAR *)OAlloc(sizeof(BOOK));
     WIN *w;
     static int at;
     if (!b) goto nomem;
     _fmemset(b, 0, sizeof(BOOK));
-    b->Grid = (WORD FAR *)_fmalloc((size_t)NSHEETS * NROWS * NCOLS * 2);
-    b->Cells = (CELL FAR *)_fmalloc(sizeof(CELL) * MAXCELLS);
+    b->Grid = (WORD FAR *)OAlloc((size_t)NSHEETS * NROWS * NCOLS * 2);
+    b->Cells = (CELL FAR *)OAlloc(sizeof(CELL) * MAXCELLS);
     if (!b->Grid || !b->Cells) { if (b->Grid) _ffree(b->Grid); if (b->Cells) _ffree(b->Cells); _ffree(b); goto nomem; }
     Clear(b);
     at = (at + 1) % 6;

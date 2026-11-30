@@ -98,6 +98,21 @@ static BOOL FontLoad(int Face, int Pt, int Style, FONT *Ft, WORD *Bytes)
     return TRUE;
 }
 
+/* the fonts in memory all let go (they load again as they're drawn): for when memory runs short */
+void OFontFlush(void)
+{
+    int i;
+    for (i = 0; i < NCACHE; i++) if (Cache[i].F.Bits) { _ffree(Cache[i].F.Bits - 772); Cache[i].F.Bits = NULL; }
+}
+
+/* memory: if there isn't enough, the fonts make room */
+void FAR *OAlloc(unsigned Size)
+{
+    void FAR *p = _fmalloc(Size);
+    if (!p) { OFontFlush(); p = _fmalloc(Size); }
+    return p;
+}
+
 FONT *OFont(int Face, int PtIndex, int Style)
 {
     int i, pt, free_ = -1, old = 0;
@@ -112,8 +127,8 @@ FONT *OFont(int Face, int PtIndex, int Style)
         if (!Cache[i].F.Bits) { if (free_ < 0) free_ = i; }
         else { bytes += Cache[i].Bytes; if (Cache[old].F.Bits == NULL || Cache[i].Used < Cache[old].Used) old = i; }
     }
-    /* keep the fonts in memory under 64 KB: the least used go first */
-    while (free_ < 0 || bytes > 64000L) {
+    /* keep the fonts in memory under 48 KB: the least used go first */
+    while (free_ < 0 || bytes > 48000L) {
         int k, lru = -1;
         for (k = 0; k < NCACHE; k++) if (Cache[k].F.Bits && (lru < 0 || Cache[k].Used < Cache[lru].Used)) lru = k;
         if (lru < 0) break;
@@ -435,7 +450,7 @@ BOOL TbxCaretOn = TRUE;
 BOOL TbxInit(TEXTBOX *t, unsigned Cap, const char FAR *Text)
 {
     memset(t, 0, sizeof(*t));
-    t->Buf = (char FAR *)_fmalloc(Cap + 1);
+    t->Buf = (char FAR *)OAlloc(Cap + 1);
     if (!t->Buf) return FALSE;
     t->Cap = Cap; t->Pt = 1; t->Scale = 1; t->Colour = C_BLACK; t->Back = C_WHITE;
     TbxSet(t, Text ? Text : "");

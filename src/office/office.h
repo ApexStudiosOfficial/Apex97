@@ -42,6 +42,8 @@ enum { FACE_SANS, FACE_SERIF, FACE_MONO, NFACES };
 extern const char *FaceNames[NFACES];
 extern const int PtSizes[NPT];
 extern const char *PtNames[NPT];
+void FAR *OAlloc(unsigned Size);        /* _fmalloc, the font cache emptied first if it must be */
+void OFontFlush(void);
 FONT *OFont(int Face, int PtIndex, int Style);          /* never NULL (FontUi if it can't load) */
 FONT *OFontPx(int Face, int Px, int Style, int *Scale); /* the nearest to Px pixels high; Scale 2 when doubled */
 int OTextWidth(int Face, int PtIndex, int Style, const char FAR *s, int n);

@@ -757,7 +757,7 @@ static void SCommand(WIN *w, int Id)
     case SM_SAVE: SSave(w, FALSE); break;
     case SM_SAVEAS: SSave(w, TRUE); break;
     case SM_PRINT: {    /* the outline, as text */
-        char FAR *t = (char FAR *)_fmalloc(14000);
+        char FAR *t = (char FAR *)OAlloc(14000);
         unsigned n = 0;
         int k;
         char p[96];
@@ -787,7 +787,7 @@ static void SCommand(WIN *w, int Id)
             SHAPE FAR *p = &s->Sh[sh->Sel - 10];
             unsigned n = (unsigned)_fstrlen(p->Text);
             if (Clipboard) _ffree(Clipboard);
-            Clipboard = (char FAR *)_fmalloc(n + 1);
+            Clipboard = (char FAR *)OAlloc(n + 1);
             if (Clipboard) { _fstrcpy(Clipboard, p->Text); ClipLen = n; }
             if (Id == SM_CUT) { _fmemmove(p, p + 1, (s->NShapes - (sh->Sel - 10) - 1) * sizeof(SHAPE)); s->NShapes--; sh->Sel = PH_NONE; Changed(w); }
         }
@@ -1075,12 +1075,12 @@ static void SDestroy(WIN *w) { SHOW FAR *sh = S(w); TbxFree(&sh->T); _ffree(sh->
 
 void OpenShow(const char *Path)
 {
-    SHOW FAR *sh = (SHOW FAR *)_fmalloc(sizeof(SHOW));
+    SHOW FAR *sh = (SHOW FAR *)OAlloc(sizeof(SHOW));
     WIN *w;
     static int at;
     if (!sh) goto nomem;
     _fmemset(sh, 0, sizeof(SHOW));
-    sh->S = (SLIDE FAR *)_fmalloc(sizeof(SLIDE) * MAXSLIDES);
+    sh->S = (SLIDE FAR *)OAlloc(sizeof(SLIDE) * MAXSLIDES);
     if (!sh->S) { _ffree(sh); goto nomem; }
     _fmemset(sh->S, 0, sizeof(SLIDE) * MAXSLIDES);
     sh->N = 1; sh->S[0].Layout = LY_TITLE; sh->Sel = PH_NONE;

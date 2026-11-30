@@ -270,13 +270,25 @@ static void RegLoad(void)
     }
 }
 
+/* the memory still to be had: DOS's, and what the heap has free */
+unsigned long OfficeFree(void)
+{
+    struct _heapinfo h;
+    unsigned dos = 0;
+    unsigned long fr = 0;
+    _dos_allocmem(0xFFFF, &dos);
+    h._pentry = NULL;
+    while (_fheapwalk(&h) == _HEAPOK) if (h._useflag == _FREEENTRY) fr += h._size;
+    return (unsigned long)dos * 16 + fr;
+}
+
 void OfficeAbout(WIN *Owner, const char *Program, int Icon)
 {
     char text[480];
     sprintf(text, "%s\nPart of Apex Office 97, version " OFFICE_VERSION "\n\n"
                   "This product is licensed to:\n    %s\n    %s\n\nProduct ID: %s\n\n"
                   "Copyright (C) 2026 Apex Studios.\nFree software under the GNU GPL.\nFree memory: %lu KB",
-            Program, RegName[0] ? RegName : "(no name)", RegOrg, OfficeProductId(), (unsigned long)_memmax() / 1024 + 0UL);
+            Program, RegName[0] ? RegName : "(no name)", RegOrg, OfficeProductId(), OfficeFree() / 1024);
     MessageBox(Owner, Program, text, Icon, MB_OK);
 }
 
@@ -304,6 +316,8 @@ static void ShellKey(int k)
 /* the icons Office shows (the rest of Apex97's stay in the file: memory is for the documents) */
 static BOOL WantIcon(int Kind, int Id)
 {
+    if (Kind == 1) return Id < 3;       /* the window fonts (not the big ones) */
+    if (Kind == 4) return Id == 0;      /* the Start button's logo (not the Start menu's banner or Setup's picture) */
     if (Kind == 3) return TRUE;         /* the small ones: menus, lists, the taskbar */
     return Id == ICO_INFO || Id == ICO_WARN || Id == ICO_ERROR || Id == ICO_QUESTION || Id == ICO_HELP || Id == ICO_KEY || Id >= ICO_WRITE;
 }
@@ -354,7 +368,7 @@ int main(int argc, char **argv)
     sprintf(path, "%s\\OFFICE.RES", OfficeDir);
     ResLoad(path);
     ApplyScheme();
-    SoundClipMax = 20000U;              /* (memory for the documents rather than long sounds) */
+    SoundClipMax = 12000U;              /* (memory for the documents rather than long sounds) */
     SoundInit();
     MouseInit();
     RegLoad();

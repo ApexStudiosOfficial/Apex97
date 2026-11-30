@@ -74,10 +74,12 @@ BOOL ResLoad(const char *Path)
         if (fread(&kind, 2, 1, f) != 1 || fread(&id, 2, 1, f) != 1 || fread(&len, 4, 1, f) != 1) break;
         next = ftell(f) + (long)len;
         switch (kind) {
-        case 1: LoadFont(f, len, id == 0 ? &FontUi : id == 1 ? &FontBold : id == 2 ? &FontFixed : id == 3 ? &FontBig : &FontTitle); break;
+        case 1: if (ResWant && !ResWant(1, id)) break;
+            LoadFont(f, len, id == 0 ? &FontUi : id == 1 ? &FontBold : id == 2 ? &FontFixed : id == 3 ? &FontBig : &FontTitle); break;
         case 2: if (id < ResIcons && (!ResWant || ResWant(2, id))) LoadPic(f, len, &Icon32[id]); break;
         case 3: if (id < ResIcons && (!ResWant || ResWant(3, id))) LoadPic(f, len, &Icon16[id]); break;
-        case 4: LoadPic(f, len, id == 0 ? &LogoSmall : id == 1 ? &StartLogo : &WizardArt); break;
+        case 4: if (ResWant && !ResWant(4, id)) break;
+            LoadPic(f, len, id == 0 ? &LogoSmall : id == 1 ? &StartLogo : &WizardArt); break;
         case 5: if (ResPics5 && id < ResPics5N) LoadPic(f, len, &ResPics5[id]); break;
         }
         fseek(f, next, SEEK_SET);
