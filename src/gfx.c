@@ -135,15 +135,50 @@ BOOL GfxForceVga;               /* Setup: always the standard VGA driver */
 /* the height that goes with each width Apex97 offers */
 int GfxHeight(int Width) { return Width == 800 ? 600 : Width == 1024 ? 768 : Width == 1280 ? 720 : 480; }
 
+/* Handing the screen over: a program Apex97 starts in its place (Apex Office 97, the Setups), or Apex97
+   started again by one, finds the screen just as it was left - the same mode, the desktop on it - and
+   keeps it rather than setting the mode again (which would blank it). What it needs to know is left in
+   the BIOS's inter-program area (0040:00F0, 16 bytes kept for just this): a mark, the size, the
+   pointer's place. */
+typedef struct { WORD Mark, W, H, X, Y, Kind; } HANDOVER;
+#define HANDMARK 0x3941         /* "A9" */
+#define ICA ((HANDOVER FAR *)MK_FP(0x40, 0xF0))
+static HANDOVER Handed;         /* what was left, taken at the first GfxInit */
+static BOOL HandTaken;
+BOOL GfxKept;                   /* the screen was kept as it was handed over */
+static WORD ModeKind(void) { return (WORD)((Planar ? 1 : 0) | (Hi ? 2 : 0) | (Reduce ? 4 : 0) | (Mono ? 8 : 0)); }
+
+void GfxHandOver(void)
+{
+    HANDOVER h;
+    h.Mark = HANDMARK; h.W = (WORD)ScreenW; h.H = (WORD)ScreenH; h.X = (WORD)MouseX; h.Y = (WORD)MouseY; h.Kind = ModeKind();
+    if (NativeSeg) h.Mark = 0;          /* (a driver that set the mode itself sets it again) */
+    _fmemcpy(ICA, &h, sizeof(h));
+}
+
+/* the mode the card is in now: the one Apex97 would set? */
+static BOOL KeepMode(WORD Want, int Width, int Height)
+{
+    union REGS r;
+    if (Handed.Mark != HANDMARK || Handed.W != (WORD)Width || Handed.H != (WORD)Height) return FALSE;
+    if (Want == 0x12) { r.h.ah = 0x0F; int86(0x10, &r, &r); return (r.h.al & 0x7F) == 0x12; }
+    r.x.ax = 0x4F03; int86(0x10, &r, &r);
+    return r.x.ax == 0x004F && (r.x.bx & 0x1FF) == (Want & 0x1FF);
+}
+
 BOOL GfxInit(int Width, int Height)
 {
     BOOL ok;
+    if (!HandTaken) { HandTaken = TRUE; _fmemcpy(&Handed, ICA, sizeof(Handed)); ICA->Mark = 0; }
+    GfxKept = FALSE;
     Planar = FALSE; Hi = FALSE; Reduce = FALSE;
     Mono = Set.Depth == 2;
     if (GfxForceVga || !stricmp(Set.Display, "VGA")) return VgaInit();
     ok = GfxVesa(Width, Height);
     if (!ok && Width == 640) ok = VgaInit();        /* the last resort: every card does VGA */
     else if (ok && Set.Depth != 256) { Reduce = TRUE; GfxPalette(); }
+    if (GfxKept && Handed.Kind != ModeKind()) GfxKept = FALSE;      /* (the same mode, drawn another way: start afresh) */
+    Handed.Mark = 0;                    /* (only the first time: a later change of size sets the mode) */
     return ok;
 }
 
@@ -194,8 +229,8 @@ static BOOL GfxVesa(int Width, int h)
         RBits = Mode.Rest[0]; RPos = Mode.Rest[1]; GBits = Mode.Rest[2]; GPos = Mode.Rest[3]; BBits = Mode.Rest[4]; BPos = Mode.Rest[5];
     }
     if (!ModeInfo(found)) memset(&Mode, 0, sizeof(Mode));
-    r.x.ax = 0x4F02; r.x.bx = found;
-    int86(0x10, &r, &r);
+    if (KeepMode(found, Width, h)) { GfxKept = TRUE; r.x.ax = 0x004F; }
+    else { r.x.ax = 0x4F02; r.x.bx = found; int86(0x10, &r, &r); }
     if (r.x.ax != 0x004F) {
         sprintf(GfxWhy, "VESA %d.%d BIOS: setting mode %Xh failed (%04Xh).", Info.Version >> 8, Info.Version & 0xFF, found, r.x.ax);
         return FALSE;
@@ -217,6 +252,7 @@ static BOOL GfxVesa(int Width, int h)
 void GfxText(void)
 {
     union REGS r;
+    ICA->Mark = 0;
     if (NativeSeg && !Planar) { BankFn = NULL; DrvCall(NativeSeg, 4, 0, 0, 0, 0); }
     Planar = FALSE; Hi = FALSE;
     r.x.ax = 0x0003;
@@ -377,8 +413,8 @@ static BOOL VgaInit(void)
 {
     union REGS r;
     int i;
-    r.x.ax = 0x0012;
-    int86(0x10, &r, &r);
+    if (KeepMode(0x12, 640, 480)) GfxKept = TRUE;
+    else { r.x.ax = 0x0012; int86(0x10, &r, &r); }
     r.h.ah = 0x0F; int86(0x10, &r, &r);
     if ((r.h.al & 0x7F) != 0x12) { strcat(GfxWhy, " No VGA either."); return FALSE; }
     inp(0x3DA);
@@ -1347,6 +1383,7 @@ BOOL MouseInit(void)
     r.x.ax = 8; r.x.cx = 0; r.x.dx = ScreenH - 1; int86(0x33, &r, &r);
     r.x.ax = 0x0B; int86(0x33, &r, &r);         /* forget any movement so far */
     MouseX = ScreenW / 2; MouseY = ScreenH / 2;
+    if (GfxKept && Handed.X < (WORD)ScreenW && Handed.Y < (WORD)ScreenH) { MouseX = Handed.X; MouseY = Handed.Y; Handed.X = 0xFFFF; }    /* (where it was) */
     MouseFracX = MouseFracY = 0;
     CursorShow();
     return TRUE;

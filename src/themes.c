@@ -15,98 +15,7 @@ const char *SaverNames[SAVER_COUNT] = { "(None)", "Starfield", "Polygons", "Marq
 
 static void ThemePath(char *Out, const char *Name) { sprintf(Out, "%s\\THEMES\\%s", HomeDir, Name); }
 
-/* ------------------------------------------------------------------ wallpaper */
-static PACKPIC Wall;
-
-void WallReload(void)
-{
-    char p[96];
-    PackFree(&Wall);
-    if (!Set.Wallpaper[0]) return;
-    ThemePath(p, Set.Wallpaper);
-    if (!PackLoad(p, &Wall)) PackFree(&Wall);
-}
-
-void WallFree(void) { PackFree(&Wall); _fheapshrink(); }
-BOOL WallShown(void) { return Wall.Data != NULL; }
-
-/* a picture as it looks on the whole screen in Mode (0 centred, 1 tiled, 2 stretched), drawn into Scr
-   (the screen itself, or a small one for a preview) where Clip allows */
-static void PaintWall(PACKPIC *p, int Mode, RECT Scr, BYTE Back)
-{
-    static int map[1280];
-    static BYTE row[1288], src[640];
-    int x0 = MAX(Clip.x, Scr.x), x1 = MIN(Clip.x + Clip.w, Scr.x + Scr.w), y, i, have = -1;
-    int fw = p->W, fh = p->H, ox = (ScreenW - fw) / 2, oy = (ScreenH - fh) / 2;
-    if (x1 <= x0 || !p->Data) return;
-    if (x1 - x0 > 1280) x1 = x0 + 1280;
-    for (i = x0; i < x1; i++) {
-        int fx = (int)((long)(i - Scr.x) * ScreenW / Scr.w);
-        map[i - x0] = Mode == 2 ? (int)((long)fx * p->W / ScreenW) : Mode == 1 ? fx % fw : fx < ox || fx >= ox + fw ? -1 : fx - ox;
-    }
-    for (y = MAX(Clip.y, Scr.y); y < MIN(Clip.y + Clip.h, Scr.y + Scr.h); y++) {
-        int fy = (int)((long)(y - Scr.y) * ScreenH / Scr.h), sy;
-        sy = Mode == 2 ? (int)((long)fy * p->H / ScreenH) : Mode == 1 ? fy % fh : fy < oy || fy >= oy + fh ? -1 : fy - oy;
-        if (sy < 0 || sy >= p->H) { FillRect(x0, y, x1 - x0, 1, Back); continue; }
-        if (sy != have) { if (!PackRow(p, sy, src)) { FillRect(x0, y, x1 - x0, 1, Back); continue; } have = sy; }
-        for (i = 0; i < x1 - x0; i++) row[i] = map[i] < 0 ? Back : src[map[i]];
-        BlitRow(x0, y, x1 - x0, (BYTE FAR *)row, FALSE);
-    }
-}
-
-void WallPaint(RECT Scr) { PaintWall(&Wall, Set.WallMode, Scr, Sc.Desktop); }
-
-/* ------------------------------------------------------------------ icon sets */
-/* "A97ICO1", 0, a count, then for each: its icon number (0xFFFF, 0xFFFE: the screen saver's flying
-   object, two frames), 32 x 32 pixels, 16 x 16 pixels (C_CLEAR see-through) */
-static BYTE FAR *Orig32[ICO_COUNT], FAR *Orig16[ICO_COUNT];
-static PIC Sprite[2];
-
-static BYTE FAR *Dup(const BYTE *b, unsigned n) { BYTE FAR *d = (BYTE FAR *)_fmalloc(n); if (d) _fmemcpy(d, b, n); return d; }
-
-static void IconsRestore(void)
-{
-    int k;
-    for (k = 0; k < ICO_COUNT; k++) {
-        if (Orig32[k]) { _ffree(Icon32[k].Bits); Icon32[k].Bits = Orig32[k]; Orig32[k] = NULL; }
-        if (Orig16[k]) { _ffree(Icon16[k].Bits); Icon16[k].Bits = Orig16[k]; Orig16[k] = NULL; }
-    }
-    for (k = 0; k < 2; k++) { if (Sprite[k].Bits) _ffree(Sprite[k].Bits); Sprite[k].Bits = NULL; }
-}
-
-/* Want: NULL, all of them into Icon32/Icon16; or 3 PICs for a preview (My Computer, My Documents, the Bin) */
-static BOOL AicRead(const char *Name, PIC *Want)
-{
-    char p[96], sig[8];
-    FILE *f;
-    WORD n, i, id;
-    static BYTE b32[1024], b16[256];
-    ThemePath(p, Name);
-    if ((f = fopen(p, "rb")) == NULL) return FALSE;
-    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97ICO1", 7) || fread(&n, 2, 1, f) != 1) { fclose(f); return FALSE; }
-    for (i = 0; i < n; i++) {
-        if (fread(&id, 2, 1, f) != 1 || fread(b32, 1, 1024, f) != 1024 || fread(b16, 1, 256, f) != 256) break;
-        if (Want) {
-            int k = id == ICO_COMPUTER ? 0 : id == ICO_DOCUMENTS ? 1 : id == ICO_BIN ? 2 : -1;
-            if (k >= 0 && !Want[k].Bits) { Want[k].W = Want[k].H = 32; Want[k].Bits = Dup(b32, 1024); }
-        } else if (id >= 0xFFFE) {
-            PIC *s = &Sprite[0xFFFF - id];
-            if (!s->Bits) { s->W = s->H = 32; s->Bits = Dup(b32, 1024); }
-        } else if (id < ICO_COUNT && Icon32[id].Bits && !Orig32[id]) {
-            BYTE FAR *a = Dup(b32, 1024), FAR *b = Dup(b16, 256);
-            if (a && b) { Orig32[id] = Icon32[id].Bits; Icon32[id].Bits = a; Orig16[id] = Icon16[id].Bits; Icon16[id].Bits = b; }
-            else { if (a) _ffree(a); if (b) _ffree(b); }
-        }
-    }
-    fclose(f);
-    return TRUE;
-}
-
-void IconsReload(void)
-{
-    IconsRestore();
-    if (Set.Icons[0]) AicRead(Set.Icons, NULL);
-}
+/* (the wallpaper and the sets of icons: desk.c, which the programs Apex97 hands over to share) */
 
 void CursorsReload(void)
 {
@@ -341,7 +250,7 @@ static void PipeStep(void)
     SV.pipe.x = nx; SV.pipe.y = ny; SV.pipe.n++;
 }
 
-static PIC *FlyPic(int Frame) { return Sprite[Frame & 1].Bits ? &Sprite[Frame & 1] : Sprite[0].Bits ? &Sprite[0] : &Icon32[ICO_COMPUTER]; }
+static PIC *FlyPic(int Frame) { return DeskSprite[Frame & 1].Bits ? &DeskSprite[Frame & 1] : DeskSprite[0].Bits ? &DeskSprite[0] : &Icon32[ICO_COMPUTER]; }
 static void FlyInit(void)
 {
     int i;
@@ -642,7 +551,7 @@ static void DtPreview(WIN *w)
     else { int ks = Set.Scheme; Set.Scheme = 0; ApplyScheme(); Set.Scheme = ks; }
     Sc.Desktop = t->Desktop;
     FillRect(r.x, r.y, r.w, r.h, t->Desktop);
-    if (Dt->Wall.Data) PaintWall(&Dt->Wall, t->WallMode, MkRect(r.x, r.y, r.w, r.h - 18), t->Desktop);
+    if (Dt->Wall.Data) WallPaintPic(&Dt->Wall, t->WallMode, MkRect(r.x, r.y, r.w, r.h - 18), t->Desktop);
     for (i = 0; i < 3; i++) {
         PIC *p = Dt->Ico[i].Bits ? &Dt->Ico[i] : &Icon32[defico[i]];
         int tw = TextWidth(&FontUi, labels[i]), y = r.y + 8 + i * 62;

@@ -8,7 +8,6 @@ Each theme has:
   xxx.AIC      its icons: My Computer, My Documents, the Garbage Bin (empty and full), and for the Flying
                Objects screen saver, the thing that flies (two frames)
   xxxSTRT.WAV... its ten sounds (8-bit, 11025 Hz), which go into Apex97's MEDIA folder
-And PLUSBG.SYS, the backdrop of Apex Plus! 97 Setup.
 
   mkplus.py OUTDIR [--preview DIR]
 """
@@ -1052,16 +1051,6 @@ def build_theme(t, out, media, prev):
         P.save(os.path.join(prev, c + '.png'))
     return size
 
-def plus_background():
-    W, H = 320, 240
-    im = vgrad(W, H, [(0, (40, 0, 80)), (0.6, (0, 40, 120)), (1, (0, 10, 40))])
-    d = ImageDraw.Draw(im)
-    stars(d, W, H, 90, 77)
-    # a ringed planet low on the right, and a horizon glow
-    d.ellipse((230, 150, 330, 250), fill=(60, 30, 110)); d.ellipse((236, 150, 330, 244), fill=(90, 50, 150))
-    d.ellipse((200, 186, 360, 206), outline=(255, 200, 120), width=2)
-    return im.resize((640, 480), Image.NEAREST)        # (stored at half size, doubled on the screen)
-
 def main():
     out = sys.argv[1]
     media = os.path.join(out, 'MEDIA')
@@ -1072,7 +1061,6 @@ def main():
     total = 0
     for t in THEMES:
         total += build_theme(t, out, media, prev)
-    screen_file(os.path.join(out, 'PLUSBG.SYS'), plus_background(), syspal=True)
     print('Apex Plus! 97: %d themes, %d KB of sounds' % (len(THEMES), total // 1024))
 
 if __name__ == '__main__':

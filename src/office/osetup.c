@@ -6,9 +6,10 @@
  *   Installation type (Typical, Custom, Minimum) - [Custom's options] - copying (with "billboards"
  *   about the programs, and the disks asked for) - done.
  *
- * Apex97 hands the computer over to it (A:\SETUP from the Run box or Explorer: Disk 1's APEX97.APP
- * says it's one of Apex97's own programs), and Setup starts Apex97 again when it's finished. It also
- * runs from the APEX-DOS prompt, once Apex97 is installed (it uses Apex97's drivers, fonts and icons).
+ * It's an Apex97 program, run from Apex97 (A:\SETUP from the Run box or Explorer: Disk 1's APEX97.APP
+ * says so). Apex97 hands the computer over to it with the desktop left on the screen, and Setup keeps
+ * it there - the icons, the wallpaper, the taskbar - so its dialogs come up on Apex97's desktop like any
+ * other program's; at the end it hands back to Apex97 the same way.
  *
  * SETUP.INF on Disk 1: "disk,NAME,size" for each file; a disk is known by its DISKn.TAG.
  * Apex Office 97 is free software under the GNU GPL, version 2 or later.
@@ -27,7 +28,6 @@ BOOL ShellResize(void) { return TRUE; }
 
 static char Source[80], Dest[64] = "C:\\APEXOFF", User[24], RegName[48], RegOrg[48], Key[16], ProductId[32];
 static BOOL FromApex97;
-static BIGPIC Back;
 static int Billboard = -1;
 static int Kind = 0;            /* 0 Typical, 1 Custom, 2 Minimum */
 static BOOL Comp[7] = { TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE };
@@ -50,25 +50,15 @@ static const char *const Boards[][3] = {
     { "Apex Base", "Organize anything.", "Tables of records, queries to find them, forms to fill and reports to print." } };
 static const int BoardIcon[] = { ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE };
 
-static void BackPaint(WIN *w)
+/* a billboard, in the copying window: what the program you're waiting for does */
+static void BoardPaint(RECT b)
 {
-    (void)w;
-    if (Back.Band[0]) BigDraw(&Back, 0, 0);
-    else FillRect(Clip.x, Clip.y, Clip.w, Clip.h, C_NAVY);
-    if (FontTitle.Bits && Clip.y < 70) {
-        DrawTextScaled(&FontTitle, 19, 9, "Apex Office 97 Setup", C_BLACK, 2);
-        DrawTextScaled(&FontTitle, 16, 6, "Apex Office 97 Setup", C_WHITE, 2);
-    }
-    if (Billboard >= 0) {       /* a billboard: what the program you're waiting for does */
-        RECT b = MkRect(70, 90, ScreenW - 140, 150);
-        FillRect(b.x + 6, b.y + 6, b.w, b.h, C_BLACK);
-        FillRect(b.x, b.y, b.w, b.h, C_WHITE);
-        FillRect(b.x, b.y, 8, b.h, C_NAVY);
-        DrawPic(&Icon32[BoardIcon[Billboard]], b.x + 24, b.y + 20);
-        DrawTextScaled(&FontBold, b.x + 70, b.y + 18, Boards[Billboard][0], C_NAVY, 2);
-        DrawText(&FontBold, b.x + 70, b.y + 60, Boards[Billboard][1], C_BLACK);
-        DrawTextWrap(&FontUi, MkRect(b.x + 70, b.y + 84, b.w - 90, 60), Boards[Billboard][2], C_BLACK, TRUE);
-    }
+    FillRect(b.x, b.y, b.w, b.h, C_WHITE);
+    FillRect(b.x, b.y, 8, b.h, C_NAVY);
+    DrawPic(&Icon32[BoardIcon[Billboard]], b.x + 24, b.y + 20);
+    DrawTextScaled(&FontBold, b.x + 70, b.y + 18, Boards[Billboard][0], C_NAVY, 2);
+    DrawText(&FontBold, b.x + 70, b.y + 60, Boards[Billboard][1], C_BLACK);
+    DrawTextWrap(&FontUi, MkRect(b.x + 70, b.y + 84, b.w - 90, 60), Boards[Billboard][2], C_BLACK, TRUE);
 }
 
 /* ------------------------------------------------------------------ the dialogs */
@@ -100,10 +90,9 @@ static void TextPaint(WIN *w)
 
 static WIN *Dlg(const char *Title, int W, int H)
 {
-    WIN *w = WinCreate(Title, -1, 0, 0, 2 * FRAME + W, 2 * FRAME + CAPTION + H, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    WIN *w = WinCreate(Title, ICO_OFFICE, 0, 0, 2 * FRAME + W, 2 * FRAME + CAPTION + H, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     if (!w) return NULL;
     WinCenter(w);
-    w->R.y += 40; WinLayout(w);
     w->Command = DlgCmd; w->Close = DlgClose; w->Paint = TextPaint;
     return w;
 }
@@ -293,13 +282,15 @@ static int CustomDialog(void)
 static WIN *Prog;
 static int Pct;
 static char Now[60];
+#define BOARDH 150         /* the billboard, above the bar */
 static void ProgPaint(WIN *w)
 {
-    RECT c = w->Client, bar = MkRect(c.x + 14, c.y + 40, c.w - 28, 22);
+    RECT c = w->Client, bar = MkRect(c.x + 14, c.y + BOARDH + 40, c.w - 28, 22), b = MkRect(c.x + 10, c.y + 10, c.w - 20, BOARDH - 6);
     char s[8];
     int fill = (bar.w - 4) * Pct / 100;
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
-    DrawTextFit(&FontUi, c.x + 14, c.y + 14, Now, Sc.Text, c.w - 28);
+    if (Billboard >= 0) { Bevel1(b.x - 1, b.y - 1, b.w + 2, b.h + 2, TRUE); BoardPaint(MkRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2)); }
+    DrawTextFit(&FontUi, c.x + 14, c.y + BOARDH + 14, Now, Sc.Text, c.w - 28);
     Bevel(bar.x, bar.y, bar.w, bar.h, TRUE);
     FillRect(bar.x + 2, bar.y + 2, fill, bar.h - 4, C_NAVY);
     FillRect(bar.x + 2 + fill, bar.y + 2, bar.w - 4 - fill, bar.h - 4, C_WHITE);
@@ -309,13 +300,13 @@ static void ProgPaint(WIN *w)
 static void Pump(void) { int i; for (i = 0; i < 3; i++) RunStep(); }
 static void SetProgress(int p, const char *Text)
 {
-    if (Text && strcmp(Now, Text)) { strncpy(Now, Text, 59); InvalidateClient(Prog, 0, 0, Prog->Client.w, 36); }
+    if (Text && strcmp(Now, Text)) { strncpy(Now, Text, 59); InvalidateClient(Prog, 0, BOARDH, Prog->Client.w, 36); }
     {   /* the billboards turn over every few seconds while it copies */
         static DWORD last;
         if (!last) last = Ticks();
-        if (Billboard >= 0 && Ticks() - last > 100) { last = Ticks(); Billboard = (Billboard + 1) % 5; Invalidate(MkRect(0, 80, ScreenW, 180)); }
+        if (Billboard >= 0 && Ticks() - last > 100) { last = Ticks(); Billboard = (Billboard + 1) % 5; InvalidateClient(Prog, 10, 10, Prog->Client.w - 20, BOARDH - 6); }
     }
-    if (p != Pct) { Pct = p; InvalidateClient(Prog, 14, 40, Prog->Client.w - 28, 22); }
+    if (p != Pct) { Pct = p; InvalidateClient(Prog, 14, BOARDH + 40, Prog->Client.w - 28, 22); }
     Pump();
 }
 
@@ -409,16 +400,17 @@ static BOOL Install(void)
     int i, disk = 0;
     FILE *f;
     char p[96];
-    Prog = WinCreate("Apex Office 97 Setup", -1, (ScreenW - 420) / 2, ScreenH - 150, 420, 2 * FRAME + CAPTION + 76, WS_CAPTION | WS_DIALOG | WS_NOTASK);
+    Billboard = 0;
+    Prog = WinCreate("Apex Office 97 Setup", ICO_OFFICE, 0, 0, 2 * FRAME + 500, 2 * FRAME + CAPTION + BOARDH + 76, WS_CAPTION | WS_DIALOG);
+    WinCenter(Prog);
     Prog->Paint = ProgPaint;
     WinShow(Prog);
-    Billboard = 0;
-    Invalidate(MkRect(0, 80, ScreenW, 180));
     SetProgress(0, "Checking for the space Apex Office 97 needs...");
     if (FreeKB() < Total / 1024 + 64) {
         char m[160];
         sprintf(m, "There isn't enough space on drive %c: for Apex Office 97.\nIt needs %lu K; there's %lu K free.", Dest[0], Total / 1024 + 64, FreeKB());
         MessageBox(NULL, "Apex Office 97 Setup", m, ICO_ERROR, MB_OK);
+        WinDestroy(Prog); Prog = NULL; Billboard = -1;
         return FALSE;
     }
     mkdir(Dest);
@@ -426,11 +418,11 @@ static BOOL Install(void)
         char t[60];
         if (Files[i].Disk != disk) {
             disk = Files[i].Disk;
-            if (!HaveDisk(disk)) { SetProgress(Pct, "Waiting for a disk..."); if (!InsertDisk(disk)) return FALSE; }
+            if (!HaveDisk(disk)) { SetProgress(Pct, "Waiting for a disk..."); if (!InsertDisk(disk)) { WinDestroy(Prog); Prog = NULL; Billboard = -1; return FALSE; } }
         }
         sprintf(t, "Copying %s...", Files[i].Name);
         SetProgress(Pct, t);
-        if (!CopyOne(Files[i].Name, &done)) return FALSE;
+        if (!CopyOne(Files[i].Name, &done)) { WinDestroy(Prog); Prog = NULL; Billboard = -1; return FALSE; }
     }
     SetProgress(92, "Setting up Apex Office 97...");
     sprintf(p, "%s\\OFFICE.INI", Dest);
@@ -451,7 +443,6 @@ static BOOL Install(void)
     SetProgress(100, "Done.");
     WinDestroy(Prog); Prog = NULL;
     Billboard = -1;
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
     return TRUE;
 }
 
@@ -470,19 +461,18 @@ static BOOL ReadInf(void)
     return NFiles > 0;
 }
 
-/* back to Apex97 (or to the prompt) */
+/* back to Apex97, the desktop left on the screen for it */
 static void Leave(BOOL Installed)
 {
     char exe[100], user[32];
+    DeskHandOver();
     SoundDone();
     CrashDone();
-    if (FromApex97) {
-        sprintf(exe, "%s\\APEX97.EXE", HomeDir);
-        sprintf(user, "/USER:%s", User[0] ? User : "-");
-        execl(exe, exe, "/BACK", user, NULL);
-    }
+    sprintf(exe, "%s\\APEX97.EXE", HomeDir);
+    sprintf(user, "/USER:%s", User[0] ? User : "-");
+    execl(exe, exe, "/BACK", user, NULL);
     GfxText();
-    printf(Installed ? "Apex Office 97 is installed. Start Apex97, then click Start, Programs, Apex Office 97.\n" : "Apex Office 97 Setup was cancelled.\n");
+    printf("Apex Office 97 Setup couldn't start Apex97 again (%s).\n%s", exe, Installed ? "Apex Office 97 is installed.\n" : "");
     exit(0);
 }
 
@@ -490,7 +480,6 @@ int main(int argc, char **argv)
 {
     char *s, path[100];
     int i, step = 0;
-    WIN *desk;
     strncpy(Source, argv[0], sizeof(Source) - 1);
     s = strrchr(Source, '\\');
     if (s) *s = 0; else getcwd(Source, sizeof(Source));
@@ -502,26 +491,22 @@ int main(int argc, char **argv)
             if (strcmp(argv[i + 2], "-")) strncpy(User, argv[i + 2], sizeof(User) - 1);
             i += 2;
         }
+    if (!FromApex97) {
+        printf("Apex Office 97 Setup runs in Apex97.\n\nStart Apex97, click Start, then Run, and type %s\\SETUP.\n", Source);
+        return 1;
+    }
     if (!ReadInf()) { printf("Apex Office 97 Setup can't find SETUP.INF. Run SETUP from Apex Office 97 Disk 1.\n"); return 1; }
     SettingsLoad();
     sprintf(path, "%s\\APEX97.RES", HomeDir);
-    if (access(path, 0)) { printf("Apex Office 97 needs Apex97: install Apex97 first (Apex97 Disk 1, SETUP).\n"); return 1; }
     if (!User[0]) strcpy(User, Set.LastUser);
     strcpy(RegName, User);
-    GfxForceVga = TRUE;                 /* (Setup runs on the standard VGA driver, whatever the card: it always works) */
-    if (!GfxInit(640, 480)) { printf("Apex Office 97 Setup needs a VGA (or better) video card.\n"); return 1; }
+    if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) { printf("Apex Office 97 Setup can't show Apex97's screen: %s\n", GfxWhy); return 1; }
     if (!ResLoad(path)) { GfxText(); printf("Apex Office 97 Setup can't read %s.\n", path); return 1; }
     ApplyScheme();
+    DeskLoadLooks();
     SoundInit();
     MouseInit();
-    WorkArea = MkRect(0, 0, ScreenW, ScreenH);
-    sprintf(path, "%s\\OSETUPBG.SYS", Source);
-    BigLoad(path, &Back);
-    desk = WinCreate("", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
-    desk->Paint = BackPaint;
-    DesktopWin = desk;
-    WinShow(desk);
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    DeskTakeOver();                     /* Apex97's desktop, as Apex97 left it on the screen */
     Flush();
     CursorShow();
     CrashInit();
@@ -539,8 +524,7 @@ int main(int argc, char **argv)
         case 7:
             if (Install()) {
                 SoundPlay(SND_START);
-                MessageBox(NULL, "Apex Office 97 Setup", FromApex97 ? "Apex Office 97 Setup was completed successfully.\n\nClick OK to go back to Apex97. You'll find the programs on the Start menu, under Programs, Apex Office 97."
-                                                                 : "Apex Office 97 Setup was completed successfully.", ICO_INFO, MB_OK);
+                MessageBox(NULL, "Apex Office 97 Setup", "Apex Office 97 Setup was completed successfully.\n\nYou'll find the programs on the Start menu, under Programs, Apex Office 97.", ICO_INFO, MB_OK);
                 Leave(TRUE);
             }
             if (ConfirmExit()) Leave(FALSE);

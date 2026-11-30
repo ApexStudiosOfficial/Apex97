@@ -19,28 +19,9 @@ unsigned ClipLen;
 static BOOL FromApex97, Leaving;
 static char ProductId[32];
 
-/* ------------------------------------------------------------------ the desktop */
-static const BYTE Patterns[8][8] = {
-    { 0 }, { 0x88, 0x22, 0x88, 0x22, 0x88, 0x22, 0x88, 0x22 }, { 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55 },
-    { 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 }, { 0xFF, 0x80, 0x80, 0x80, 0xFF, 0x08, 0x08, 0x08 },
-    { 0x18, 0x24, 0x42, 0x81, 0x81, 0x42, 0x24, 0x18 }, { 0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10, 0x00 },
-    { 0x00, 0x66, 0x66, 0x00, 0x00, 0x66, 0x66, 0x00 } };
-
-static void DeskPaint(WIN *w)
-{
-    FillRect(Clip.x, Clip.y, Clip.w, Clip.h, Sc.Desktop);
-    if (Set.Pattern > 0 && Set.Pattern < 8) {
-        static BYTE line[1288];
-        int x, y;
-        for (y = Clip.y; y < Clip.y + Clip.h; y++) {
-            BYTE row = Patterns[Set.Pattern][y & 7];
-            if (!row) continue;
-            for (x = Clip.x; x < Clip.x + Clip.w && x - Clip.x < 1280; x++) line[x - Clip.x] = row & (0x80 >> (x & 7)) ? C_BLACK : C_CLEAR;
-            BlitRow(Clip.x, y, Clip.w, (BYTE FAR *)line, TRUE);
-        }
-    }
-    (void)w;
-}
+/* ------------------------------------------------------------------ the desktop: Apex97's, as it looks
+   (desk.c) - the icons, wallpaper and all, so starting Office changes nothing on the screen but its windows */
+static void DeskPaint(WIN *w) { DeskDraw(); (void)w; }
 
 /* ------------------------------------------------------------------ the Start menu */
 enum { OS_WRITE = 3000, OS_BOOKS, OS_SHOW, OS_MAIL, OS_BASE, OS_OPEN, OS_BACK, OS_HELP };
@@ -114,77 +95,13 @@ static void StartCommand(int Id)
 }
 
 /* ------------------------------------------------------------------ the taskbar */
-static WIN *TaskWins[MAXWIN];
-static int NTask;
-static char ClockText[12];
-
-static void TaskList(void)
-{
-    int i;
-    NTask = 0;
-    for (i = 0; i < NWins; i++) {
-        WIN *w = Wins[i];
-        if (w->Visible && !(w->Flags & (WS_NOTASK | WS_POPUP | WS_DESKTOP | WS_TOPMOST))) TaskWins[NTask++] = w;
-    }
-}
-static int TaskButtonW(void) { int avail = ScreenW - 64 - 72; return NTask ? MIN(160, avail / NTask) : 0; }
-
-static void TaskPaint(WIN *w)
-{
-    RECT r = w->R;
-    int i, bw, x;
-    FillRect(r.x, r.y, r.w, r.h, Sc.Face);
-    HLine(r.x, r.y + 1, r.w, Sc.Light);
-    {
-        RECT b = MkRect(r.x + 2, r.y + 4, 56, 22);
-        BOOL down = StartOpen();
-        Bevel(b.x, b.y, b.w, b.h, down);
-        DrawPic(&LogoSmall, b.x + 4 + down, b.y + 3 + down);
-        DrawText(&FontBold, b.x + 23 + down, b.y + 5 + down, "Start", Sc.Text);
-    }
-    TaskList();
-    bw = TaskButtonW();
-    x = r.x + 62;
-    for (i = 0; i < NTask; i++) {
-        WIN *t = TaskWins[i];
-        BOOL on = t == Active && !t->Minimized;
-        RECT b = MkRect(x, r.y + 4, bw - 3, 22);
-        if (on) {
-            static BYTE row[168];
-            int yy, xx;
-            for (yy = b.y + 2; yy < b.y + b.h - 2; yy++) {
-                for (xx = 0; xx < b.w - 4 && xx < 168; xx++) row[xx] = ((xx + yy) & 1) ? Sc.Face : Sc.Light;
-                BlitRow(b.x + 2, yy, MIN(b.w - 4, 168), (BYTE FAR *)row, FALSE);
-            }
-        }
-        Bevel(b.x, b.y, b.w, b.h, on);
-        if (t->Icon >= 0) DrawPic(&Icon16[t->Icon], b.x + 4 + on, b.y + 3 + on);
-        DrawTextFit(on ? &FontBold : &FontUi, b.x + 23 + on, b.y + 5 + on, t->Title, Sc.Text, b.w - 28);
-        x += bw;
-    }
-    {
-        RECT t = MkRect(r.x + r.w - 70, r.y + 4, 68, 22);
-        Bevel1(t.x, t.y, t.w, t.h, TRUE);
-        DrawPic(&Icon16[ICO_SOUND], t.x + 3, t.y + 3);
-        DrawText(&FontUi, t.x + t.w - 6 - TextWidth(&FontUi, ClockText), t.y + 5, ClockText, Sc.Text);
-    }
-}
+static void TaskPaint(WIN *w) { TaskbarDraw(w, StartOpen()); }
 
 static void TaskMouse(WIN *w, int Ev, int x, int y)
 {
-    int i, bw;
     if (Ev != M_DOWN && Ev != M_DBL) return;
     if (x < 60) { ShowStart(); return; }
-    TaskList();
-    bw = TaskButtonW();
-    i = (x - 62) / MAX(bw, 1);
-    if (x >= 62 && i >= 0 && i < NTask) {
-        WIN *t = TaskWins[i];
-        if (t == Active && !t->Minimized) WinMinimize(t);
-        else if (t->Minimized) WinRestore(t);
-        else WinActivate(t);
-        InvalidateWin(w);
-    }
+    TaskbarClick(w, x);
     (void)y;
 }
 
@@ -192,9 +109,7 @@ static void TaskCommand(WIN *w, int Id) { StartCommand(Id); (void)w; }
 
 static void TaskTimer(WIN *w)
 {
-    char s[12];
-    FmtTime(s);
-    if (strcmp(s, ClockText)) { strcpy(ClockText, s); Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h)); }
+    if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h));
 }
 
 void OfficeTaskbar(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
@@ -320,12 +235,18 @@ static BOOL WantIcon(int Kind, int Id)
     if (Kind == 4) return Id == 0;      /* the Start button's logo (not the Start menu's banner or Setup's picture) */
     if (Kind == 3) return TRUE;         /* the small ones: menus, lists, the taskbar */
     return Id == ICO_INFO || Id == ICO_WARN || Id == ICO_ERROR || Id == ICO_QUESTION || Id == ICO_HELP || Id == ICO_KEY ||
-           Id == ICO_FOLDER || Id == ICO_FOLDEROPEN || Id == ICO_BIN || Id >= ICO_WRITE;
+           Id == ICO_FOLDER || Id == ICO_FOLDEROPEN || Id == ICO_BIN || Id >= ICO_WRITE ||
+           Id == ICO_COMPUTER || Id == ICO_DOCUMENTS || Id == ICO_BINFULL || Id == ICO_DOS || Id == ICO_EXPLORER;    /* (the desktop's) */
 }
 
 static void GoBack(void)
 {
     char exe[100], user[32];
+    if (FromApex97) {                   /* the screen left as Apex97's desktop, for it to keep */
+        DeskHandOver();
+        ShortBar = NULL;
+        WallFree();
+    }
     SoundDone();
     CrashDone();
     if (FromApex97) {
@@ -369,7 +290,9 @@ int main(int argc, char **argv)
     sprintf(path, "%s\\OFFICE.RES", OfficeDir);
     ResLoad(path);
     ApplyScheme();
-    if (Set.Cursors[0]) { sprintf(path, "%s\\THEMES\\%s", HomeDir, Set.Cursors); CursorLoad(path); }     /* (the desktop theme's pointers) */
+    DeskShowIcons = FromApex97;         /* Apex97's desktop: its wallpaper, its icons (the desktop theme's), its pointers */
+    DeskSpriteWanted = FALSE;
+    DeskLoadLooks();
     SoundInit();
     MouseInit();
     RegLoad();
@@ -386,7 +309,8 @@ int main(int argc, char **argv)
     TaskTimer(TaskbarWin);
     TaskbarChanged = OfficeTaskbar;
     ShellHook = ShellKey;
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    if (GfxKept) { InvalidateWin(TaskbarWin); InvalidateWin(ShortBar); }  /* (Apex97 left its desktop on the screen) */
+    else Invalidate(MkRect(0, 0, ScreenW, ScreenH));
     Flush();
     CursorShow();
     CrashInit();

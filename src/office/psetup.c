@@ -1,12 +1,14 @@
 /*
  * psetup.c - Apex Plus! 97 Setup: puts the desktop themes (their wallpaper, pointers, icons, screen
  * savers and sounds) into Apex97, from the Apex Plus! 97 floppy disks. A wizard, as the add-on packs of
- * 1997-98 had: a picture down the left, Back and Next, over a starry backdrop.
+ * 1997-98 had: a picture down the left, Back and Next - on Apex97's desktop, like any program.
  *
  *   Welcome - License - Product Key - which themes - ready - copying (the disks asked for) - finished
  *
- * Apex97 hands the computer over to it (Disk 1's APEX97.APP), and it starts Apex97 again at the end -
- * with Desktop Themes open, if you like.
+ * It's an Apex97 program, run from Apex97 (Disk 1's APEX97.APP says so). Apex97 hands the computer
+ * over to it with the desktop left on the screen, and Setup keeps it there - icons, wallpaper, taskbar -
+ * so the wizard comes up on Apex97's desktop; at the end it hands back to Apex97 the same way (with
+ * Desktop Themes open, if you like).
  *
  * SETUP.INF on Disk 1: "disk,NAME,size,folder,theme" for each file: folder THEMES or MEDIA (in Apex97's
  * folder), theme the number of the theme it belongs to (-1: always).
@@ -43,7 +45,6 @@ static const char *ThemeBlurbs[NTHEME] = {
 static char Source[80], Dest[80], User[24], Key[16], ProductId[32];
 static BOOL FromApex97, OpenAfter = TRUE, Accepted;
 static BOOL Want[NTHEME] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-static BIGPIC Back;
 
 typedef struct { int Disk, Theme; char Name[13], Folder[9]; DWORD Size; } SFILE;
 static SFILE Files[200];
@@ -55,19 +56,6 @@ static DWORD Needed(void)
     int i;
     for (i = 0; i < NFiles; i++) if (Files[i].Theme < 0 || Want[Files[i].Theme]) t += Files[i].Size;
     return t;
-}
-
-/* ------------------------------------------------------------------ the backdrop */
-static void BackPaint(WIN *w)
-{
-    (void)w;
-    if (Back.Band[0]) BigDraw(&Back, 0, 0);
-    else FillRect(Clip.x, Clip.y, Clip.w, Clip.h, C_NAVY);
-    if (FontTitle.Bits && Clip.y < 70) {
-        DrawTextScaled(&FontTitle, 19, 9, "Apex Plus! 97", C_BLACK, 2);
-        DrawTextScaled(&FontTitle, 16, 6, "Apex Plus! 97", C_WHITE, 2);
-        DrawText(&FontBold, 20, 52, "Desktop themes, screen savers, sounds, pointers and icons for Apex97", C_YELLOW);
-    }
 }
 
 /* ------------------------------------------------------------------ the wizard */
@@ -216,9 +204,8 @@ static void ShowPage(int p)
         break;
     case P_DONE:
         strcpy(Heading, "Apex Plus! 97 is installed");
-        Body = FromApex97 ? "Setup has finished.\n\nTo choose a theme later: Start, Settings, Desktop Themes (or Desktop Themes in Control Panel).\n\nClick Finish to go back to Apex97."
-                          : "Setup has finished. Start Apex97, then click Start, Settings, Desktop Themes.";
-        if (FromApex97) AddCtrl(w, CT_CHECK, ID_OPEN, LX, 210, 280, 18, "&Open Desktop Themes now")->Value = OpenAfter;
+        Body = "Setup has finished.\n\nTo choose a theme later: Start, Settings, Desktop Themes (or Desktop Themes in Control Panel).\n\nClick Finish to go back to Apex97.";
+        AddCtrl(w, CT_CHECK, ID_OPEN, LX, 210, 280, 18, "&Open Desktop Themes now")->Value = OpenAfter;
         Buttons(w, FALSE, TRUE, "&Finish");
         break;
     }
@@ -365,16 +352,16 @@ static BOOL ReadInf(void)
 static void Leave(BOOL Installed)
 {
     char exe[100], user[32];
+    ClearCtrls(Wiz);                    /* (the license text isn't the window's to free) */
+    DeskHandOver();                     /* the desktop left on the screen for Apex97 */
     SoundDone();
     CrashDone();
-    if (FromApex97) {
-        sprintf(exe, "%s\\APEX97.EXE", Dest);
-        sprintf(user, "/USER:%s", User[0] ? User : "-");
-        if (Installed && OpenAfter) execl(exe, exe, "/BACK", user, "/THEMES", NULL);
-        execl(exe, exe, "/BACK", user, NULL);
-    }
+    sprintf(exe, "%s\\APEX97.EXE", Dest);
+    sprintf(user, "/USER:%s", User[0] ? User : "-");
+    if (Installed && OpenAfter) execl(exe, exe, "/BACK", user, "/THEMES", NULL);
+    execl(exe, exe, "/BACK", user, NULL);
     GfxText();
-    printf(Installed ? "Apex Plus! 97 is installed. Start Apex97, then click Start, Settings, Desktop Themes.\n" : "Apex Plus! 97 Setup was cancelled.\n");
+    printf("Apex Plus! 97 Setup couldn't start Apex97 again (%s).\n", exe);
     exit(0);
 }
 
@@ -382,7 +369,6 @@ int main(int argc, char **argv)
 {
     char *s, path[100];
     int i;
-    WIN *desk;
     strncpy(Source, argv[0], sizeof(Source) - 1);
     s = strrchr(Source, '\\');
     if (s) *s = 0; else getcwd(Source, sizeof(Source));
@@ -395,31 +381,26 @@ int main(int argc, char **argv)
             i += 2;
         }
     strcpy(Dest, HomeDir);
-    if (!ReadInf()) { printf("Apex Plus! 97 Setup can't find SETUP.INF. Run SETUP from Apex Plus! 97 Disk 1.\n"); return 1; }
+    if (!FromApex97) {
+        printf("Apex Plus! 97 Setup runs in Apex97.\n\nStart Apex97, click Start, then Run, and type %s\\SETUP.\n", Source);
+        return 1;
+    }
+    if (!ReadInf()) { GfxText(); printf("Apex Plus! 97 Setup can't find SETUP.INF. Run SETUP from Apex Plus! 97 Disk 1.\n"); return 1; }
     SettingsLoad();
     sprintf(path, "%s\\APEX97.RES", HomeDir);
-    if (access(path, 0)) { printf("Apex Plus! 97 needs Apex97: install Apex97 first (Apex97 Disk 1, SETUP).\n"); return 1; }
-    GfxForceVga = TRUE;
-    if (!GfxInit(640, 480)) { printf("Apex Plus! 97 Setup needs a VGA (or better) video card.\n"); return 1; }
+    if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) { GfxText(); printf("Apex Plus! 97 Setup can't show Apex97's screen: %s\n", GfxWhy); return 1; }
     if (!ResLoad(path)) { GfxText(); printf("Apex Plus! 97 Setup can't read %s.\n", path); return 1; }
     ApplyScheme();
+    DeskLoadLooks();
     SoundInit();
     MouseInit();
-    WorkArea = MkRect(0, 0, ScreenW, ScreenH);
-    sprintf(path, "%s\\PLUSBG.SYS", Source);
-    BigLoad(path, &Back);
-    desk = WinCreate("", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
-    desk->Paint = BackPaint;
-    DesktopWin = desk;
-    WinShow(desk);
-    Wiz = WinCreate("Apex Plus! 97 Setup", ICO_THEMES, 0, 0, 2 * FRAME + 500, 2 * FRAME + CAPTION + 330, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    DeskTakeOver();                     /* Apex97's desktop, as Apex97 left it on the screen */
+    Wiz = WinCreate("Apex Plus! 97 Setup", ICO_THEMES, 0, 0, 2 * FRAME + 500, 2 * FRAME + CAPTION + 330, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     WinCenter(Wiz);
-    Wiz->R.y += 30; WinLayout(Wiz);
     Wiz->Paint = WizPaint; Wiz->Command = WizCommand; Wiz->Close = WizClose;
     ShowPage(P_WELCOME);
     WinShow(Wiz);
     WinActivate(Wiz);
-    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
     Flush();
     CursorShow();
     CrashInit();

@@ -65,6 +65,8 @@ BOOL GfxIsVga(void);
 BOOL GfxFixedColours(void);      /* VGA or high colour: a palette change doesn't change what's drawn */
 int GfxHeight(int Width);       /* the usual height for a width: 640: 480, 800: 600, 1024: 768, 1280: 720 */
 void GfxText(void);             /* back to 80x25 text */
+void GfxHandOver(void);         /* about to start a program in this one's place: it may keep the screen as it is */
+extern BOOL GfxKept;            /* GfxInit kept the screen as the program before left it (nothing to redraw) */
 void GfxPalette(void);
 extern BOOL PalHold;
 void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b);       /* 0..255 each */

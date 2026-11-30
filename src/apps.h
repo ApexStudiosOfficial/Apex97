@@ -35,7 +35,6 @@ void RecentAdd(const char *Path);
 
 /* the Garbage Bin (C:\APEX97\GARBAGE) */
 BOOL BinDelete(const char *Path);           /* moves a file there */
-BOOL BinHasItems(void);
 extern char MyDocs[];
 const char *FileKind(const char *Name, int *Icon);
 
@@ -47,11 +46,6 @@ BOOL ThemesInstalled(void);                 /* Apex Plus! 97's themes are in Hom
 void OpenThemes(void);                      /* Desktop Themes */
 void OpenSaverDialog(WIN *Owner);
 void SaverRun(int Which);
-void WallReload(void);
-void WallFree(void);
-BOOL WallShown(void);
-void WallPaint(RECT Scr);                   /* the wallpaper, as if Scr were the screen, where Clip allows */
 int WallList(const char **Items, char (*Files)[13], char (*Names)[32], int Max);
-void IconsReload(void);
 void CursorsReload(void);
 #endif

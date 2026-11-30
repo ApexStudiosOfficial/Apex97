@@ -10,7 +10,7 @@ from mkplus import THEMES, EVENTS
 
 stage, disks = sys.argv[1], sys.argv[2]
 CAP = 1440 * 1024 - 40 * 1024             # a 1.44 MB disk, less the FAT, the root and some slack
-SETUPFILES = ['SETUP.EXE', 'SETUP.INF', 'APEX97.APP', 'PLUSBG.SYS', 'README.TXT', 'COPYING']
+SETUPFILES = ['SETUP.EXE', 'SETUP.INF', 'APEX97.APP', 'README.TXT', 'COPYING']
 def size(f): return (os.path.getsize(os.path.join(stage, f)) + 511) // 512 * 512
 entries = []                              # (theme, name, folder)
 for k, t in enumerate(THEMES):

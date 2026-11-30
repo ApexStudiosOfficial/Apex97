@@ -84,17 +84,6 @@ static const char *Bin(void)
     return BinDir;
 }
 
-BOOL BinHasItems(void)
-{
-    struct find_t f;
-    char spec[96];
-    sprintf(spec, "%s\\*.*", Bin());
-    if (_dos_findfirst(spec, _A_NORMAL | _A_ARCH | _A_RDONLY, &f) == 0) do {
-        if (stricmp(f.name, "INFO.TXT")) return TRUE;
-    } while (_dos_findnext(&f) == 0);
-    return FALSE;
-}
-
 BOOL BinDelete(const char *Path)
 {
     char dest[96], name[16];

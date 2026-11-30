@@ -155,4 +155,33 @@ enum { ID_OK = 1, ID_CANCEL = 2, ID_YES = 6, ID_NO = 7 };
 int MessageBox(WIN *Owner, const char *Title, const char *Text, int Icon, int Buttons);
 BOOL InputBox(WIN *Owner, const char *Title, const char *Prompt, char *Buf, int Len);
 BOOL FileDialog(WIN *Owner, BOOL Save, const char *Title, const char *Filter, char *Path);
+
+/* the desktop and taskbar as they look (desk.c): Apex97's, and the same in the programs it hands over to */
+enum { DI_COMPUTER, DI_DOCS, DI_BIN, DI_DOS, DI_EXPLORER };
+typedef struct { const char *Name; int Icon; int Kind; } DESKICON;
+#define DESK_COUNT 5
+extern const DESKICON DeskIcons[DESK_COUNT];
+extern BOOL DeskShowIcons;      /* (not before log-on) */
+extern int DeskSel;             /* the highlighted icon, or -1 */
+RECT DeskIconRect(int i);
+int DeskIconAt(int x, int y);
+void DeskDraw(void);            /* where Clip says */
+BOOL BinHasItems(void);
+void WallReload(void);
+void WallFree(void);
+BOOL WallShown(void);
+void WallPaint(RECT Scr);       /* the wallpaper, as if Scr were the screen, where Clip allows */
+void WallPaintPic(PACKPIC *p, int Mode, RECT Scr, BYTE Back);
+void IconsReload(void);         /* the desktop theme's icons, over those loaded */
+BOOL AicRead(const char *Name, PIC *Want);
+extern PIC DeskSprite[2];       /* the theme's flying object (screen saver) */
+extern BOOL DeskSpriteWanted;
+extern char TaskClock[12];
+BOOL TaskClockTick(void);       /* TRUE: the clock's text changed */
+int TaskWindows(WIN **Out);
+void TaskbarDraw(WIN *w, BOOL StartDown);
+BOOL TaskbarClick(WIN *w, int x);
+void DeskLoadLooks(void);       /* the desktop theme's pointers, wallpaper and icons */
+void DeskTakeOver(void);        /* a Setup: the desktop and taskbar windows, the screen kept as Apex97 left it */
+void DeskHandOver(void);        /* about to hand over: the screen tidied, the pointer off, the mode passed on */
 #endif

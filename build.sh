@@ -21,12 +21,13 @@ python3 tools/mksounds.py $OUT >/dev/null
 python3 -W ignore tools/mkoffice.py $OUT >/dev/null
 CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big arrays in far segments of their own; -fpi: the maths chip if there is one, else emulated (a 386SX has none)
 COMMON="gfx wm res sound drv crash"
+DESK="desk"                         # the desktop as it looks: Apex97 and the programs it hands over to
 PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon themes"
 echo "  compiling"
 # (the drawing and the window manager made fast; the programs made small - memory's the scarcer)
-for f in $COMMON; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
+for f in $COMMON $DESK; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 for f in $PROGRAM setup97; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/$f.obj src/$f.c; done
-wlink system dos option quiet option nofarcalls option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $DESK $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
 wlink system dos option quiet option nofarcalls option stack=12k name $OUT/SETUP.EXE file { $(for f in $COMMON setup97; do printf "$OBJ/%s.obj " $f; done) }
 # Apex Office 97: its own program, on Apex97's windows and drawing. Its programs are overlays: each one's
 # code comes into memory from OFFICE97.EXE when it's used (Watcom's dynamic overlay manager), so the
@@ -37,12 +38,12 @@ mkdir -p $OBJ/office
 for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj src/office/$f.c; done
 # (Apex97's own parts, made small for Office: its overlay manager wants the code that stays in memory
 # to fit in 64 KB beside it)
-for f in $COMMON; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; done
+for f in $COMMON $DESK; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; done
 {
   echo "system dos"
   echo "option quiet, nofarcalls, dynamic, area=49152, stack=20k"
   echo "name $OUT/OFFICE97.EXE"
-  for f in $COMMON; do echo "file $OBJ/office/c_$f.obj"; done
+  for f in $COMMON $DESK; do echo "file $OBJ/office/c_$f.obj"; done
   for f in $OFFROOT; do echo "file $OBJ/office/$f.obj"; done
   echo "begin"
   for f in $OFFAPPS; do echo "  autosection"; echo "  file $OBJ/office/$f.obj"; done
@@ -51,10 +52,10 @@ for f in $COMMON; do wcc ${CFLAGS/-ox/-os} -fo=$OBJ/office/c_$f.obj src/$f.c; do
 wlink @$OBJ/office/office97.lnk
 # Apex Plus! 97 Setup (SETUP.EXE on the Plus disks; PSETUP.EXE here)
 wcc $CFLAGS -fo=$OBJ/office/psetup.obj src/office/psetup.c
-wlink system dos option quiet option nofarcalls option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON $DESK; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
 # Apex Office 97 Setup (SETUP.EXE on the Office disks; OSETUP.EXE here, beside Apex97's own Setup)
 wcc $CFLAGS -fo=$OBJ/office/osetup.obj src/office/osetup.c
-wlink system dos option quiet option nofarcalls option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON $DESK; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
@@ -96,7 +97,7 @@ cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT
 # the Apex Office 97 disks: Setup, its backdrop and the resources on Disk 1, the program on Disk 2
 O=$OBJ/ostage && mkdir -p $O
 cp $OUT/OSETUP.EXE $O/SETUP.EXE
-cp $OUT/OSETUPBG.SYS $OUT/OFFICE.RES $OUT/OFONTS.RES $OUT/OFFICE97.EXE COPYING $O/
+cp $OUT/OFFICE.RES $OUT/OFONTS.RES $OUT/OFFICE97.EXE COPYING $O/
 cp disks/OFFICE.TXT $O/README.TXT && sed -i 's/\r*$/\r/' $O/README.TXT
 printf 'SETUP.EXE\r\n' > $O/APEX97.APP                 # (Apex97 hands the computer over to it)
 echo "Apex Office 97 Disk 1" > $O/DISK1.TAG
@@ -109,7 +110,7 @@ OD2="OFFICE97.EXE"
     for f in $OD1; do echo "1,$f,$(stat -c %s $O/$f)"; done
     for f in $OD2; do echo "2,$f,$(stat -c %s $O/$f)"; done
 } | sed 's/$/\r/' > $O/SETUP.INF
-python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $O/SETUP.EXE $O/SETUP.INF $O/APEX97.APP $O/OSETUPBG.SYS $O/README.TXT $O/COPYING $(for f in $OD1; do echo $O/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEXOFF1.IMG --label "APEXOFF 1" $O/DISK1.TAG $O/SETUP.EXE $O/SETUP.INF $O/APEX97.APP $O/README.TXT $O/COPYING $(for f in $OD1; do echo $O/$f; done)
 python3 tools/mkfloppy.py $DISKS/APEXOFF2.IMG --label "APEXOFF 2" $O/DISK2.TAG $(for f in $OD2; do echo $O/$f; done)
 cp $O/README.TXT $DISKS/OFFICE.TXT && sed -i 's/\r$//' $DISKS/OFFICE.TXT
 ( cd $DISKS && rm -f ../Apex-Office-97-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Floppies.zip APEXOFF1.IMG APEXOFF2.IMG OFFICE.TXT )

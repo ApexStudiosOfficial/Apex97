@@ -25,7 +25,8 @@ TO INSTALL
 
   Your Product Key is:   097-1234567
 
-  When Setup has finished, Apex97 starts again. The programs are on
+  Setup runs on your Apex97 desktop, like any other Apex97 program.
+  When it has finished, you're back in Apex97. The programs are on
   the Start menu, under Programs, Apex Office 97. You can also type
   WRITE, BOOKS, SHOW, MAIL or BASE in the Run box.
 

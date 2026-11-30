@@ -11,75 +11,13 @@
 
 char MyDocs[] = "C:\\MYDOCS";
 
-/* ------------------------------------------------------------------ the desktop */
-typedef struct { const char *Name; int Icon; int Kind; } DESKICON;
-enum { DI_COMPUTER, DI_DOCS, DI_BIN, DI_DOS, DI_EXPLORER };
-static DESKICON Desk[] = {
-    { "My Computer", ICO_COMPUTER, DI_COMPUTER },
-    { "My Documents", ICO_DOCUMENTS, DI_DOCS },
-    { "Garbage Bin", ICO_BIN, DI_BIN },
-    { "APEX-DOS Prompt", ICO_DOS, DI_DOS },
-    { "Apex Explorer", ICO_EXPLORER, DI_EXPLORER },
-};
-#define NDESK (sizeof(Desk) / sizeof(Desk[0]))
-static int DeskSel = -1;
-
-static RECT DeskIconRect(int i) { return MkRect(8, 8 + i * 72, 76, 66); }
-
-static const BYTE Patterns[8][8] = {
-    {0}, {0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00}, {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55},
-    {0x00, 0x7E, 0x42, 0x5A, 0x5A, 0x42, 0x7E, 0x00}, {0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81},
-    {0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10, 0x00}, {0xF0, 0xF0, 0xF0, 0xF0, 0x0F, 0x0F, 0x0F, 0x0F}, {0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01},
-};
-
+/* ------------------------------------------------------------------ the desktop (how it looks: desk.c) */
+#define Desk DeskIcons
+#define NDESK DESK_COUNT
 /* before anyone's logged on, the desktop is just its colour: no icons, no taskbar */
-static BOOL LoggedOn = TRUE;
+#define LoggedOn DeskShowIcons
 
-static void DeskPaint(WIN *w)
-{
-    int i;
-    BOOL wall = WallShown();
-    FillRect(Clip.x, Clip.y, Clip.w, Clip.h, Sc.Desktop);
-    if (wall) WallPaint(MkRect(0, 0, ScreenW, ScreenH));
-    else if (Set.Pattern > 0) {
-        static BYTE line[1288];
-        int x, y;
-        for (y = Clip.y; y < Clip.y + Clip.h; y++) {      /* a row at a time, not a pixel */
-            BYTE row = Patterns[Set.Pattern][y & 7];
-            if (!row) continue;
-            for (x = Clip.x; x < Clip.x + Clip.w && x - Clip.x < 1280; x++) line[x - Clip.x] = row & (0x80 >> (x & 7)) ? C_BLACK : C_CLEAR;
-            BlitRow(Clip.x, y, Clip.w, (BYTE FAR *)line, TRUE);
-        }
-    }
-    for (i = 0; LoggedOn && i < (int)NDESK; i++) {
-        RECT r = DeskIconRect(i);
-        int tw = TextWidth(&FontUi, Desk[i].Name), icon = Desk[i].Icon;
-        BOOL sel = i == DeskSel;
-        if (!RectOverlap(&r, &Clip)) continue;
-        if (Desk[i].Kind == DI_BIN && BinHasItems()) icon = ICO_BINFULL;
-        if (wall && !sel) {     /* over a wallpaper, the names on the desktop's colour */
-            const char *sp = strchr(Desk[i].Name, ' ');
-            if (tw > r.w && sp) {
-                int n = (int)(sp - Desk[i].Name), w1 = TextWidthN(&FontUi, Desk[i].Name, n), w2 = TextWidth(&FontUi, sp + 1), mw = MAX(w1, w2);
-                FillRect(r.x + (r.w - mw) / 2 - 1, r.y + 35, mw + 2, 2 * FontUi.Height + 2, Sc.Desktop);
-            } else FillRect(r.x + (r.w - tw) / 2 - 1, r.y + 35, tw + 2, FontUi.Height + 2, Sc.Desktop);
-        }
-        if (sel) DrawPicDim(&Icon32[icon], r.x + (r.w - 32) / 2, r.y, Sc.Highlight);
-        else DrawPic(&Icon32[icon], r.x + (r.w - 32) / 2, r.y);
-        if (tw > r.w) {     /* two lines */
-            const char *sp = strchr(Desk[i].Name, ' ');
-            int n = sp ? (int)(sp - Desk[i].Name) : (int)strlen(Desk[i].Name);
-            int w1 = TextWidthN(&FontUi, Desk[i].Name, n), w2 = TextWidth(&FontUi, Desk[i].Name + n + 1);
-            if (sel) { FillRect(r.x + (r.w - MAX(w1, w2)) / 2 - 2, r.y + 35, MAX(w1, w2) + 4, 2 * FontUi.Height + 2, Sc.Highlight); }
-            DrawTextN(&FontUi, r.x + (r.w - w1) / 2, r.y + 36, Desk[i].Name, n, sel ? Sc.HighlightText : C_WHITE);
-            DrawText(&FontUi, r.x + (r.w - w2) / 2, r.y + 36 + FontUi.Height, Desk[i].Name + n + 1, sel ? Sc.HighlightText : C_WHITE);
-        } else {
-            if (sel) FillRect(r.x + (r.w - tw) / 2 - 2, r.y + 35, tw + 4, FontUi.Height + 2, Sc.Highlight);
-            DrawText(&FontUi, r.x + (r.w - tw) / 2, r.y + 36, Desk[i].Name, sel ? Sc.HighlightText : C_WHITE);
-        }
-    }
-    (void)w;
-}
+static void DeskPaint(WIN *w) { DeskDraw(); (void)w; }
 
 static void DeskOpen(int i)
 {
@@ -108,9 +46,9 @@ static MENUITEM IconMenu[] = { { "&Open", 911, -1, NULL, 0 }, { "-", 0, -1, NULL
 
 static void DeskMouse(WIN *w, int Ev, int x, int y)
 {
-    int i, hit = -1;
+    int hit;
     if (!LoggedOn) return;
-    for (i = 0; i < (int)NDESK; i++) { RECT r = DeskIconRect(i); if (RectHit(&r, x, y)) hit = i; }
+    hit = DeskIconAt(x, y);
     if (Ev == M_DOWN || Ev == M_RDOWN) DeskSelect(hit);
     if (Ev == M_DBL && hit >= 0) DeskOpen(hit);
     if (Ev == M_RDOWN) PopupMenu(w, hit >= 0 ? IconMenu : DeskMenu, MouseX, MouseY, 0);
@@ -211,102 +149,20 @@ static void ShowStart(void)
 }
 
 /* ------------------------------------------------------------------ the taskbar */
-static WIN *TaskWins[MAXWIN];
-static int NTask;
-static char ClockText[12];
-
-static void TaskList(void)
-{
-    int i;
-    NTask = 0;
-    for (i = 0; i < NWins; i++) {
-        WIN *w = Wins[i];
-        if (w->Visible && !(w->Flags & (WS_NOTASK | WS_POPUP | WS_DESKTOP | WS_TOPMOST))) TaskWins[NTask++] = w;
-    }
-}
-
-static int TaskButtonW(void)
-{
-    int avail = ScreenW - 64 - 72;
-    if (!NTask) return 0;
-    return MIN(160, avail / NTask);
-}
-
-static void TaskPaint(WIN *w)
-{
-    RECT r = w->R;
-    int i, bw, x;
-    FillRect(r.x, r.y, r.w, r.h, Sc.Face);
-    HLine(r.x, r.y, r.w, Sc.Face);
-    HLine(r.x, r.y + 1, r.w, Sc.Light);
-    /* Start */
-    {
-        RECT b = MkRect(r.x + 2, r.y + 4, 56, 22);
-        BOOL down = StartOpen();
-        FillRect(b.x, b.y, b.w, b.h, Sc.Face);
-        Bevel(b.x, b.y, b.w, b.h, down);
-        DrawPic(&LogoSmall, b.x + 4 + down, b.y + 3 + down);
-        DrawText(&FontBold, b.x + 23 + down, b.y + 5 + down, "Start", Sc.Text);
-        if (down) DotFrame(b.x + 3, b.y + 3, b.w - 6, b.h - 6, Sc.Text);
-    }
-    TaskList();
-    bw = TaskButtonW();
-    x = r.x + 62;
-    for (i = 0; i < NTask; i++) {
-        WIN *t = TaskWins[i];
-        BOOL on = t == Active && !t->Minimized;
-        RECT b = MkRect(x, r.y + 4, bw - 3, 22);
-        if (on) {   /* pressed, with a checked face */
-            static BYTE row[168];
-            int yy, xx;
-            FillRect(b.x, b.y, b.w, b.h, Sc.Light);
-            for (yy = b.y + 2; yy < b.y + b.h - 2; yy++) {     /* (a row at a time) */
-                for (xx = 0; xx < b.w - 4 && xx < 168; xx++) row[xx] = ((xx + yy) & 1) ? C_CLEAR : Sc.Face;
-                BlitRow(b.x + 2, yy, MIN(b.w - 4, 168), (BYTE FAR *)row, TRUE);
-            }
-        } else FillRect(b.x, b.y, b.w, b.h, Sc.Face);
-        Bevel(b.x, b.y, b.w, b.h, on);
-        if (t->Icon >= 0) DrawPic(&Icon16[t->Icon], b.x + 4 + on, b.y + 3 + on);
-        DrawTextFit(on ? &FontBold : &FontUi, b.x + 23 + on, b.y + 5 + on, t->Title, Sc.Text, b.w - 28);
-        x += bw;
-    }
-    /* the tray: the speaker and the clock */
-    if (Set.ShowClock) {
-        RECT t = MkRect(r.x + r.w - 70, r.y + 4, 68, 22);
-        Bevel1(t.x, t.y, t.w, t.h, TRUE);
-        DrawPic(&Icon16[ICO_SOUND], t.x + 3, t.y + 3);
-        DrawText(&FontUi, t.x + t.w - 6 - TextWidth(&FontUi, ClockText), t.y + 5, ClockText, Sc.Text);
-    }
-}
+static void TaskPaint(WIN *w) { TaskbarDraw(w, StartOpen()); }
 
 static void TaskMouse(WIN *w, int Ev, int x, int y)
 {
-    int i, bw;
     if (Ev != M_DOWN && Ev != M_DBL) return;
     if (x < 60) { ShowStart(); return; }
-    TaskList();
-    bw = TaskButtonW();
-    i = (x - 62) / MAX(bw, 1);
-    if (x >= 62 && i >= 0 && i < NTask) {
-        WIN *t = TaskWins[i];
-        if (t == Active && !t->Minimized) WinMinimize(t);
-        else if (t->Minimized) WinRestore(t);
-        else WinActivate(t);
-        InvalidateWin(w);
-    }
-    if (x >= w->R.w - 70) OpenApplet(CPL_DATETIME);
+    if (TaskbarClick(w, x)) return;
+    if (Set.ShowClock && x >= w->R.w - 70) OpenApplet(CPL_DATETIME);
     (void)y;
 }
 
 static void TaskTimer(WIN *w)
 {
-    struct dostime_t t;
-    char s[12];
-    int h;
-    _dos_gettime(&t);
-    h = t.hour % 12;
-    sprintf(s, "%d:%02d %s", h ? h : 12, t.minute, t.hour < 12 ? "AM" : "PM");
-    if (strcmp(s, ClockText)) { strcpy(ClockText, s); Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h)); }
+    if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h));
 }
 
 static void TaskbarRepaint(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
@@ -518,7 +374,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     CloseMenus();
     if (!CloseAll()) return;
     SettingsSave();
-    CursorHide();
+    DeskHandOver();                     /* (it keeps the screen as it is: the desktop stays) */
     WallFree(); OffFree();
     SoundDone();
     CrashDone();
@@ -749,9 +605,9 @@ int main(int argc, char **argv)
         } else mouse = MouseInit();
         if (!FontUi.Bits && !ResLoad(path)) { SoundDone(); GfxText(); printf("Apex97 can't read %s.\n", path); return 1; }
         /* the desktop is drawn behind the logo (its colours held back), then shown all at once */
-        PalHold = TRUE;
+        PalHold = !GfxKept;             /* (back from a program that left the desktop on the screen: nothing to hide) */
         GfxPalette();
-        if (!GfxFixedColours()) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
+        if (PalHold && !GfxFixedColours()) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
         ApplyScheme();
         ThemesStart();                  /* the wallpaper, pointers, icons; the screen saver */
         WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
@@ -765,10 +621,10 @@ int main(int argc, char **argv)
         TaskTimer(TaskbarWin);
         TaskbarChanged = TaskbarRepaint;
         ShellHook = ShellKey;
-        Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+        if (GfxKept) InvalidateWin(TaskbarWin);     /* (the desktop's already there, drawn the same) */
+        else Invalidate(MkRect(0, 0, ScreenW, ScreenH));
         Flush();
-        PalHold = FALSE;
-        GfxPalette();
+        if (PalHold) { PalHold = FALSE; GfxPalette(); }
         if (!Set.Logon && !Back) SoundPlay(SND_START);      /* (with a log-on, the sound comes after it) */
         CursorShow();
         if (!mouse)
