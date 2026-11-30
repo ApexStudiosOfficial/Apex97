@@ -598,7 +598,23 @@ static void TbxInsert(TEXTBOX *t, const char FAR *s, unsigned n)
     t->Len += n; t->Caret += n; t->Anchor = t->Caret;
 }
 
+static BOOL TbxKey0(TEXTBOX *t, RECT r, int Key);
+/* a key, and where the box changed from: the line before the first character it could have touched
+   (a word may wrap back up), or the top if it scrolled */
 BOOL TbxKey(TEXTBOX *t, RECT r, int Key)
+{
+    static unsigned st[400];
+    unsigned lo = MIN(t->Caret, t->Anchor);
+    int top = t->Top, n, k;
+    BOOL used = TbxKey0(t, r, Key);
+    lo = MIN(lo, MIN(t->Caret, t->Anchor));
+    n = TbxLines(t, r.w - 4, st, 400);
+    for (k = 0; k + 1 < n && k + 1 < 400 && st[k + 1] <= lo; k++) ;
+    t->DirtyY = t->Top != top ? 0 : MAX(0, (k - 1 - t->Top) * TbxLineH(t) + 2);
+    return used;
+}
+
+static BOOL TbxKey0(TEXTBOX *t, RECT r, int Key)
 {
     static unsigned st[400];
     BYTE ch = (BYTE)(Key & 0xFF);

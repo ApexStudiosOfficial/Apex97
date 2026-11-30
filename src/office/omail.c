@@ -351,7 +351,12 @@ static BOOL MwKey(WIN *w, int k)
     if (k == K_STAB && w->Focus < 0) { int i; for (i = 0; i < w->NCtrl; i++) if (w->Ctrl[i].Id == MW_SUBJ) w->Focus = i; InvalidateWin(w); return TRUE; }
     if (w->Focus >= 0 && w->Ctrl[w->Focus].Type == CT_EDIT) return FALSE;      /* (the To, Cc and Subject boxes) */
     if (k == K_TAB || k == K_STAB) return FALSE;
-    if (TbxKey(&mw->Body, BodyRect(w), k)) { mw->Dirty = mw->Compose; Invalidate(BodyRect(w)); return TRUE; }
+    if (TbxKey(&mw->Body, BodyRect(w), k)) {
+        RECT b = BodyRect(w);
+        mw->Dirty = mw->Compose;
+        Invalidate(MkRect(b.x, b.y + mw->Body.DirtyY, b.w, b.h - mw->Body.DirtyY));       /* (from the changed line down) */
+        return TRUE;
+    }
     return FALSE;
 }
 

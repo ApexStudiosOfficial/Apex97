@@ -95,6 +95,7 @@ typedef struct {
     BYTE Colour, Back;
     int Top;                            /* the first line shown */
     BOOL Centre, Bullets, ReadOnly;
+    int DirtyY;                         /* after TbxKey: how far down r the change starts (repaint from there) */
 } TEXTBOX;
 BOOL TbxInit(TEXTBOX *t, unsigned Cap, const char FAR *Text);
 void TbxFree(TEXTBOX *t);

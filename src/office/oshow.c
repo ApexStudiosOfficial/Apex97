@@ -905,7 +905,13 @@ static BOOL SKey(WIN *w, int k)
         if (ch == 21) { SCommand(w, SM_UNDER); return TRUE; }
         if (k == K_TAB) return TRUE;
         if (sh->Sel == PH_TITLE && k == K_ENTER) return TRUE;       /* (a title is one paragraph) */
-        if (TbxKey(&sh->T, Scaled(pr, a), k)) { sh->Dirty = TRUE; OfInvalidateDoc(w); return TRUE; }
+        if (TbxKey(&sh->T, Scaled(pr, a), k)) {
+            RECT b = RectInflate(Scaled(pr, a), 6);         /* (just the box being typed in, from the changed line, and below it for text that spills) */
+            sh->Dirty = TRUE;
+            b.y += sh->T.DirtyY;
+            if (sh->View == V_SLIDE) Invalidate(MkRect(b.x, b.y, b.w, a.y + a.h - b.y + 6)); else OfInvalidateDoc(w);
+            return TRUE;
+        }
         return FALSE;
     }
     switch (k) {

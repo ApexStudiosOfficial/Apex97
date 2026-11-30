@@ -1066,11 +1066,19 @@ static WIN *DeepestPopup(void)
     return p;
 }
 
+/* just the item, not the whole menu */
+static void InvalidateItem(WIN *p, int k)
+{
+    if (k < 0) return;
+    Invalidate(MkRect(p->R.x + 2, ItemTop(p, k), p->R.w - 4, ItemHeight(p, &p->Items[k])));
+}
+
 static void PopupSetHot(WIN *p, int k)
 {
     if (p->Hot == k) return;
+    InvalidateItem(p, p->Hot);
     p->Hot = k;
-    InvalidateWin(p);
+    InvalidateItem(p, k);
     if (p->SubPopup) { CloseFrom(p->SubPopup); p->SubPopup = NULL; }
     if (k >= 0 && p->Items[k].Sub && !(p->Items[k].Flags & MF_GREY)) {
         WIN *s = PopupMenu(p->Owner, p->Items[k].Sub->Items, p->R.x + p->R.w - 3, ItemTop(p, k) - 3, 0);
@@ -1127,7 +1135,8 @@ static void MenuKey(int k)
             if (p->Items[at].Text[0] != '-') break;
         }
         if (p->SubPopup) { CloseFrom(p->SubPopup); p->SubPopup = NULL; }
-        p->Hot = at; InvalidateWin(p);
+        InvalidateItem(p, p->Hot);
+        p->Hot = at; InvalidateItem(p, at);
         return;
     }
     if (k == K_RIGHT) {
