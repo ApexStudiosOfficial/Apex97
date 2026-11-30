@@ -18,9 +18,9 @@ echo "Apex97 $VERSION"
 echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
 python3 tools/mksounds.py $OUT >/dev/null
-CFLAGS="-q -bt=dos -ml -os -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
+CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
 COMMON="gfx wm res sound drv crash"
-PROGRAM="shell explorer notepad paint calc cpanel run mplayer logon"
+PROGRAM="bench shell explorer notepad paint calc cpanel run mplayer logon"
 echo "  compiling"
 for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }

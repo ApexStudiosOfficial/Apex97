@@ -58,12 +58,12 @@ extern SCHEME Sc;
 /* ------------------------------------------------------------------ the screen */
 extern int ScreenW, ScreenH;
 extern RECT Clip;               /* every drawing call is cut to this */
-BOOL GfxInit(int Width);
+BOOL GfxInit(int Width, int Height);  /* in the colours Set.Depth says (2, 16, 256) */
 extern char GfxWhy[200];      /* why GfxInit failed */
 extern BOOL GfxForceVga;        /* the standard VGA driver (640 x 480, 16 colours) whatever the card */
 BOOL GfxIsVga(void);
 BOOL GfxFixedColours(void);      /* VGA or high colour: a palette change doesn't change what's drawn */
-int GfxHeight(int Width);       /* 640: 480, 800: 600, 1024: 768, 1280: 720 */        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
+int GfxHeight(int Width);       /* the usual height for a width: 640: 480, 800: 600, 1024: 768, 1280: 720 */
 void GfxText(void);             /* back to 80x25 text */
 void GfxPalette(void);
 extern BOOL PalHold;
@@ -166,7 +166,8 @@ void BigFree(BIGPIC *p);
 
 /* ------------------------------------------------------------------ settings (APEX97.INI) */
 typedef struct {
-    int Width;              /* 640 or 800 */
+    int Width, Height;      /* the screen size: 640 x 480, 800 x 600, 1024 x 768, 1280 x 720, 1280 x 1024 */
+    int Depth;              /* colours: 2 (black and white), 16 or 256 */
     int Scheme;             /* 0 Apex Standard, 1 Teal, 2 Slate, 3 Rose, 4 High Contrast */
     BYTE Desktop;           /* the desktop colour */
     int Pattern;            /* 0 none, 1.. a pattern */

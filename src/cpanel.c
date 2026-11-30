@@ -97,8 +97,13 @@ static void DispRefresh(WIN *w) { InvalidateClient(w, 90, 0, 200, 150); }
 
 /* "Do you want to keep this setting?" - and if nobody answers in 15 seconds (the screen may be blank),
    no */
-static const char *SizeNames[] = { "640 x 480", "800 x 600", "1024 x 768", "1280 x 720" };
-static const int SizeWidths[] = { 640, 800, 1024, 1280 };
+static const char *SizeNames[] = { "640 x 480", "800 x 600", "1024 x 768", "1280 x 720", "1280 x 1024" };
+static const int SizeWidths[] = { 640, 800, 1024, 1280, 1280 }, SizeHeights[] = { 480, 600, 768, 720, 1024 };
+#define NSIZES 5
+static const char *DepthNames[] = { "2 colours (mono)", "16 colours", "256 colours" };
+static const int Depths[] = { 2, 16, 256 };
+static int SizeIndex(void) { int k; for (k = 0; k < NSIZES; k++) if (SizeWidths[k] == Set.Width && SizeHeights[k] == Set.Height) return k; return 0; }
+static int DepthIndex(void) { int k; for (k = 0; k < 3; k++) if (Depths[k] == Set.Depth) return k; return 1; }
 static char KeepText[80];
 static DWORD KeepStart;
 
@@ -139,18 +144,19 @@ static void DispCommand(WIN *w, int Id)
     case 11: Set.Scheme = FindCtrl(w, 11)->Value; DispRefresh(w); break;
     case 30: break;
     case ID_OK: case 3: {
-        int width = SizeWidths[FindCtrl(w, 30)->Value];
+        int k = FindCtrl(w, 30)->Value, depth = Depths[FindCtrl(w, 31)->Value];
         ApplyScheme();
-        if (width != Set.Width) {
-            Set.Width = width;
-            if (MessageBox(w, "Display Properties", "Apex97 will now change the screen size.\n\nIf the screen doesn't look right, wait 15 seconds\nand the old size comes back.", ICO_INFO, MB_OKCANCEL) == ID_OK) {
-                int old = DispOld.Width, k;
+        if (SizeWidths[k] != Set.Width || SizeHeights[k] != Set.Height || depth != Set.Depth) {
+            int ow = DispOld.Width, oh = DispOld.Height, od = DispOld.Depth;
+            Set.Width = SizeWidths[k]; Set.Height = SizeHeights[k]; Set.Depth = depth;
+            if (MessageBox(w, "Display Properties", "Apex97 will now change the display settings.\n\nIf the screen doesn't look right, wait 15 seconds\nand the old settings come back.", ICO_INFO, MB_OKCANCEL) == ID_OK) {
                 if (!ShellResize()) {           /* the card can't: back as it was */
-                    Set.Width = old; ShellResize();
+                    Set.Width = ow; Set.Height = oh; Set.Depth = od; ShellResize();
                     MessageBox(w, "Display Properties", "Your video card can't show that screen size.", ICO_WARN, MB_OK);
-                } else if (!KeepSetting()) { Set.Width = old; ShellResize(); }
-                for (k = 0; k < 4; k++) if (SizeWidths[k] == Set.Width) FindCtrl(w, 30)->Value = k;
-            } else Set.Width = DispOld.Width;
+                } else if (!KeepSetting()) { Set.Width = ow; Set.Height = oh; Set.Depth = od; ShellResize(); }
+            } else { Set.Width = ow; Set.Height = oh; Set.Depth = od; }
+            FindCtrl(w, 30)->Value = SizeIndex(); FindCtrl(w, 31)->Value = DepthIndex();
+            InvalidateWin(w);
         }
         SettingsSave();
         DispOld = Set;
@@ -169,7 +175,7 @@ static BOOL DispClose(WIN *w) { Set = DispOld; ApplyScheme(); Invalidate(MkRect(
 
 static void OpenDisplay(void)
 {
-    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 384, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
+    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 410, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     CTRL *c;
     int i;
     if (!w) return;
@@ -179,22 +185,24 @@ static void OpenDisplay(void)
     AddCtrl(w, CT_GROUP, 0, 10, 148, 172, 114, "Background");
     AddCtrl(w, CT_LABEL, 0, 20, 166, 60, 16, "&Pattern:");
     c = AddCtrl(w, CT_COMBO, 10, 20, 184, 150, 22, ""); c->Items = PatternNames; c->Count = 8; c->Value = Set.Pattern;
-    AddCtrl(w, CT_LABEL, 0, 20, 212, 150, 16, "Colour:");
+    AddCtrl(w, CT_LABEL, 0, 20, 206, 150, 16, "Colour:");
     for (i = 0; i < 12; i++) {       /* two rows of six colours */
-        c = AddCtrl(w, CT_SWATCH, 50 + i, 20 + (i % 6) * 25, 222 + (i / 6) * 19, 22, 17, "");
+        c = AddCtrl(w, CT_SWATCH, 50 + i, 20 + (i % 6) * 25, 224 + (i / 6) * 19, 22, 17, "");
         c->Value = DeskColors[i];
         if (DeskColors[i] == Set.Desktop) c->Flags |= CF_DEFAULT;
     }
-    AddCtrl(w, CT_GROUP, 0, 192, 148, 176, 60, "Appearance");
+    AddCtrl(w, CT_GROUP, 0, 192, 148, 176, 114, "Appearance");
     AddCtrl(w, CT_LABEL, 0, 202, 166, 60, 16, "&Scheme:");
     c = AddCtrl(w, CT_COMBO, 11, 202, 182, 156, 22, ""); c->Items = SchemeNames; c->Count = 5; c->Value = Set.Scheme;
-    AddCtrl(w, CT_GROUP, 0, 192, 212, 176, 50, "Screen area");
-    c = AddCtrl(w, CT_COMBO, 30, 202, 230, 156, 22, ""); c->Items = SizeNames; c->Count = GfxIsVga() ? 1 : 4;
-    for (i = 0; i < 4; i++) if (SizeWidths[i] == Set.Width) c->Value = i;
-    AddCtrl(w, CT_BUTTON, ID_OK, 120, 344, 76, 23, "OK")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 344, 76, 23, "Cancel");
-    AddCtrl(w, CT_BUTTON, 3, 288, 344, 76, 23, "&Apply");
-    AddCtrl(w, CT_LABEL, 0, 12, 272, 356, 60, GfxIsVga() ? "Pick a background pattern and colour and a colour scheme for the windows. The standard VGA driver shows 640 x 480 in 16 colours." : "Pick a background pattern and colour, a colour scheme for the windows, and the screen size. Apex97 uses 256 colours.");
+    AddCtrl(w, CT_GROUP, 0, 10, 268, 358, 66, "Settings");
+    AddCtrl(w, CT_LABEL, 0, 20, 284, 120, 16, "&Colours:");
+    c = AddCtrl(w, CT_COMBO, 31, 20, 302, 168, 22, ""); c->Items = DepthNames; c->Count = GfxIsVga() ? 2 : 3; c->Value = MIN(DepthIndex(), c->Count - 1);
+    AddCtrl(w, CT_LABEL, 0, 202, 284, 120, 16, "Screen a&rea:");
+    c = AddCtrl(w, CT_COMBO, 30, 202, 302, 156, 22, ""); c->Items = SizeNames; c->Count = GfxIsVga() ? 1 : NSIZES; c->Value = SizeIndex();
+    AddCtrl(w, CT_BUTTON, ID_OK, 120, 380, 76, 23, "OK")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 380, 76, 23, "Cancel");
+    AddCtrl(w, CT_BUTTON, 3, 288, 380, 76, 23, "&Apply");
+    AddCtrl(w, CT_LABEL, 0, 12, 340, 356, 34, GfxIsVga() ? "The standard VGA driver shows 640 x 480, in 16 colours or black and white." : "Pick a background, a colour scheme for the windows, the colours and the screen size.");
     WinShow(w);
 }
 

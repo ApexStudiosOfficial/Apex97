@@ -202,7 +202,7 @@ static void Go(WIN *w, const char *Path)
     _fstrncpy(e->Path, Path, 79);
     Fill(w);
     Title(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
 }
 
 /* ------------------------------------------------------------------ drawing */
@@ -302,12 +302,12 @@ static void Select(WIN *w, int i)
 {
     EXPL FAR *e = E(w);
     int rows = RowsShown(w), row;
-    if (i < 0 || i >= e->N) { e->Sel = -1; InvalidateWin(w); return; }
+    if (i < 0 || i >= e->N) { e->Sel = -1; Invalidate(w->Client); return; }
     e->Sel = i;
     row = e->View ? i : i / Cols(w);
     if (row < e->Top) e->Top = row;
     if (row >= e->Top + rows) e->Top = row - rows + 1;
-    InvalidateWin(w);
+    Invalidate(w->Client);
 }
 
 /* ------------------------------------------------------------------ doing things */
@@ -381,7 +381,7 @@ static void Delete(WIN *w)
         if (!BinDelete(path)) { MessageBox(w, "Error Deleting File", "The file couldn't be deleted. It may be read-only or in use.", ICO_ERROR, MB_OK); return; }
     }
     Fill(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
 }
 
 static void Restore(WIN *w)
@@ -393,7 +393,7 @@ static void Restore(WIN *w)
     _fstrcpy(to, e->Items[e->Sel].Orig);
     if (!to[0] || rename(from, to) != 0) { MessageBox(w, "Garbage Bin", "The file couldn't be put back where it was.", ICO_ERROR, MB_OK); return; }
     Fill(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
     Invalidate(MkRect(0, 0, 100, ScreenH));
 }
 
@@ -409,7 +409,7 @@ static void Empty(WIN *w)
     } while (_dos_findnext(&f) == 0);
     SoundPlay(SND_EMPTYBIN);
     Fill(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
     Invalidate(MkRect(0, 0, 100, ScreenH));
 }
 
@@ -459,7 +459,7 @@ static void ExplCommand(WIN *w, int Id)
             _fstrcpy(to, e->Path);
             sprintf(to + strlen(to), "%s%s", to[strlen(to) - 1] == '\\' ? "" : "\\", buf);
             if (rename(p, to) != 0) MessageBox(w, "Error Renaming File", "The file couldn't be renamed. Names can have up to 8 letters, a dot and 3 more.", ICO_ERROR, MB_OK);
-            Fill(w); InvalidateWin(w);
+            Fill(w); Invalidate(w->Client);
         }
         break;
     case EX_NEWFOLDER: case EX_NEWTEXT:
@@ -470,17 +470,17 @@ static void ExplCommand(WIN *w, int Id)
             sprintf(p + strlen(p), "%s%s", p[strlen(p) - 1] == '\\' ? "" : "\\", buf);
             if (Id == EX_NEWFOLDER) { if (_mkdir(p) != 0) MessageBox(w, "New Folder", "The folder couldn't be made.", ICO_ERROR, MB_OK); }
             else { FILE *f = fopen(p, "wb"); if (f) fclose(f); else MessageBox(w, "New Text Document", "The file couldn't be made.", ICO_ERROR, MB_OK); }
-            Fill(w); InvalidateWin(w);
+            Fill(w); Invalidate(w->Client);
         }
         break;
     case EX_PROPS: Props(w); break;
     case EX_CLOSE: WinClose(w); break;
     case EX_UP: Up(w); break;
-    case EX_REFRESH: Fill(w); InvalidateWin(w); break;
+    case EX_REFRESH: Fill(w); Invalidate(w->Client); break;
     case EX_LARGE: case EX_DETAILS:
         e->View = Id == EX_DETAILS; e->Top = 0;
         ViewItems[0].Flags = e->View ? 0 : MF_RADIO; ViewItems[1].Flags = e->View ? MF_RADIO : 0;
-        InvalidateWin(w);
+        Invalidate(w->Client);
         break;
     case EX_ABOUT: OpenAbout(w, "Apex Explorer", ICO_EXPLORER); break;
     case EX_RESTORE: Restore(w); break;
@@ -498,7 +498,7 @@ static void ExplMouse(WIN *w, int Ev, int x, int y)
         if (h == -1) e->Top--; else if (h == 1) e->Top++; else if (h == -2) e->Top -= RowsShown(w); else if (h == 2) e->Top += RowsShown(w);
         if (e->Top > max) e->Top = max;
         if (e->Top < 0) e->Top = 0;
-        InvalidateWin(w);
+        Invalidate(w->Client);
         return;
     }
     if (Ev == M_DOWN || Ev == M_RDOWN || Ev == M_DBL) {

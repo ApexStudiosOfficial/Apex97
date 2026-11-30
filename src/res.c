@@ -167,7 +167,7 @@ BOOL ShowLogo(const char *Name)
     /* the picture made for the screen: ...8 for 4:3 screens 800 wide and more, ...9 for 1280 x 720 (16:9) */
     strcpy(alt, Name);
     dot = strchr(alt, '.');
-    if (dot && ScreenW * 3 != ScreenH * 4) { memmove(dot + 1, dot, strlen(dot) + 1); *dot = '9'; f = PicOpen(alt, &h); }
+    if (dot && ScreenW * 9 == ScreenH * 16) { memmove(dot + 1, dot, strlen(dot) + 1); *dot = '9'; f = PicOpen(alt, &h); }
     if (!f && dot && ScreenW >= 800) { strcpy(alt, Name); dot = strchr(alt, '.'); memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(alt, &h); }
     if (!f) f = PicOpen(Name, &h);
     if (!f) return FALSE;
@@ -267,7 +267,7 @@ void SettingsLoad(void)
 {
     FILE *f;
     char line[80];
-    Set.Width = 640; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
+    Set.Width = 640; Set.Height = 480; Set.Depth = 16; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
     Set.ShowTips = 1; strcpy(Set.Display, "AUTO"); strcpy(Set.Sound, "AUTO");
     memset(Set.EventWav, 0, sizeof(Set.EventWav));
     Set.Logon = 1; Set.LastUser[0] = 0;
@@ -275,7 +275,9 @@ void SettingsLoad(void)
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
         int v;
-        if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800 || v == 1024 || v == 1280)) Set.Width = v;
+        if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800 || v == 1024 || v == 1280)) { Set.Width = v; Set.Height = GfxHeight(v); }
+        else if (sscanf(line, "Height=%d", &v) == 1 && (v == GfxHeight(Set.Width) || (Set.Width == 1280 && v == 1024))) Set.Height = v;
+        else if (sscanf(line, "Colours=%d", &v) == 1 && (v == 2 || v == 16 || v == 256)) Set.Depth = v;
         else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 5) Set.Scheme = v;
         else if (sscanf(line, "Desktop=%d", &v) == 1 && v >= 0 && v < 254) Set.Desktop = (BYTE)v;
         else if (sscanf(line, "Pattern=%d", &v) == 1 && v >= 0 && v < 8) Set.Pattern = v;
@@ -296,9 +298,9 @@ void SettingsSave(void)
 {
     FILE *f = fopen(IniPath(), "w");
     if (!f) return;
-    fprintf(f, "[Apex97]\nWidth=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\nShowTips=%d\n"
+    fprintf(f, "[Apex97]\nWidth=%d\nHeight=%d\nColours=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\nShowTips=%d\n"
                "; drivers: a .DRV file's name, AUTO (found each start), VGA (the standard VGA driver), SPEAKER\nDisplay=%s\nSound=%s\n",
-            Set.Width, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock, Set.ShowTips, Set.Display, Set.Sound);
+            Set.Width, Set.Height, Set.Depth, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock, Set.ShowTips, Set.Display, Set.Sound);
     {   /* the sound for each event, where it isn't Apex97's own: a .WAV in MEDIA, or - for none */
         int k;
         for (k = 0; k < 10; k++) if (Set.EventWav[k][0]) fprintf(f, "Event%d=%s\n", k, Set.EventWav[k]);

@@ -40,11 +40,13 @@ static void DeskPaint(WIN *w)
     int i;
     FillRect(Clip.x, Clip.y, Clip.w, Clip.h, Sc.Desktop);
     if (Set.Pattern > 0) {
+        static BYTE line[1288];
         int x, y;
-        for (y = Clip.y; y < Clip.y + Clip.h; y++) {
+        for (y = Clip.y; y < Clip.y + Clip.h; y++) {      /* a row at a time, not a pixel */
             BYTE row = Patterns[Set.Pattern][y & 7];
             if (!row) continue;
-            for (x = Clip.x; x < Clip.x + Clip.w; x++) if (row & (0x80 >> (x & 7))) PutPixel(x, y, C_BLACK);
+            for (x = Clip.x; x < Clip.x + Clip.w && x - Clip.x < 1280; x++) line[x - Clip.x] = row & (0x80 >> (x & 7)) ? C_BLACK : C_CLEAR;
+            BlitRow(Clip.x, y, Clip.w, (BYTE FAR *)line, TRUE);
         }
     }
     for (i = 0; LoggedOn && i < (int)NDESK; i++) {
@@ -309,9 +311,11 @@ static void RunDialog(void)
         /* (to see the blue screen: a divide error, or a hang) */
         if (!strcmp(up, "CRASHTEST")) { volatile int z = 0; volatile int q = 1 / z; (void)q; return; }
         if (!strcmp(up, "HANGTEST")) { for (;;) ; }
+        if (!strcmp(up, "GFXBENCH")) { extern void GfxBench(void); GfxBench(); return; }
         if (!strcmp(up, "SCANDISK")) { char sd[100]; sprintf(sd, "%s\\SCANDISK.EXE C:", HomeDir); RunDos(sd); return; }
         if (!strcmp(up, "MINES") || !strcmp(up, "WINMINE") || !strcmp(up, "MINESWEEPER")) { OpenMines(); return; }
         if (!strcmp(up, "CONTROL")) { OpenControlPanel(); return; }
+        if (!strcmp(up, "DISPLAY") || !strcmp(up, "DESK.CPL")) { OpenApplet(CPL_DISPLAY); return; }
         if (!strcmp(up, "EXPLORER")) { OpenExplorer("C:\\"); return; }
         if (!strcmp(up, "COMMAND") || !strcmp(up, "CMD") || !strcmp(up, "DOS")) { RunDos(NULL); return; }
         sp = strchr(up, ' ');
@@ -445,7 +449,7 @@ void RunDos(const char *Command)
 
 static void Resume(void)
 {
-    if (!GfxInit(Set.Width) && !GfxInit(640)) { printf("Apex97 can't go back to the graphics screen.\n"); exit(1); }
+    if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) { printf("Apex97 can't go back to the graphics screen.\n"); exit(1); }
     ApplyScheme();
     MouseInit();
     SoundInit();
@@ -476,7 +480,7 @@ BOOL ShellResize(void)
 {
     int i;
     BOOL ok = TRUE;
-    if (!GfxInit(Set.Width)) { ok = FALSE; Set.Width = 640; GfxInit(640); }
+    if (!GfxInit(Set.Width, Set.Height)) { ok = FALSE; Set.Width = 640; Set.Height = 480; GfxInit(640, 480); }
     MouseInit();
     WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     DesktopWin->R = MkRect(0, 0, ScreenW, ScreenH); WinLayout(DesktopWin);
@@ -654,7 +658,7 @@ int main(int argc, char **argv)
     if (s) *s = 0; else getcwd(HomeDir, sizeof(HomeDir));
     for (i = 1; i < argc; i++) if (!stricmp(argv[i], "/NOLOGO")) logo = FALSE;
     SettingsLoad();
-    if (!GfxInit(Set.Width) && !GfxInit(640)) {
+    if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) {
         printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
                "%s\n\n"
                "Plain VGA can't show 256 colours at 640 x 480. S3, Cirrus Logic, 3Dfx and the\n"

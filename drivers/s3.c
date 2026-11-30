@@ -95,14 +95,30 @@ static const TIMING T800 = { 800, 40, 128, 88, 600, 1, 4, 23, 0, 123, 11, 2, 0 }
    50 MHz, so 8-bit pixels go two at a time to the DAC (CR67 bit 4, SR15 bit 4, SR18 bit 7), as s3fb */
 static const TIMING T1024 = { 1024, 24, 136, 160, 768, 3, 6, 29, 1, 118, 13, 1, 1 };
 static const TIMING T1280 = { 1280, 110, 40, 220, 720, 5, 5, 20, 0, 83, 8, 1, 1 };
+/* 1280 x 1024 at 60 Hz (108 MHz, positive) */
+static const TIMING T1280L = { 1280, 48, 112, 248, 1024, 1, 3, 38, 0, 121, 8, 1, 1 };
 
-int Drv3(WORD Width)                    /* SetMode */
+/* the card's memory in KB (CR36 bits 5-7, as the BIOS found it) */
+static DWORD MemKB(void)
 {
-    const TIMING *t = Width == 800 ? &T800 : Width == 1024 ? &T1024 : Width == 1280 ? &T1280 : &T640;
+    switch (Cr(0x36) >> 5) {
+    case 0: return 4096;
+    case 2: return 3072;
+    case 4: return 2048;
+    case 6: return 1024;
+    case 7: return 512;
+    }
+    return 1024;
+}
+
+int Drv3(WORD Width, WORD Height)      /* SetMode */
+{
+    const TIMING *t = Width == 800 ? &T800 : Width == 1024 ? &T1024 : Width == 1280 ? (Height == 1024 ? &T1280L : &T1280) : &T640;
     WORD htotal, hsstart, v, i;
     DWORD vt;
     BYTE misc;
     CrSet(0x38, 0x48); CrSet(0x39, 0xA5); SeqSet(0x08, 0x06);
+    if ((DWORD)t->X * t->Y > MemKB() * 1024UL) return 0;     /* not enough memory on the card for it */
     CrMask(0x11, 0x00, 0x80);                           /* the CRTC's first registers writable */
     SeqMask(0x01, 0x20, 0x20); CrMask(0x17, 0x00, 0x80);    /* the screen off while it's done */
     /* the standard registers to known values */

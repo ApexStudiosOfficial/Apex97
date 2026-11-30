@@ -209,7 +209,7 @@ static void PtMouse(WIN *w, int Ev, int x, int y)
         col = p->Btn == 2 ? p->Bg : p->Fg;
         p->X0 = p->X1 = p->LastX = cx; p->Y0 = p->Y1 = p->LastY = cy;
         switch (p->Tool) {
-        case T_FILL: PFill(w, cx, cy, col); p->Dirty = TRUE; InvalidateWin(w); return;
+        case T_FILL: PFill(w, cx, cy, col); p->Dirty = TRUE; Invalidate(w->Client); return;
         case T_PICK: if (p->Btn == 2) p->Bg = p->Pix[(DWORD)cy * p->W + cx]; else p->Fg = p->Pix[(DWORD)cy * p->W + cx]; InvalidateClient(w, 0, w->Client.h - 44, 40, 44); return;
         case T_PENCIL: Dot(w, cx, cy, col, 1); break;
         case T_BRUSH: Dot(w, cx, cy, col, 3); break;
@@ -360,23 +360,23 @@ static void PtCommand(WIN *w, int Id)
     long i;
     int x, y;
     switch (Id) {
-    case PT_NEW: if (AskSave(w)) { p->W = CW; p->H = CH; _fmemset(p->Pix, C_WHITE, (size_t)CW * CH); p->Path[0] = 0; p->Dirty = FALSE; SetTitle(w); InvalidateWin(w); } break;
+    case PT_NEW: if (AskSave(w)) { p->W = CW; p->H = CH; _fmemset(p->Pix, C_WHITE, (size_t)CW * CH); p->Path[0] = 0; p->Dirty = FALSE; SetTitle(w); Invalidate(w->Client); } break;
     case PT_OPEN:
         if (!AskSave(w)) break;
         sprintf(path, "%s\\", MyDocs);
         if (FileDialog(w, FALSE, "Open", "*.BMP", path)) {
             if (LoadBmp(w, path)) { _fstrcpy(p->Path, path); p->Dirty = FALSE; SetTitle(w); RecentAdd(path); }
             else MessageBox(w, "Paint", "Paint can't read this file. It can open 4, 8 and 24-bit uncompressed BMP pictures.", ICO_ERROR, MB_OK);
-            InvalidateWin(w);
+            Invalidate(w->Client);
         }
         break;
     case PT_SAVE: Save(w, FALSE); break;
     case PT_SAVEAS: Save(w, TRUE); break;
     case PT_EXIT: WinClose(w); break;
-    case PT_CLEAR: _fmemset(p->Pix, p->Bg, (size_t)p->W * p->H); p->Dirty = TRUE; InvalidateWin(w); break;
-    case PT_INVERT: for (i = 0; i < (long)p->W * p->H; i++) { BYTE c = p->Pix[i]; p->Pix[i] = c < 16 ? (BYTE)(15 - c) : c < C_GREYS ? (BYTE)(C_CUBE + 215 - (c - C_CUBE)) : (BYTE)(C_GREYS + 21 - (c - C_GREYS)); } p->Dirty = TRUE; InvalidateWin(w); break;
-    case PT_FLIPH: for (y = 0; y < p->H; y++) for (x = 0; x < p->W / 2; x++) { BYTE FAR *a = p->Pix + (DWORD)y * p->W + x, FAR *b = p->Pix + (DWORD)y * p->W + p->W - 1 - x, t = *a; *a = *b; *b = t; } p->Dirty = TRUE; InvalidateWin(w); break;
-    case PT_FLIPV: for (y = 0; y < p->H / 2; y++) for (x = 0; x < p->W; x++) { BYTE FAR *a = p->Pix + (DWORD)y * p->W + x, FAR *b = p->Pix + (DWORD)(p->H - 1 - y) * p->W + x, t = *a; *a = *b; *b = t; } p->Dirty = TRUE; InvalidateWin(w); break;
+    case PT_CLEAR: _fmemset(p->Pix, p->Bg, (size_t)p->W * p->H); p->Dirty = TRUE; Invalidate(w->Client); break;
+    case PT_INVERT: for (i = 0; i < (long)p->W * p->H; i++) { BYTE c = p->Pix[i]; p->Pix[i] = c < 16 ? (BYTE)(15 - c) : c < C_GREYS ? (BYTE)(C_CUBE + 215 - (c - C_CUBE)) : (BYTE)(C_GREYS + 21 - (c - C_GREYS)); } p->Dirty = TRUE; Invalidate(w->Client); break;
+    case PT_FLIPH: for (y = 0; y < p->H; y++) for (x = 0; x < p->W / 2; x++) { BYTE FAR *a = p->Pix + (DWORD)y * p->W + x, FAR *b = p->Pix + (DWORD)y * p->W + p->W - 1 - x, t = *a; *a = *b; *b = t; } p->Dirty = TRUE; Invalidate(w->Client); break;
+    case PT_FLIPV: for (y = 0; y < p->H / 2; y++) for (x = 0; x < p->W; x++) { BYTE FAR *a = p->Pix + (DWORD)y * p->W + x, FAR *b = p->Pix + (DWORD)(p->H - 1 - y) * p->W + x, t = *a; *a = *b; *b = t; } p->Dirty = TRUE; Invalidate(w->Client); break;
     case PT_ABOUT: OpenAbout(w, "Paint", ICO_PAINT); break;
     }
 }

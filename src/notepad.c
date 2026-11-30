@@ -138,7 +138,7 @@ static void Changed(WIN *w)
     NOTEPAD FAR *n = N(w);
     if (!n->Dirty) n->Dirty = TRUE;
     Visible(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
 }
 
 static void SetTitle(WIN *w)
@@ -200,7 +200,7 @@ static BOOL Load(WIN *w, const char *Path)
     n->Caret = n->Anchor = 0; n->Top = n->Left = 0; n->Dirty = FALSE;
     _fstrncpy(n->Path, Path, 95);
     SetTitle(w);
-    InvalidateWin(w);
+    Invalidate(w->Client);
     return TRUE;
 }
 
@@ -252,7 +252,7 @@ static void FindNext(WIN *w)
     for (i = n->Caret; i + k <= n->Len; i++) {
         unsigned j;
         for (j = 0; j < k && toupper((BYTE)n->Buf[i + j]) == toupper((BYTE)f[j]); j++) ;
-        if (j == k) { n->Anchor = i; n->Caret = i + k; Visible(w); InvalidateWin(w); return; }
+        if (j == k) { n->Anchor = i; n->Caret = i + k; Visible(w); Invalidate(w->Client); return; }
     }
     {
         char m[100];
@@ -266,7 +266,7 @@ static void NpCommand(WIN *w, int Id)
     NOTEPAD FAR *n = N(w);
     char path[96];
     switch (Id) {
-    case NP_NEW: if (AskSave(w)) { n->Len = n->Caret = n->Anchor = 0; n->Top = n->Left = 0; n->Path[0] = 0; n->Dirty = FALSE; SetTitle(w); InvalidateWin(w); } break;
+    case NP_NEW: if (AskSave(w)) { n->Len = n->Caret = n->Anchor = 0; n->Top = n->Left = 0; n->Path[0] = 0; n->Dirty = FALSE; SetTitle(w); Invalidate(w->Client); } break;
     case NP_OPEN:
         if (!AskSave(w)) break;
         _fstrcpy(path, n->Path);
@@ -280,7 +280,7 @@ static void NpCommand(WIN *w, int Id)
     case NP_COPY: CopySel(w); break;
     case NP_PASTE: if (Clipboard && ClipLen) { Insert(w, Clipboard, ClipLen); Changed(w); } break;
     case NP_DEL: if (n->Anchor != n->Caret) { DelSel(w); Changed(w); } break;
-    case NP_SELALL: n->Anchor = 0; n->Caret = n->Len; InvalidateWin(w); break;
+    case NP_SELALL: n->Anchor = 0; n->Caret = n->Len; Invalidate(w->Client); break;
     case NP_TIME: {
         struct dosdate_t d;
         struct dostime_t t;
@@ -292,7 +292,7 @@ static void NpCommand(WIN *w, int Id)
         Insert(w, (char FAR *)s, (unsigned)strlen(s));
         Changed(w);
         break; }
-    case NP_WRAP: n->Wrap = !n->Wrap; NpEdit[8].Flags = n->Wrap ? MF_CHECK : 0; n->Top = 0; Visible(w); InvalidateWin(w); break;
+    case NP_WRAP: n->Wrap = !n->Wrap; NpEdit[8].Flags = n->Wrap ? MF_CHECK : 0; n->Top = 0; Visible(w); Invalidate(w->Client); break;
     case NP_FIND: {
         char f[64];
         _fstrcpy(f, n->Find);
@@ -327,19 +327,19 @@ static void NpMouse(WIN *w, int Ev, int x, int y)
             if (h == -1) n->Top--; else if (h == 1) n->Top++; else if (h == -2) n->Top -= Rows(w); else if (h == 2) n->Top += Rows(w);
             if (n->Top > max) n->Top = max;
             if (n->Top < 0) n->Top = 0;
-            InvalidateWin(w);
+            Invalidate(w->Client);
         }
         return;
     }
     if (Ev == M_MOVE) { CursorSet(CUR_IBEAM); return; }
-    if (Ev == M_DOWN) { n->Caret = n->Anchor = At(w, x, y); if (KeyShift() & SHIFT_ANY) n->Anchor = n->Anchor; InvalidateWin(w); }
-    if (Ev == M_DRAG) { unsigned c = At(w, x, y); if (c != n->Caret) { n->Caret = c; Visible(w); InvalidateWin(w); } }
+    if (Ev == M_DOWN) { n->Caret = n->Anchor = At(w, x, y); if (KeyShift() & SHIFT_ANY) n->Anchor = n->Anchor; Invalidate(w->Client); }
+    if (Ev == M_DRAG) { unsigned c = At(w, x, y); if (c != n->Caret) { n->Caret = c; Visible(w); Invalidate(w->Client); } }
     if (Ev == M_DBL) {      /* a word */
         unsigned a = At(w, x, y), b = a;
         while (a > 0 && isalnum((BYTE)n->Buf[a - 1])) a--;
         while (b < n->Len && isalnum((BYTE)n->Buf[b])) b++;
         n->Anchor = a; n->Caret = b;
-        InvalidateWin(w);
+        Invalidate(w->Client);
     }
     if (Ev == M_RDOWN) PopupMenu(w, NpEdit, MouseX, MouseY, 0);
 }
@@ -372,7 +372,7 @@ static BOOL NpKey(WIN *w, int k)
     if (moved) {
         n->Caret = c;
         if (!shift) n->Anchor = c;
-        Visible(w); InvalidateWin(w);
+        Visible(w); Invalidate(w->Client);
         return TRUE;
     }
     if (k == K_F5) { NpCommand(w, NP_TIME); return TRUE; }

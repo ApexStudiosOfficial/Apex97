@@ -280,7 +280,7 @@ static void NewGame(WIN *w, int Level)
     m->Open = m->Flags = m->Time = 0; m->State = 0; m->Pressing = FALSE;
     ww = m->W * MCELL + 24 + 2 * FRAME; hh = m->H * MCELL + 66 + 2 * FRAME + CAPTION + MENUH;
     if (w->R.w != ww || w->R.h != hh) { w->MinW = ww; w->MinH = hh; WinMove(w, w->R.x, w->R.y, ww, hh); }
-    else InvalidateWin(w);
+    else Invalidate(w->Client);
 }
 
 static void Lay(WIN *w, int sx, int sy)
@@ -322,7 +322,7 @@ static void Reveal(WIN *w, int x, int y)
             *c |= 128;
             m->State = 3;
             SoundPlay(SND_CRITICAL);
-            InvalidateWin(w);
+            Invalidate(w->Client);
             return;
         }
         if ((*c & 15) == 0) {
@@ -340,7 +340,7 @@ static void Reveal(WIN *w, int x, int y)
         m->Flags = m->Mines;
         SoundPlay(SND_NOTIFY);
     }
-    InvalidateWin(w);
+    Invalidate(w->Client);
 }
 
 static void MinesMouse(WIN *w, int Ev, int x, int y)
@@ -373,7 +373,7 @@ static void MinesMouse(WIN *w, int Ev, int x, int y)
         BOOL was = m->Pressing;
         m->Pressing = FALSE;
         Invalidate(face);
-        if (!was || !in) { InvalidateWin(w); return; }
+        if (!was || !in) { Invalidate(w->Client); return; }
         if (m->State == 0) Lay(w, i, j);
         Reveal(w, i, j);
     }

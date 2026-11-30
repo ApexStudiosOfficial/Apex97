@@ -12,9 +12,26 @@ SCHEME Sc;
 static WORD Pitch, WinSeg = 0xA000, BankStep = 1;
 static BOOL Planar;             /* the standard VGA driver: mode 12h, four planes, 16 colours */
 static BOOL Hi;                 /* a 15/16-bit mode (a size with no 256-colour mode): colours worked out as drawn */
-static WORD Pal16[256];
+static BOOL Reduce;             /* 16 or 2 colours in a 256-colour (or high-colour) mode: each colour dithered from them */
+static BOOL Mono;               /* 2 colours: black and white */
+static WORD Pal16[256], BasePix[16];     /* (high colour: each of the 256, and each of the 16) */
 static BYTE RBits, RPos, GBits, GPos, BBits, BPos;
 static int CurBank = -1;
+
+/* video memory a 32-bit word at a time (386 instructions in 16-bit code): each access to the card costs
+   much the same whatever its size, so a quarter as many is up to four times as fast */
+void FastSet(void FAR *d, BYTE c, WORD n);
+#pragma aux FastSet = ".386" "push eax" "mov ah, al" "mov dx, ax" "shl eax, 16" "mov ax, dx" "mov dx, cx" "shr cx, 2" "rep stosd" "mov cx, dx" "and cx, 3" "rep stosb" "pop eax" \
+    parm [es di] [al] [cx] modify [ax cx dx di];
+void FastSetW(void FAR *d, WORD v, WORD n);       /* n 16-bit words */
+#pragma aux FastSetW = ".386" "push eax" "mov dx, ax" "shl eax, 16" "mov ax, dx" "mov dx, cx" "shr cx, 1" "rep stosd" "mov cx, dx" "and cx, 1" "rep stosw" "pop eax" \
+    parm [es di] [ax] [cx] modify [ax cx dx di];
+void FastCopy(void FAR *d, const void FAR *s, WORD n);
+#pragma aux FastCopy = ".386" "push ds" "mov ds, dx" "mov ax, cx" "shr cx, 2" "rep movsd" "mov cx, ax" "and cx, 3" "rep movsb" "pop ds" \
+    parm [es di] [dx si] [cx] modify [ax cx si di];
+void TransCopy(void FAR *d, const void FAR *s, WORD n);  /* bytes but C_CLEAR (255) ones */
+#pragma aux TransCopy = "push ds" "mov ds, dx" "jcxz done" "next: lodsb" "cmp al, 0FFh" "je skip" "mov es:[di], al" "skip: inc di" "loop next" "done: pop ds" \
+    parm [es di] [dx si] [cx] modify [ax cx si di];
 
 /* ------------------------------------------------------------------ rectangles */
 RECT MkRect(int x, int y, int w, int h) { RECT r; r.x = x; r.y = y; r.w = w; r.h = h; return r; }
@@ -75,7 +92,7 @@ static int (__far *BankFn)(WORD, WORD, WORD, WORD);
 char NativeName[48];
 
 /* no VESA BIOS: a driver for the card may set the mode itself (S3.DRV does, for S3 cards) */
-static BOOL NativeInit(int Width)
+static BOOL NativeInit(int Width, int Height)
 {
     static DISPINFO info;
     HWINFO hw;
@@ -95,9 +112,12 @@ static BOOL NativeInit(int Width)
     }
     r.x.ax = 0x0013;                    /* a plain VGA graphics mode to start from */
     int86(0x10, &r, &r);
-    if (!DrvCall(seg, 3, (WORD)Width, 0, 0, 0)) { DrvFree(seg); NativeSeg = 0; return FALSE; }
+    if (!DrvCall(seg, 3, (WORD)Width, (WORD)Height, 0, 0)) {
+        sprintf(GfxWhy + strlen(GfxWhy), "\nThe %Fs can't show %d x %d (not enough video memory?).", (char FAR *)info.Name, Width, Height);
+        DrvFree(seg); NativeSeg = 0; return FALSE;
+    }
     NativeSeg = seg;
-    ScreenW = Width; ScreenH = GfxHeight(Width);
+    ScreenW = Width; ScreenH = Height;
     Pitch = (WORD)Width;
     WinNo = 0; WinSeg = 0xA000; BankStep = 1;
     BankFn = (int (__far *)(WORD, WORD, WORD, WORD))MK_FP(seg, ((WORD FAR *)MK_FP(seg, 0x108))[1]);
@@ -109,28 +129,30 @@ static BOOL NativeInit(int Width)
 }
 
 static BOOL VgaInit(void);
-static BOOL GfxVesa(int Width);
+static BOOL GfxVesa(int Width, int h);
 BOOL GfxForceVga;               /* Setup: always the standard VGA driver */
 
 /* the height that goes with each width Apex97 offers */
 int GfxHeight(int Width) { return Width == 800 ? 600 : Width == 1024 ? 768 : Width == 1280 ? 720 : 480; }
 
-BOOL GfxInit(int Width)
+BOOL GfxInit(int Width, int Height)
 {
     BOOL ok;
-    Planar = FALSE; Hi = FALSE;
+    Planar = FALSE; Hi = FALSE; Reduce = FALSE;
+    Mono = Set.Depth == 2;
     if (GfxForceVga || !stricmp(Set.Display, "VGA")) return VgaInit();
-    ok = GfxVesa(Width);
+    ok = GfxVesa(Width, Height);
     if (!ok && Width == 640) ok = VgaInit();        /* the last resort: every card does VGA */
+    else if (ok && Set.Depth != 256) { Reduce = TRUE; GfxPalette(); }
     return ok;
 }
 
-static BOOL GfxVesa(int Width)
+static BOOL GfxVesa(int Width, int h)
 {
     union REGS r;
     struct SREGS s;
-    WORD found = 0, m, std = Width == 800 ? 0x103 : Width == 1024 ? 0x105 : Width == 1280 ? 0 : 0x101;
-    int i, h = GfxHeight(Width), listed = 0;
+    WORD found = 0, m, std = Width == 800 ? 0x103 : Width == 1024 ? 0x105 : Width == 1280 ? (h == 1024 ? 0x107 : 0) : 0x101;
+    int i, listed = 0;
     BOOL known = FALSE;         /* the mode's size is known from its mode information */
     segread(&s);
     GfxWhy[0] = 0;
@@ -141,7 +163,7 @@ static BOOL GfxVesa(int Width)
     int86x(0x10, &r, &r, &s);
     if (r.x.ax != 0x004F || memcmp(Info.Sig, "VESA", 4)) {
         sprintf(GfxWhy, "The video card has no VESA BIOS (INT 10h 4F00h gave %04Xh).", r.x.ax);
-        return NativeInit(Width);
+        return NativeInit(Width, h);
     }
     /* any mode of the right size in 256 colours, from the card's list (its own numbers come first,
        then the standard one); a mode without the optional size information, or one whose size is
@@ -160,7 +182,7 @@ static BOOL GfxVesa(int Width)
     if (!found) {
         sprintf(GfxWhy, "VESA %d.%d BIOS, but no %d x %d mode in 256 colours (%s).", Info.Version >> 8, Info.Version & 0xFF,
                 Width, h, listed ? "101h/103h listed, not usable" : "not in its list of modes");
-        if (NativeInit(Width)) return TRUE;
+        if (NativeInit(Width, h)) return TRUE;
         /* no 256 colours at this size: a high-colour one (1280 x 720 is only offered so, on most BIOSes) */
         for (i = 0; Info.Modes && Info.Modes[i] != 0xFFFF && i < 200; i++) {
             m = Info.Modes[i];
@@ -256,7 +278,7 @@ static WORD HiColour(BYTE r, BYTE g, BYTE b);
 static BOOL HiStale;
 void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b)
 {
-    if (Planar) { PalR[i] = r; PalG[i] = g; PalB[i] = b; MapColour(i); return; }     /* VGA: the DAC keeps the 16 */
+    if (Planar || Reduce) { PalR[i] = r; PalG[i] = g; PalB[i] = b; MapColour(i); return; }     /* 16 or 2 colours: the DAC keeps the 16 */
     if (Hi) { PalR[i] = r; PalG[i] = g; PalB[i] = b; Pal16[i] = HiColour(r, g, b); HiStale = TRUE; return; }
     outp(0x3C8, i);
     outp(0x3C9, r >> 2); outp(0x3C9, g >> 2); outp(0x3C9, b >> 2);
@@ -274,11 +296,12 @@ void GfxPalette(void)
         else if (i < C_ANIM) { r = g = b = (BYTE)(8 + (i - C_GREYS) * 11); }
         else { r = 0; g = 0; b = 0; }
         PalR[i] = r; PalG[i] = g; PalB[i] = b;
-        if (Planar) MapColour(i);
-        else if (Hi) { Pal16[i] = HiColour(r, g, b); HiStale = TRUE; }
-        else if (!PalHold) SetPaletteEntry((BYTE)i, r, g, b);
+        if (Planar || Reduce) MapColour(i);
+        if (Hi) { Pal16[i] = HiColour(r, g, b); HiStale = TRUE; }
+        else if (!Planar && !Reduce && !PalHold) SetPaletteEntry((BYTE)i, r, g, b);
     }
-    if (Planar) for (i = 0; i < 16; i++) { outp(0x3C8, i); outp(0x3C9, Base16[i][0] >> 2); outp(0x3C9, Base16[i][1] >> 2); outp(0x3C9, Base16[i][2] >> 2); }
+    if (Hi) for (i = 0; i < 16; i++) BasePix[i] = HiColour(Base16[i][0], Base16[i][1], Base16[i][2]);
+    else if (Planar || Reduce) for (i = 0; i < 16; i++) { outp(0x3C8, i); outp(0x3C9, Base16[i][0] >> 2); outp(0x3C9, Base16[i][1] >> 2); outp(0x3C9, Base16[i][2] >> 2); }
 }
 
 BYTE NearestColor(BYTE r, BYTE g, BYTE b)
@@ -298,7 +321,7 @@ BYTE NearestColor(BYTE r, BYTE g, BYTE b)
    The VGA driver every card has (Setup uses it, and Apex97 falls back on it): mode 12h, four bit planes.
    Each of Apex97's 256 colours is shown as a 4 x 4 ordered dither of two of the 16, worked out from the
    palette (so even the start-up screens come out recognisably); colours 0-15 are the 16 themselves. */
-static BYTE MapA[256], MapB[256], MapL[256];
+static BYTE __near MapA[256], __near MapB[256], __near MapL[256];      /* (near: looked up for every pixel) */
 static volatile BYTE Latched;   /* a read into it fills the VGA's latches (and can't be optimised away) */    /* two of the 16, and how many of 16 dots are the second */
 static const BYTE Bayer[4][4] = { {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5} };
 #define VGACOL(c, x, y) (Bayer[(y) & 3][(x) & 3] < MapL[c] ? MapB[c] : MapA[c])
@@ -323,6 +346,19 @@ static void MapColour(int i)
 {
     int r = PalR[i], g = PalG[i], b = PalB[i], a, c, t;
     long num, den;
+    if (Mono) {
+        /* black and white: by brightness, with more contrast than straight (so the grey of the windows
+           is white, the navy of a title black, and the text on them stays clear); between, a dither */
+        long lum = (r * 30L + g * 59L + b * 11L) / 100;
+        if (i < 16 && r == Base16[i][0] && g == Base16[i][1] && b == Base16[i][2]) {     /* the 16 themselves: solid */
+            MapA[i] = MapB[i] = (BYTE)(lum > 140 ? 15 : 0); MapL[i] = 0;
+            return;
+        }
+        t = (int)((lum - 64) * 16 / (176 - 64));
+        MapA[i] = 0; MapB[i] = 15; MapL[i] = (BYTE)MAX(0, MIN(16, t));
+        if (MapL[i] == 16) { MapA[i] = 15; MapL[i] = 0; }
+        return;
+    }
     if (i < 16 && r == Base16[i][0] && g == Base16[i][1] && b == Base16[i][2]) { MapA[i] = MapB[i] = (BYTE)i; MapL[i] = 0; return; }
     a = Near16(r, g, b);
     /* the second colour: on the far side of the wanted one from the first */
@@ -472,12 +508,15 @@ static BYTE HiIndex(WORD w)
     return 0;
 }
 
+static BYTE BaseIndex(WORD w) { int i; for (i = 0; i < 16; i++) if (BasePix[i] == w) return (BYTE)i; return 0; }
+
 /* a row of pixels (clipped): one colour, or from Src (C_CLEAR skipped if Clear), or read into Dst, or inverted */
 enum { HI_FILL, HI_BLIT, HI_READ, HI_XOR };
 static void HiRow(int Op, int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL Clear, BYTE FAR *Dst)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x * 2;
-    WORD v = Pal16[c];
+    const WORD *pt = Reduce ? BasePix : Pal16;      /* (16 or 2 colours: the pixels are 0-15 already) */
+    WORD v = pt[c];
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
         DWORD room = (0x10000UL - o) / 2;       /* (32768 at a bank's start: too big for an int) */
@@ -485,15 +524,15 @@ static void HiRow(int Op, int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL
         WORD FAR *d = (WORD FAR *)MK_FP(WinSeg, o);
         SetBank((int)(off >> 16));
         switch (Op) {
-        case HI_FILL: for (i = 0; i < n; i++) d[i] = v; break;
-        case HI_BLIT: for (i = 0; i < n; i++) if (!Clear || Src[i] != C_CLEAR) d[i] = Pal16[Src[i]]; Src += n; break;
-        case HI_READ: for (i = 0; i < n; i++) Dst[i] = HiIndex(d[i]); Dst += n; break;
+        case HI_FILL: FastSetW(d, v, (WORD)n); break;
+        case HI_BLIT: for (i = 0; i < n; i++) if (!Clear || Src[i] != C_CLEAR) d[i] = pt[Src[i]]; Src += n; break;
+        case HI_READ: for (i = 0; i < n; i++) Dst[i] = Reduce ? BaseIndex(d[i]) : HiIndex(d[i]); Dst += n; break;
         case HI_XOR: for (i = 0; i < n; i++) d[i] ^= 0x7BEF; break;
         }
         w -= n; off += (DWORD)n * 2;
     }
 }
-BOOL GfxFixedColours(void) { return Planar || Hi; }     /* colours become pixels as they're drawn (not a palette) */
+BOOL GfxFixedColours(void) { return Planar || Hi || Reduce; }     /* colours become pixels as they're drawn (not a palette) */
 
 /* ------------------------------------------------------------------ drawing */
 void SetClip(RECT r)
@@ -502,18 +541,62 @@ void SetClip(RECT r)
     RectAnd(&Clip, &r, &s);
 }
 
+/* 16 or 2 colours in a 256-colour mode: a row's colours dithered from them (C_CLEAR kept) */
+static BYTE __near RedBuf[1288];
+static BOOL RawBlit;             /* BlitRow: the pixels are the screen's own already (the cursor putting back what was under it) */
+static const BYTE FAR *ReduceRow(int x, int y, int w, BYTE c, const BYTE FAR *Src)
+{
+    const BYTE *bay = Bayer[y & 3];
+    BYTE th[4];
+    BYTE *o = RedBuf;
+    int i;
+    if (w > 1280) w = 1280;
+    for (i = 0; i < 4; i++) th[i] = bay[(x + i) & 3];      /* the dither's thresholds, from this row's start */
+    if (!Src) { for (i = 0; i < w; i++) o[i] = th[i & 3] < MapL[c] ? MapB[c] : MapA[c]; }
+    else for (i = 0; i < w; i++) {
+        BYTE ci = Src[i];
+        if (ci == C_CLEAR) o[i] = C_CLEAR;
+        else { BYTE l = MapL[ci]; o[i] = l && th[i & 3] < l ? MapB[ci] : MapA[ci]; }
+    }
+    return (const BYTE FAR *)RedBuf;
+}
+
+/* 8-bit pixels to the screen, banked (already clipped) */
+static void Raw8(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
+{
+    DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = 0x10000UL - o;
+        int n = (DWORD)w < room ? w : (int)room;
+        BYTE FAR *d = (BYTE FAR *)MK_FP(WinSeg, o);
+        SetBank((int)(off >> 16));
+        if (!Clear) FastCopy(d, Src, (WORD)n);
+        else TransCopy(d, Src, (WORD)n);
+        Src += n; w -= n; off += n;
+    }
+}
+
 /* a run of pixels on one row, already clipped */
 static void Span(int x, int y, int w, BYTE c)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x;
     if (Planar) { PlanarRow(x, y, w, c, NULL, FALSE); return; }
+    if (Reduce) {       /* a colour of its own: the dither; one of the 16, just that */
+        if (MapL[c]) {
+            const BYTE FAR *r = ReduceRow(x, y, w, c, NULL);
+            if (Hi) HiRow(HI_BLIT, x, y, w, 0, r, FALSE, NULL); else Raw8(x, y, w, r, FALSE);
+            return;
+        }
+        c = MapA[c];
+    }
     if (Hi) { HiRow(HI_FILL, x, y, w, c, NULL, FALSE, NULL); return; }
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
         DWORD room = 0x10000UL - o;
         int n = (DWORD)w < room ? w : (int)room;
         SetBank((int)(off >> 16));
-        _fmemset(MK_FP(WinSeg, o), c, n);
+        FastSet(MK_FP(WinSeg, o), c, (WORD)n);
         w -= n; off += n;
     }
 }
@@ -540,6 +623,7 @@ void PutPixel(int x, int y, BYTE c)
     DWORD off;
     if (!RectHit(&Clip, x, y)) return;
     if (Planar) { BYTE one = MapA[c]; PlanarRow(x, y, 1, 0, (BYTE FAR *)&one, FALSE); return; }    /* (MapA of 0-15 is itself) */
+    if (Reduce) c = VGACOL(c, x, y);
     if (Hi) { HiRow(HI_FILL, x, y, 1, c, NULL, FALSE, NULL); return; }
     off = (DWORD)y * Pitch + (DWORD)x;
     SetBank((int)(off >> 16));
@@ -557,7 +641,21 @@ BYTE GetPixel(int x, int y)
     return *(BYTE FAR *)MK_FP(WinSeg, (WORD)(off & 0xFFFF));
 }
 
-void VLine(int x, int y, int h, BYTE c) { FillRect(x, y, 1, h, c); }
+void VLine(int x, int y, int h, BYTE c)
+{
+    DWORD off;
+    int y1 = y + h;
+    if (Planar || Hi || (Reduce && MapL[c])) { FillRect(x, y, 1, h, c); return; }
+    if (Reduce) c = MapA[c];
+    if (x < Clip.x || x >= Clip.x + Clip.w) return;
+    if (y < Clip.y) y = Clip.y;
+    if (y1 > Clip.y + Clip.h) y1 = Clip.y + Clip.h;
+    off = (DWORD)y * Pitch + (DWORD)x;
+    for (; y < y1; y++, off += Pitch) {     /* straight down the screen, the bank changed only as it's crossed */
+        SetBank((int)(off >> 16));
+        *(BYTE FAR *)MK_FP(WinSeg, (WORD)off) = c;
+    }
+}
 void FrameRect(int x, int y, int w, int h, BYTE c)
 {
     HLine(x, y, w, c); HLine(x, y + h - 1, w, c);
@@ -634,7 +732,6 @@ void Bevel1(int x, int y, int w, int h, BOOL Sunken)
 void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
 {
     int x1 = x + w, skip = 0;
-    DWORD off;
     if (y < Clip.y || y >= Clip.y + Clip.h) return;
     if (x < Clip.x) { skip = Clip.x - x; x = Clip.x; }
     if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
@@ -642,18 +739,9 @@ void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
     Src += skip;
     w = x1 - x;
     if (Planar) { PlanarRow(x, y, w, 0, Src, Clear); return; }
+    if (Reduce && !RawBlit) Src = ReduceRow(x, y, w, 0, Src);
     if (Hi) { HiRow(HI_BLIT, x, y, w, 0, Src, Clear, NULL); return; }
-    off = (DWORD)y * Pitch + (DWORD)x;
-    while (w > 0) {
-        WORD o = (WORD)(off & 0xFFFF);
-        DWORD room = 0x10000UL - o;
-        int n = (DWORD)w < room ? w : (int)room, i;
-        BYTE FAR *d = (BYTE FAR *)MK_FP(WinSeg, o);
-        SetBank((int)(off >> 16));
-        if (!Clear) _fmemcpy(d, Src, n);
-        else for (i = 0; i < n; i++) if (Src[i] != C_CLEAR) d[i] = Src[i];
-        Src += n; w -= n; off += n;
-    }
+    Raw8(x, y, w, Src, Clear);
 }
 
 void ReadRow(int x, int y, int w, BYTE FAR *Dst)
@@ -666,7 +754,7 @@ void ReadRow(int x, int y, int w, BYTE FAR *Dst)
         DWORD room = 0x10000UL - o;
         int n = (DWORD)w < room ? w : (int)room;
         SetBank((int)(off >> 16));
-        _fmemcpy(Dst, MK_FP(WinSeg, o), n);
+        FastCopy(Dst, MK_FP(WinSeg, o), (WORD)n);
         Dst += n; w -= n; off += n;
     }
 }
@@ -776,30 +864,96 @@ int TextWidthN(const FONT *f, const char *s, int n)
 }
 int TextWidth(const FONT *f, const char *s) { return TextWidthN(f, s, 0x7FFF); }
 
-static void Glyph(const FONT *f, int x, int y, BYTE ch, BYTE c)
-{
-    int w = f->Width[ch], bpr = (w + 7) / 8, j;
-    const BYTE FAR *g = f->Bits + f->Offset[ch];
-    if (!w || x >= Clip.x + Clip.w || x + w <= Clip.x || y >= Clip.y + Clip.h || y + f->Height <= Clip.y) return;
-    for (j = 0; j < f->Height; j++, g += bpr) {
-        int i = 0;
-        while (i < w) {
-            int run;
-            if (!(g[i >> 3] & (0x80 >> (i & 7)))) { i++; continue; }
-            run = i;
-            while (i < w && (g[i >> 3] & (0x80 >> (i & 7)))) i++;
-            HLine(x + run, y + j, i - run, c);
-        }
-    }
-}
-
+/* text: a whole line of it a row of pixels at a time (one BlitRow a row, not one a run of each letter:
+   the calls cost far more than the pixels) */
+static BYTE __near TextRow[1288];
 void DrawTextN(const FONT *f, int x, int y, const char *s, int n, BYTE c)
 {
+    int len, total = 0, x0, x1, j, j1;
     if (!f->Bits) return;
-    for (; n > 0 && *s; s++, n--) {
-        Glyph(f, x, y, (BYTE)*s, c);
-        x += f->Width[(BYTE)*s];
-        if (x >= Clip.x + Clip.w) break;
+    if (y >= Clip.y + Clip.h || y + f->Height <= Clip.y || x >= Clip.x + Clip.w) return;
+    for (len = 0; len < n && s[len]; len++) total += f->Width[(BYTE)s[len]];
+    x0 = MAX(x, Clip.x); x1 = MIN(x + total, Clip.x + Clip.w);
+    if (x1 - x0 > 1280) x1 = x0 + 1280;
+    if (x1 <= x0) return;
+    j = MAX(0, Clip.y - y); j1 = MIN(f->Height, Clip.y + Clip.h - y);
+    if (Reduce && !MapL[c] && !Hi) c = MapA[c];     /* (one of the 16 itself: written as it is) */
+    if (!Planar && !Hi && (!Reduce || !MapL[c])) {
+        /* the usual case: one solid colour, every row of it in one bank of video memory; then a letter at
+           a time, straight to the screen, down its rows */
+        DWORD a = (DWORD)(y + j) * Pitch + (DWORD)x0, b = (DWORD)(y + j1 - 1) * Pitch + (DWORD)(x1 - 1);
+        if ((a >> 16) == (b >> 16)) {
+            BYTE FAR *base;
+            int cx = x, k;
+            SetBank((int)(a >> 16));
+            base = (BYTE FAR *)MK_FP(WinSeg, (WORD)((WORD)a - x0));
+            for (k = 0; k < len && cx < x1; k++) {
+                BYTE ch = (BYTE)s[k];
+                int w = f->Width[ch], stride = (w + 7) >> 3, r, i, bb;
+                if (w && cx + w > x0) {
+                    const BYTE FAR *g = f->Bits + f->Offset[ch] + j * stride;
+                    BYTE FAR *d = base + cx;
+                    BOOL whole = cx >= x0 && cx + w <= x1;
+                    for (r = j; r < j1; r++, g += stride, d += Pitch) {
+                        if (whole) {
+                            for (bb = 0; bb < w; bb += 8) {
+                                BYTE bits = g[bb >> 3];
+                                BYTE FAR *q = d + bb;
+                                for (i = 0; bits; i++, bits <<= 1) if (bits & 0x80) q[i] = c;
+                            }
+                        } else {
+                            BYTE bits = 0;
+                            for (i = 0; i < w; i++, bits <<= 1) {
+                                if (!(i & 7)) bits = g[i >> 3];
+                                if ((bits & 0x80) && cx + i >= x0 && cx + i < x1) d[i] = c;
+                            }
+                        }
+                    }
+                }
+                cx += w;
+            }
+            return;
+        }
+    }
+    for (; j < j1; j++) {
+        int cx = x, k, any = 0;
+        BYTE FAR *dst;                  /* where pixel px of the row goes: dst[px] */
+        BOOL direct = FALSE;
+        if (!Planar && !Hi && (!Reduce || !MapL[c])) {   /* one solid colour, the row in one bank: straight to the screen */
+            DWORD off = (DWORD)(y + j) * Pitch + (DWORD)x0;
+            WORD o = (WORD)off;
+            if ((DWORD)o + (WORD)(x1 - x0) <= 0x10000UL) {
+                SetBank((int)(off >> 16));
+                dst = (BYTE FAR *)MK_FP(WinSeg, (WORD)(o - x0));
+                direct = TRUE;
+            }
+        }
+        if (!direct) { memset(TextRow, C_CLEAR, x1 - x0); dst = (BYTE FAR *)TextRow - x0; }
+        for (k = 0; k < len && cx < x1; k++) {
+            BYTE ch = (BYTE)s[k];
+            int w = f->Width[ch], i, b;
+            if (w && cx + w > x0) {
+                const BYTE FAR *g = f->Bits + f->Offset[ch] + j * ((w + 7) >> 3);
+                if (cx >= x0 && cx + w <= x1) {         /* the whole letter: a byte of its bits at a time */
+                    BYTE FAR *o = dst + cx;
+                    for (b = 0; b < w; b += 8, o += 8) {
+                        BYTE bits = g[b >> 3];
+                        for (i = 0; bits; i++, bits <<= 1) if (bits & 0x80) { o[i] = c; any = 1; }
+                    }
+                } else {                                /* cut by the edge */
+                    BYTE bits = 0;
+                    for (i = 0; i < w; i++, bits <<= 1) {
+                        int px = cx + i;
+                        if (!(i & 7)) bits = g[i >> 3];
+                        if (!(bits & 0x80) || px < x0) continue;
+                        if (px >= x1) break;
+                        dst[px] = c; any = 1;
+                    }
+                }
+            }
+            cx += w;
+        }
+        if (any && !direct) BlitRow(x0, y + j, x1 - x0, (BYTE FAR *)TextRow, TRUE);
     }
 }
 void DrawText(const FONT *f, int x, int y, const char *s, BYTE c) { DrawTextN(f, x, y, s, 0x7FFF, c); }
@@ -938,7 +1092,9 @@ static void CursorDraw(void)
             char p = Shapes[CursorShape][j][i];
             row[i] = p == 'X' ? C_BLACK : p == 'o' ? C_WHITE : C_CLEAR;
         }
+        RawBlit = TRUE;         /* (black and white are 0 and 15 whatever the colours) */
         BlitRow(CursorX, y, 16, (BYTE FAR *)row, TRUE);
+        RawBlit = FALSE;
     }
     Clip = keep;
 }
@@ -951,7 +1107,9 @@ static void CursorErase(void)
     for (j = 0; j < 20; j++) {
         int x0 = MAX(CursorX, 0), x1 = MIN(CursorX + 16, ScreenW);
         if (CursorY + j < 0 || CursorY + j >= ScreenH || x1 <= x0) continue;
+        RawBlit = TRUE;
         BlitRow(x0, CursorY + j, x1 - x0, (BYTE FAR *)Under + j * 16 + (x0 - CursorX), FALSE);
+        RawBlit = FALSE;
     }
     Clip = keep;
 }

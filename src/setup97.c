@@ -546,7 +546,7 @@ int main(int argc, char **argv)
         char res[96];
         sprintf(res, "%s\\APEX97.RES", HomeDir);
         GfxForceVga = TRUE;                 /* Setup runs on the standard VGA driver, whatever the card */
-        if (!GfxInit(640)) {
+        if (!GfxInit(640, 480)) {
             printf("Apex97 Setup needs a VGA (or better) video card.\n");
             return 1;
         }
