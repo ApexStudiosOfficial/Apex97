@@ -53,6 +53,7 @@ const char *FileKind(const char *Name, int *Icon)
     if (!strcmp(ext, "EXE") || !strcmp(ext, "COM")) { *Icon = ICO_APP; return "Application"; }
     if (!strcmp(ext, "BAT")) { *Icon = ICO_BAT; return "Batch File"; }
     if (!strcmp(ext, "BMP")) { *Icon = ICO_IMAGE; return "Bitmap Image"; }
+    if (!strcmp(ext, "WAV")) { *Icon = ICO_WAV; return "Wave Sound"; }
     if (!strcmp(ext, "SYS") || !strcmp(ext, "DLL") || !strcmp(ext, "RES")) { *Icon = ICO_SYSTEM; return "System File"; }
     if (!strcmp(ext, "AWD")) { *Icon = ICO_DOC; return "Apex Write Document"; }
     if (!strcmp(ext, "ABK")) { *Icon = ICO_DOC; return "Apex Books Worksheet"; }
@@ -406,6 +407,7 @@ static void Empty(WIN *w)
         sprintf(p, "%s\\%s", Bin(), f.name);
         remove(p);
     } while (_dos_findnext(&f) == 0);
+    SoundPlay(SND_EMPTYBIN);
     Fill(w);
     InvalidateWin(w);
     Invalidate(MkRect(0, 0, 100, ScreenH));
@@ -647,6 +649,7 @@ void OpenFile(const char *Path)
     if (dot && strlen(dot) <= 4) { strcpy(ext, dot + 1); strupr(ext); }
     if (!strcmp(ext, "TXT") || !strcmp(ext, "INI") || !strcmp(ext, "LOG") || !strcmp(ext, "CFG") || !strcmp(ext, "INF") || !strcmp(ext, "BAT") && 0) { RecentAdd(Path); OpenNotepad(Path); return; }
     if (!strcmp(ext, "BMP")) { RecentAdd(Path); OpenPaint(Path); return; }
+    if (!strcmp(ext, "WAV")) { RecentAdd(Path); OpenMediaPlayer(Path); return; }
     if (!strcmp(ext, "EXE") || !strcmp(ext, "COM") || !strcmp(ext, "BAT")) { RunProgram(Path); return; }
     if (!strcmp(ext, "AWD") || !strcmp(ext, "ABK") || !strcmp(ext, "ASH") || !strcmp(ext, "ABS")) { RecentAdd(Path); OpenOffice(Path); return; }
     {

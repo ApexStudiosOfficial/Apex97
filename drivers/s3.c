@@ -88,13 +88,17 @@ static const REGSET Dtpc[] = { {0x3B, 0, 7}, {0x5D, 6, 6}, {0xFF} };
 
 /* the VESA timings: 640 x 480 at 60 Hz (25.175 MHz, both syncs negative), 800 x 600 at 60 Hz
    (40 MHz, both positive); the PLL's M, N, R worked out for the S3's 14.318 MHz reference */
-typedef struct { WORD X, Right, HSync, Left, Y, Lower, VSync, Upper; BYTE NegSync, M, N, R; } TIMING;
-static const TIMING T640 = { 640, 16, 96, 48, 480, 10, 2, 33, 1, 127, 9, 3 };
-static const TIMING T800 = { 800, 40, 128, 88, 600, 1, 4, 23, 0, 123, 11, 2 };
+typedef struct { WORD X, Right, HSync, Left, Y, Lower, VSync, Upper; BYTE NegSync, M, N, R, Mux; } TIMING;
+static const TIMING T640 = { 640, 16, 96, 48, 480, 10, 2, 33, 1, 127, 9, 3, 0 };
+static const TIMING T800 = { 800, 40, 128, 88, 600, 1, 4, 23, 0, 123, 11, 2, 0 };
+/* 1024 x 768 at 60 Hz (65 MHz, syncs negative) and 1280 x 720 at 60 Hz (74.25 MHz, positive): over
+   50 MHz, so 8-bit pixels go two at a time to the DAC (CR67 bit 4, SR15 bit 4, SR18 bit 7), as s3fb */
+static const TIMING T1024 = { 1024, 24, 136, 160, 768, 3, 6, 29, 1, 118, 13, 1, 1 };
+static const TIMING T1280 = { 1280, 110, 40, 220, 720, 5, 5, 20, 0, 83, 8, 1, 1 };
 
 int Drv3(WORD Width)                    /* SetMode */
 {
-    const TIMING *t = Width == 800 ? &T800 : &T640;
+    const TIMING *t = Width == 800 ? &T800 : Width == 1024 ? &T1024 : Width == 1280 ? &T1280 : &T640;
     WORD htotal, hsstart, v, i;
     DWORD vt;
     BYTE misc;
@@ -132,12 +136,12 @@ int Drv3(WORD Width)                    /* SetMode */
     CrSet(0x34, 0x10);                                  /* data transfer position control on */
     CrMask(0x31, 0x00, 0x40);
     CrMask(0x08, 0x00, 0x60);
-    /* 8 bits a pixel, no multiplexing at these clocks */
+    /* 8 bits a pixel; multiplexed over 50 MHz */
     CrMask(0x50, 0x00, 0x30);
     CrMask(0x05, 0x20, 0x60);
-    CrMask(0x67, 0x00, 0xF0);
+    CrMask(0x67, t->Mux ? 0x10 : 0x00, 0xF0);
     outp(0x3C6, 0xFF);
-    SeqMask(0x15, 0x00, 0x10); SeqMask(0x18, 0x00, 0x80);
+    SeqMask(0x15, t->Mux ? 0x10 : 0x00, 0x10); SeqMask(0x18, t->Mux ? 0x80 : 0x00, 0x80);
     /* the pixel clock */
     misc = (BYTE)inp(0x3CC);
     outp(0x3C2, misc | 0x0C);

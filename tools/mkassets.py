@@ -7,7 +7,8 @@
   LOGO.SYS     the picture while Apex97 starts (640 x 480, its own palette)
   LOGOS.SYS    "Please wait while your computer shuts down."
   LOGOW.SYS    "It's now safe to turn off your computer."
-  LOGO8.SYS, LOGOS8.SYS, LOGOW8.SYS  the same three for an 800 x 600 screen
+  LOGO8.SYS, LOGOS8.SYS, LOGOW8.SYS  the same three for an 800 x 600 screen (stretched for 1024 x 768)
+  LOGO9.SYS, LOGOS9.SYS, LOGOW9.SYS  and for a 16:9 screen (1280 x 720)
 
   mkassets.py OUTDIR [--preview PNG]
 """
@@ -523,8 +524,8 @@ def boot_logo(W2=320, H2=240):
     return img.resize((W2 * 2, H2 * 2), Image.NEAREST)
 
 def shut_screen(lines, color, bg=(0, 0, 0), W_=320, H_=240):
-    """drawn W_ x H_ and doubled (320 x 240 for 640 x 480, 400 x 300 for 800 x 600)"""
-    k = W_ / 320
+    """drawn W_ x H_ and doubled (320 x 240 for 640 x 480, 400 x 300 for 800 x 600, 640 x 360 for 1280 x 720)"""
+    k = min(W_ / 320, H_ / 240)
     img = Image.new('RGB', (W_, H_), bg)
     d = ImageDraw.Draw(img)
     if bg != (0, 0, 0):
@@ -628,6 +629,10 @@ def main():
     screen_file(os.path.join(out, 'LOGO8.SYS'), boot_logo(400, 300), bar=True)
     screen_file(os.path.join(out, 'LOGOS8.SYS'), shut_screen(['Please wait while your computer', 'shuts down.'], (255, 255, 255), (8, 30, 90), 400, 300))
     screen_file(os.path.join(out, 'LOGOW8.SYS'), shut_screen(["It's now safe to turn off", 'your computer.'], (255, 160, 40), (0, 0, 0), 400, 300))
+    # and for a 16:9 screen (1280 x 720)
+    screen_file(os.path.join(out, 'LOGO9.SYS'), boot_logo(640, 360), bar=True)
+    screen_file(os.path.join(out, 'LOGOS9.SYS'), shut_screen(['Please wait while your computer', 'shuts down.'], (255, 255, 255), (8, 30, 90), 640, 360))
+    screen_file(os.path.join(out, 'LOGOW9.SYS'), shut_screen(["It's now safe to turn off", 'your computer.'], (255, 160, 40), (0, 0, 0), 640, 360))
     if '--preview' in sys.argv:
         p = Image.new('RGB', (len(previews) * 36, 60), (0, 128, 128))
         for i, (a, b) in enumerate(previews):

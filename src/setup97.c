@@ -23,7 +23,7 @@
 /* what the shared code expects from a program */
 char FAR *Clipboard;
 unsigned ClipLen;
-void ShellResize(void) {}
+BOOL ShellResize(void) { return TRUE; }
 
 enum { PG_WELCOME, PG_LICENSE, PG_FOLDER, PG_OPTIONS, PG_ANALYZE, PG_READY, PG_COPY, PG_DONE };
 enum { ID_BACK = 900, ID_NEXT, ID_CANCELSETUP, ID_ACCEPT, ID_DECLINE, ID_DIR, ID_AUTO, ID_DOCS, ID_SOUNDS, ID_RESTART, ID_NORESTART };
@@ -40,8 +40,10 @@ static char Found[8][64];
 static int NFound;
 static BOOL Done;
 
-typedef struct { int Disk; char Name[13]; DWORD Size; } SFILE;
+typedef struct { int Disk; char Name[13]; DWORD Size; char Sub[9]; } SFILE;    /* Sub: a folder under Apex97's */
 static SFILE Files[64];
+/* the drivers chosen for this computer's cards (from Disk 3), "" if none: VGA, the PC speaker */
+static char DispDrv[13], SndDrv[13];
 static int NFiles;
 static DWORD Total;
 
@@ -227,12 +229,15 @@ static void Analyze(void)
         }
         switch (i) {
         case 0: {
+            /* the video card, and the driver Setup will install for it: the card's own, the VESA one, or
+               none (the standard VGA driver, 16 colours, built in) */
             char n[64];
             HWINFO h;
-            if (!HasVesa(n)) { strcpy(line, "Video: no VESA Super VGA (Apex97 needs it)"); break; }
+            BOOL vesa = HasVesa(n);
             DetectDisplay(&h);
-            if (strcmp(h.Driver, "VBE.DRV")) sprintf(line, "Video: %s (%s)", h.Name, h.Driver);
-            else sprintf(line, "Video: %s", n);
+            if (!strcmp(h.Driver, "S3.DRV") || !strcmp(h.Driver, "VOODOO3.DRV")) { strcpy(DispDrv, h.Driver); sprintf(line, "Video: %s (%s)", h.Name, h.Driver); }
+            else if (vesa) { strcpy(DispDrv, "VBE.DRV"); sprintf(line, "Video: %s (VBE.DRV)", n); }
+            else { DispDrv[0] = 0; strcpy(line, "Video: standard VGA (16 colours, built in)"); }
             if (NFound < 8 && Detect3D(n)) { char l2[64]; sprintf(l2, "3D: %s", n); strcpy(Found[NFound++], l2); }
             break; }
         case 1: strcpy(line, MousePresent() ? "Mouse: found" : "Mouse: none (load CTMOUSE)"); break;
@@ -242,7 +247,12 @@ static void Analyze(void)
             if (_dos_getdiskfree(3, &d) == 0) sprintf(line, "Drive C: %lu KB free", (DWORD)d.avail_clusters * d.sectors_per_cluster * d.bytes_per_sector / 1024);
             else strcpy(line, "Drive C: not found");
             break; }
-        case 5: { HWINFO h; DetectSound(&h); if (h.Driver[0]) sprintf(line, "Sound: %s (%s)", h.Name, h.Driver); else strcpy(line, "Sound: PC speaker (no sound card found)"); break; }
+        case 5: {
+            HWINFO h;
+            DetectSound(&h);
+            strcpy(SndDrv, h.Driver);
+            if (h.Driver[0]) sprintf(line, "Sound: %s (%s)", h.Name, h.Driver); else strcpy(line, "Sound: PC speaker (no sound card found)");
+            break; }
         case 4: strcpy(line, access("C:\\APEXDOS", 0) == 0 ? "APEX-DOS: found in C:\\APEXDOS" : "APEX-DOS: not found on drive C"); break;
         }
         if (NFound < 8) strcpy(Found[NFound++], line);
@@ -264,9 +274,11 @@ static BOOL ReadInf(void)
         unsigned d;
         char n[14];
         unsigned long sz;
+        char sub[9];
+        sub[0] = 0;
         if (line[0] == ';' || line[0] == '[') continue;
-        if (sscanf(line, "%u,%13[^,],%lu", &d, n, &sz) != 3) continue;
-        Files[NFiles].Disk = d; strcpy(Files[NFiles].Name, n); Files[NFiles].Size = sz;
+        if (sscanf(line, "%u,%13[^,],%lu,%8[^,\r\n]", &d, n, &sz, sub) < 3) continue;
+        Files[NFiles].Disk = d; strcpy(Files[NFiles].Name, n); Files[NFiles].Size = sz; strcpy(Files[NFiles].Sub, sub);
         Total += sz;
         NFiles++;
     }
@@ -344,7 +356,8 @@ static void WriteStartup(void)
         sprintf(ini, "%s\\APEX97.INI", Dest);
         f = fopen(ini, "w");
         if (f) { fprintf(f, "[Apex97]\nWidth=640\nScheme=0\nDesktop=6\nPattern=0\nDoubleClick=8\nSounds=%d\nShowClock=1\nShowTips=1\n"
-                            "; drivers: AUTO (found each start), BIOS / SPEAKER (none), or a .DRV file's name\nDisplay=AUTO\nSound=AUTO\n", Sounds ? 1 : 0); fclose(f); }
+                            "; drivers: a .DRV file's name, VGA (the standard VGA driver), SPEAKER (no sound card)\nDisplay=%s\nSound=%s\n",
+                            Sounds ? 1 : 0, DispDrv[0] ? DispDrv : "VGA", SndDrv[0] ? SndDrv : "SPEAKER"); fclose(f); }
     }
 }
 
@@ -354,8 +367,12 @@ static BOOL CopyFiles(void)
     DWORD base = 0;
     char from[32], to[96];
     _mkdir(Dest);
+    for (i = 0; i < NFiles; i++)        /* the drivers left out don't count towards the bar */
+        if (Files[i].Disk == 3 && stricmp(Files[i].Name, DispDrv) && stricmp(Files[i].Name, SndDrv)) Total -= Files[i].Size;
     for (i = 0; i < NFiles; i++) {
         DWORD done = 0;
+        /* Disk 3, the drivers: only those for the cards found */
+        if (Files[i].Disk == 3 && stricmp(Files[i].Name, DispDrv) && stricmp(Files[i].Name, SndDrv)) continue;
         if (Files[i].Disk != disk) {
             if (!InsertDisk(Files[i].Disk)) return FALSE;
             disk = Files[i].Disk;
@@ -363,7 +380,11 @@ static BOOL CopyFiles(void)
         sprintf(Status, "Copying %s...", Files[i].Name);
         InvalidateClient(Wiz, 170, 170, 300, 50);
         sprintf(from, "%s\\%s", Source, Files[i].Name);
-        sprintf(to, "%s\\%s", Dest, Files[i].Name);
+        if (Files[i].Sub[0]) {          /* into a folder of its own (MEDIA) */
+            sprintf(to, "%s\\%s", Dest, Files[i].Sub);
+            _mkdir(to);
+            sprintf(to, "%s\\%s\\%s", Dest, Files[i].Sub, Files[i].Name);
+        } else sprintf(to, "%s\\%s", Dest, Files[i].Name);
         while (!CopyOne(from, to, &done, base)) {
             char m[160];
             int r;
@@ -500,12 +521,9 @@ int main(int argc, char **argv)
     {
         char res[96];
         sprintf(res, "%s\\APEX97.RES", HomeDir);
+        GfxForceVga = TRUE;                 /* Setup runs on the standard VGA driver, whatever the card */
         if (!GfxInit(640)) {
-        printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
-               "%s\n\n"
-               "Plain VGA can't show 256 colours at 640 x 480. S3, Cirrus Logic, 3Dfx and the\n"
-               "VirtualBox, VMware and QEMU cards have VESA; an older card may need a VESA\n"
-               "driver loaded first (a VESA TSR such as UNIVBE).\n", GfxWhy);
+            printf("Apex97 Setup needs a VGA (or better) video card.\n");
             return 1;
         }
         if (!ResLoad(res)) { SoundDone(); GfxText(); printf("Apex97 Setup can't read %s.\n", res); return 1; }

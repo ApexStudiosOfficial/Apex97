@@ -10,6 +10,10 @@ int ScreenW, ScreenH;
 RECT Clip;
 SCHEME Sc;
 static WORD Pitch, WinSeg = 0xA000, BankStep = 1;
+static BOOL Planar;             /* the standard VGA driver: mode 12h, four planes, 16 colours */
+static BOOL Hi;                 /* a 15/16-bit mode (a size with no 256-colour mode): colours worked out as drawn */
+static WORD Pal16[256];
+static BYTE RBits, RPos, GBits, GPos, BBits, BPos;
 static int CurBank = -1;
 
 /* ------------------------------------------------------------------ rectangles */
@@ -93,7 +97,7 @@ static BOOL NativeInit(int Width)
     int86(0x10, &r, &r);
     if (!DrvCall(seg, 3, (WORD)Width, 0, 0, 0)) { DrvFree(seg); NativeSeg = 0; return FALSE; }
     NativeSeg = seg;
-    ScreenW = Width; ScreenH = Width == 800 ? 600 : 480;
+    ScreenW = Width; ScreenH = GfxHeight(Width);
     Pitch = (WORD)Width;
     WinNo = 0; WinSeg = 0xA000; BankStep = 1;
     BankFn = (int (__far *)(WORD, WORD, WORD, WORD))MK_FP(seg, ((WORD FAR *)MK_FP(seg, 0x108))[1]);
@@ -104,12 +108,29 @@ static BOOL NativeInit(int Width)
     return TRUE;
 }
 
+static BOOL VgaInit(void);
+static BOOL GfxVesa(int Width);
+BOOL GfxForceVga;               /* Setup: always the standard VGA driver */
+
+/* the height that goes with each width Apex97 offers */
+int GfxHeight(int Width) { return Width == 800 ? 600 : Width == 1024 ? 768 : Width == 1280 ? 720 : 480; }
+
 BOOL GfxInit(int Width)
+{
+    BOOL ok;
+    Planar = FALSE; Hi = FALSE;
+    if (GfxForceVga || !stricmp(Set.Display, "VGA")) return VgaInit();
+    ok = GfxVesa(Width);
+    if (!ok && Width == 640) ok = VgaInit();        /* the last resort: every card does VGA */
+    return ok;
+}
+
+static BOOL GfxVesa(int Width)
 {
     union REGS r;
     struct SREGS s;
-    WORD found = 0, m, std = Width == 800 ? 0x103 : 0x101;
-    int i, h = Width == 800 ? 600 : 480, listed = 0;
+    WORD found = 0, m, std = Width == 800 ? 0x103 : Width == 1024 ? 0x105 : Width == 1280 ? 0 : 0x101;
+    int i, h = GfxHeight(Width), listed = 0;
     BOOL known = FALSE;         /* the mode's size is known from its mode information */
     segread(&s);
     GfxWhy[0] = 0;
@@ -131,15 +152,24 @@ BOOL GfxInit(int Width)
         if (!ModeInfo(m) || !(Mode.Attr & 1)) continue;
         if ((Mode.Attr & 2) && Mode.Bpp == 8 && Mode.W == Width && Mode.H == h && Mode.Planes <= 1 && Mode.Model != 3) { found = m; known = TRUE; break; }
     }
-    if (!found && ModeInfo(std)) {
+    if (!found && std && ModeInfo(std)) {
         if ((Mode.Attr & 2) && Mode.W == Width && Mode.Bpp == 8) { found = std; known = TRUE; }
         else if (!(Mode.Attr & 2) || !Mode.W) found = std;     /* the standard number, size left out */
     }
-    if (!found && listed) found = std;
+    if (!found && listed && std) found = std;
     if (!found) {
         sprintf(GfxWhy, "VESA %d.%d BIOS, but no %d x %d mode in 256 colours (%s).", Info.Version >> 8, Info.Version & 0xFF,
                 Width, h, listed ? "101h/103h listed, not usable" : "not in its list of modes");
-        return NativeInit(Width);
+        if (NativeInit(Width)) return TRUE;
+        /* no 256 colours at this size: a high-colour one (1280 x 720 is only offered so, on most BIOSes) */
+        for (i = 0; Info.Modes && Info.Modes[i] != 0xFFFF && i < 200; i++) {
+            m = Info.Modes[i];
+            if (!ModeInfo(m) || (Mode.Attr & 3) != 3) continue;
+            if ((Mode.Bpp == 16 || Mode.Bpp == 15) && Mode.Model == 6 && Mode.W == Width && Mode.H == h && Mode.Rest[0]) { found = m; known = TRUE; break; }
+        }
+        if (!found) return FALSE;
+        Hi = TRUE;
+        RBits = Mode.Rest[0]; RPos = Mode.Rest[1]; GBits = Mode.Rest[2]; GPos = Mode.Rest[3]; BBits = Mode.Rest[4]; BPos = Mode.Rest[5];
     }
     if (!ModeInfo(found)) memset(&Mode, 0, sizeof(Mode));
     r.x.ax = 0x4F02; r.x.bx = found;
@@ -149,7 +179,7 @@ BOOL GfxInit(int Width)
         return FALSE;
     }
     ScreenW = known ? Mode.W : Width; ScreenH = known ? Mode.H : h;
-    Pitch = Mode.Pitch >= ScreenW ? Mode.Pitch : (WORD)ScreenW;
+    Pitch = Mode.Pitch >= ScreenW * (Hi ? 2 : 1) ? Mode.Pitch : (WORD)(ScreenW * (Hi ? 2 : 1));
     /* the window to draw through: A if it can be read and written, else B if that can */
     WinNo = 0;
     if ((Mode.WinA & 7) != 7 && (Mode.WinB & 7) == 7) WinNo = 1;
@@ -165,7 +195,8 @@ BOOL GfxInit(int Width)
 void GfxText(void)
 {
     union REGS r;
-    if (NativeSeg) { BankFn = NULL; DrvCall(NativeSeg, 4, 0, 0, 0, 0); }
+    if (NativeSeg && !Planar) { BankFn = NULL; DrvCall(NativeSeg, 4, 0, 0, 0, 0); }
+    Planar = FALSE; Hi = FALSE;
     r.x.ax = 0x0003;
     int86(0x10, &r, &r);
 }
@@ -215,17 +246,22 @@ BOOL GfxTryBanks(WORD Seg)
 }
 
 /* ------------------------------------------------------------------ the palette */
-void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b)
-{
-    outp(0x3C8, i);
-    outp(0x3C9, r >> 2); outp(0x3C9, g >> 2); outp(0x3C9, b >> 2);
-}
-
 static const BYTE Base16[16][3] = {
     {0,0,0},{128,0,0},{0,128,0},{128,128,0},{0,0,128},{128,0,128},{0,128,128},{192,192,192},
     {128,128,128},{255,0,0},{0,255,0},{255,255,0},{0,0,255},{255,0,255},{0,255,255},{255,255,255}
 };
 static BYTE PalR[256], PalG[256], PalB[256];
+static void MapColour(int i);
+static WORD HiColour(BYTE r, BYTE g, BYTE b);
+static BOOL HiStale;
+void SetPaletteEntry(BYTE i, BYTE r, BYTE g, BYTE b)
+{
+    if (Planar) { PalR[i] = r; PalG[i] = g; PalB[i] = b; MapColour(i); return; }     /* VGA: the DAC keeps the 16 */
+    if (Hi) { PalR[i] = r; PalG[i] = g; PalB[i] = b; Pal16[i] = HiColour(r, g, b); HiStale = TRUE; return; }
+    outp(0x3C8, i);
+    outp(0x3C9, r >> 2); outp(0x3C9, g >> 2); outp(0x3C9, b >> 2);
+}
+
 BOOL PalHold;            /* TRUE: GfxPalette only works the colours out (the desktop is drawn behind the logo) */
 
 void GfxPalette(void)
@@ -238,8 +274,11 @@ void GfxPalette(void)
         else if (i < C_ANIM) { r = g = b = (BYTE)(8 + (i - C_GREYS) * 11); }
         else { r = 0; g = 0; b = 0; }
         PalR[i] = r; PalG[i] = g; PalB[i] = b;
-        if (!PalHold) SetPaletteEntry((BYTE)i, r, g, b);
+        if (Planar) MapColour(i);
+        else if (Hi) { Pal16[i] = HiColour(r, g, b); HiStale = TRUE; }
+        else if (!PalHold) SetPaletteEntry((BYTE)i, r, g, b);
     }
+    if (Planar) for (i = 0; i < 16; i++) { outp(0x3C8, i); outp(0x3C9, Base16[i][0] >> 2); outp(0x3C9, Base16[i][1] >> 2); outp(0x3C9, Base16[i][2] >> 2); }
 }
 
 BYTE NearestColor(BYTE r, BYTE g, BYTE b)
@@ -254,6 +293,196 @@ BYTE NearestColor(BYTE r, BYTE g, BYTE b)
     return (BYTE)best;
 }
 
+
+/* ------------------------------------------------------------------ standard VGA: 640 x 480, 16 colours
+   The VGA driver every card has (Setup uses it, and Apex97 falls back on it): mode 12h, four bit planes.
+   Each of Apex97's 256 colours is shown as a 4 x 4 ordered dither of two of the 16, worked out from the
+   palette (so even the start-up screens come out recognisably); colours 0-15 are the 16 themselves. */
+static BYTE MapA[256], MapB[256], MapL[256];
+static volatile BYTE Latched;   /* a read into it fills the VGA's latches (and can't be optimised away) */    /* two of the 16, and how many of 16 dots are the second */
+static const BYTE Bayer[4][4] = { {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5} };
+#define VGACOL(c, x, y) (Bayer[(y) & 3][(x) & 3] < MapL[c] ? MapB[c] : MapA[c])
+BOOL GfxIsVga(void) { return Planar; }
+
+static void Gr(BYTE i, BYTE v) { outp(0x3CE, i); outp(0x3CF, v); }
+static void SeqW(BYTE i, BYTE v) { outp(0x3C4, i); outp(0x3C5, v); }
+
+static int Near16(int r, int g, int b)
+{
+    int i, best = 0;
+    long bd = 0x7FFFFFFFL;
+    for (i = 0; i < 16; i++) {
+        long dr = (long)Base16[i][0] - r, dg = (long)Base16[i][1] - g, db = (long)Base16[i][2] - b;
+        long d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+static void MapColour(int i)
+{
+    int r = PalR[i], g = PalG[i], b = PalB[i], a, c, t;
+    long num, den;
+    if (i < 16 && r == Base16[i][0] && g == Base16[i][1] && b == Base16[i][2]) { MapA[i] = MapB[i] = (BYTE)i; MapL[i] = 0; return; }
+    a = Near16(r, g, b);
+    /* the second colour: on the far side of the wanted one from the first */
+    c = Near16(MAX(0, MIN(255, 2 * r - Base16[a][0])), MAX(0, MIN(255, 2 * g - Base16[a][1])), MAX(0, MIN(255, 2 * b - Base16[a][2])));
+    MapA[i] = (BYTE)a; MapB[i] = (BYTE)c; MapL[i] = 0;
+    if (c == a) return;
+    num = (long)(r - Base16[a][0]) * (Base16[c][0] - Base16[a][0]) + (long)(g - Base16[a][1]) * (Base16[c][1] - Base16[a][1]) + (long)(b - Base16[a][2]) * (Base16[c][2] - Base16[a][2]);
+    den = (long)(Base16[c][0] - Base16[a][0]) * (Base16[c][0] - Base16[a][0]) + (long)(Base16[c][1] - Base16[a][1]) * (Base16[c][1] - Base16[a][1]) + (long)(Base16[c][2] - Base16[a][2]) * (Base16[c][2] - Base16[a][2]);
+    t = den ? (int)((num * 16 + den / 2) / den) : 0;
+    MapL[i] = (BYTE)MAX(0, MIN(16, t));
+}
+
+static BOOL VgaInit(void)
+{
+    union REGS r;
+    int i;
+    r.x.ax = 0x0012;
+    int86(0x10, &r, &r);
+    r.h.ah = 0x0F; int86(0x10, &r, &r);
+    if ((r.h.al & 0x7F) != 0x12) { strcat(GfxWhy, " No VGA either."); return FALSE; }
+    inp(0x3DA);
+    for (i = 0; i < 16; i++) { outp(0x3C0, i); outp(0x3C0, i); }     /* attribute palette: colour i is DAC entry i */
+    outp(0x3C0, 0x20);
+    Planar = TRUE;
+    ScreenW = 640; ScreenH = 480; Pitch = 80;
+    Clip = MkRect(0, 0, ScreenW, ScreenH);
+    Gr(3, 0); Gr(5, 0); Gr(8, 0xFF); SeqW(2, 0x0F);
+    strcpy(DisplayName, "Standard VGA (16 colours)");
+    GfxPalette();
+    return TRUE;
+}
+
+/* 8 pixels' colours to the four planes at one byte, only where Mask's bits are */
+static void PlanarByte(WORD off, BYTE Mask, const BYTE *Cols)
+{
+    BYTE p[4] = { 0, 0, 0, 0 }, bit = 0x80;
+    int j, k;
+    volatile BYTE FAR *v = (volatile BYTE FAR *)MK_FP(0xA000, off);
+    for (j = 0; j < 8; j++, bit >>= 1) for (k = 0; k < 4; k++) if (Cols[j] & (1 << k)) p[k] |= bit;
+    Gr(8, Mask);
+    if (Mask != 0xFF) Latched = *v;                     /* the latches: the other pixels kept */
+    for (k = 0; k < 4; k++) { SeqW(2, (BYTE)(1 << k)); *v = p[k]; }
+    SeqW(2, 0x0F); Gr(8, 0xFF);
+}
+
+/* a row of pixels (already clipped): colour c dithered, or from Src (C_CLEAR skipped if Clear) */
+static void PlanarRow(int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL Clear)
+{
+    int x1 = x + w, gx;
+    for (gx = x & ~7; gx < x1; gx += 8) {
+        BYTE cols[8], mask = 0;
+        int j;
+        for (j = 0; j < 8; j++) {
+            int px = gx + j;
+            BYTE ci;
+            cols[j] = 0;
+            if (px < x || px >= x1) continue;
+            ci = Src ? Src[px - x] : c;
+            if (Src && Clear && ci == C_CLEAR) continue;
+            cols[j] = VGACOL(ci, px, y);
+            mask |= (BYTE)(0x80 >> j);
+        }
+        if (mask) PlanarByte((WORD)(y * 80 + (gx >> 3)), mask, cols);
+    }
+}
+
+static BYTE PlanarGet(int x, int y)
+{
+    WORD off = (WORD)(y * 80 + (x >> 3));
+    BYTE bit = (BYTE)(0x80 >> (x & 7)), c = 0;
+    int k;
+    for (k = 0; k < 4; k++) { Gr(4, (BYTE)k); if (*(BYTE FAR *)MK_FP(0xA000, off) & bit) c |= (BYTE)(1 << k); }
+    return c;
+}
+
+static void PlanarRead(int x, int y, int w, BYTE FAR *Dst)
+{
+    int i = 0;
+    while (i < w) {                         /* a byte (8 pixels) at a time: its four planes */
+        int px = x + i, k, j, n = 8 - (px & 7);
+        WORD off = (WORD)(y * 80 + (px >> 3));
+        BYTE pl[4];
+        for (k = 0; k < 4; k++) { Gr(4, (BYTE)k); pl[k] = *(BYTE FAR *)MK_FP(0xA000, off); }
+        if (n > w - i) n = w - i;
+        for (j = 0; j < n; j++) {
+            BYTE bit = (BYTE)(0x80 >> ((px + j) & 7)), c = 0;
+            for (k = 0; k < 4; k++) if (pl[k] & bit) c |= (BYTE)(1 << k);
+            Dst[i + j] = c;
+        }
+        i += n;
+    }
+}
+
+static void PlanarXor(int x, int y, int w)
+{
+    int x1 = x + w, gx;
+    Gr(3, 0x18);                                        /* XOR with the latches */
+    for (gx = x & ~7; gx < x1; gx += 8) {
+        BYTE mask = 0;
+        int j;
+        volatile BYTE FAR *v = (volatile BYTE FAR *)MK_FP(0xA000, (WORD)(y * 80 + (gx >> 3)));
+        for (j = 0; j < 8; j++) if (gx + j >= x && gx + j < x1) mask |= (BYTE)(0x80 >> j);
+        Gr(8, mask);
+        Latched = *v;
+        *v = 0xFF;
+    }
+    Gr(3, 0); Gr(8, 0xFF);
+}
+
+/* ------------------------------------------------------------------ high colour (15 or 16 bits a pixel)
+   For a size the card only has in high colour (1280 x 720 on most VESA BIOSes): each of Apex97's 256
+   colours is turned into the mode's pixel as it's drawn; reading the screen back turns pixels into
+   colours again through a small table. */
+static WORD HiKey[512];
+static BYTE HiVal[512], HiUsed[512];
+
+static WORD HiColour(BYTE r, BYTE g, BYTE b)
+{
+    return (WORD)(((WORD)(r >> (8 - RBits)) << RPos) | ((WORD)(g >> (8 - GBits)) << GPos) | ((WORD)(b >> (8 - BBits)) << BPos));
+}
+static int HiSlot(WORD w) { return (int)(((WORD)(w * 40503U) >> 7) & 511); }
+static BYTE HiIndex(WORD w)
+{
+    int k;
+    if (HiStale) {
+        int i;
+        memset(HiUsed, 0, sizeof(HiUsed));
+        for (i = 0; i < 256; i++) {             /* the lowest colour number wins for a shared pixel */
+            for (k = HiSlot(Pal16[i]); HiUsed[k] && HiKey[k] != Pal16[i]; k = (k + 1) & 511) ;
+            if (!HiUsed[k]) { HiUsed[k] = 1; HiKey[k] = Pal16[i]; HiVal[k] = (BYTE)i; }
+        }
+        HiStale = FALSE;
+    }
+    for (k = HiSlot(w); HiUsed[k]; k = (k + 1) & 511) if (HiKey[k] == w) return HiVal[k];
+    return 0;
+}
+
+/* a row of pixels (clipped): one colour, or from Src (C_CLEAR skipped if Clear), or read into Dst, or inverted */
+enum { HI_FILL, HI_BLIT, HI_READ, HI_XOR };
+static void HiRow(int Op, int x, int y, int w, BYTE c, const BYTE FAR *Src, BOOL Clear, BYTE FAR *Dst)
+{
+    DWORD off = (DWORD)y * Pitch + (DWORD)x * 2;
+    WORD v = Pal16[c];
+    while (w > 0) {
+        WORD o = (WORD)(off & 0xFFFF);
+        DWORD room = (0x10000UL - o) / 2;       /* (32768 at a bank's start: too big for an int) */
+        int n = room < (DWORD)w ? (int)room : w, i;
+        WORD FAR *d = (WORD FAR *)MK_FP(WinSeg, o);
+        SetBank((int)(off >> 16));
+        switch (Op) {
+        case HI_FILL: for (i = 0; i < n; i++) d[i] = v; break;
+        case HI_BLIT: for (i = 0; i < n; i++) if (!Clear || Src[i] != C_CLEAR) d[i] = Pal16[Src[i]]; Src += n; break;
+        case HI_READ: for (i = 0; i < n; i++) Dst[i] = HiIndex(d[i]); Dst += n; break;
+        case HI_XOR: for (i = 0; i < n; i++) d[i] ^= 0x7BEF; break;
+        }
+        w -= n; off += (DWORD)n * 2;
+    }
+}
+BOOL GfxFixedColours(void) { return Planar || Hi; }     /* colours become pixels as they're drawn (not a palette) */
+
 /* ------------------------------------------------------------------ drawing */
 void SetClip(RECT r)
 {
@@ -265,6 +494,8 @@ void SetClip(RECT r)
 static void Span(int x, int y, int w, BYTE c)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    if (Planar) { PlanarRow(x, y, w, c, NULL, FALSE); return; }
+    if (Hi) { HiRow(HI_FILL, x, y, w, c, NULL, FALSE, NULL); return; }
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
         DWORD room = 0x10000UL - o;
@@ -296,6 +527,8 @@ void PutPixel(int x, int y, BYTE c)
 {
     DWORD off;
     if (!RectHit(&Clip, x, y)) return;
+    if (Planar) { BYTE one = MapA[c]; PlanarRow(x, y, 1, 0, (BYTE FAR *)&one, FALSE); return; }    /* (MapA of 0-15 is itself) */
+    if (Hi) { HiRow(HI_FILL, x, y, 1, c, NULL, FALSE, NULL); return; }
     off = (DWORD)y * Pitch + (DWORD)x;
     SetBank((int)(off >> 16));
     *(BYTE FAR *)MK_FP(WinSeg, (WORD)(off & 0xFFFF)) = c;
@@ -305,6 +538,8 @@ BYTE GetPixel(int x, int y)
 {
     DWORD off;
     if (x < 0 || y < 0 || x >= ScreenW || y >= ScreenH) return 0;
+    if (Planar) return PlanarGet(x, y);
+    if (Hi) { BYTE b; HiRow(HI_READ, x, y, 1, 0, NULL, FALSE, (BYTE FAR *)&b); return b; }
     off = (DWORD)y * Pitch + (DWORD)x;
     SetBank((int)(off >> 16));
     return *(BYTE FAR *)MK_FP(WinSeg, (WORD)(off & 0xFFFF));
@@ -327,6 +562,8 @@ static void XorSpan(int x, int y, int w)
     if (x1 > Clip.x + Clip.w) x1 = Clip.x + Clip.w;
     if (x1 <= x) return;
     w = x1 - x;
+    if (Planar) { PlanarXor(x, y, w); return; }
+    if (Hi) { HiRow(HI_XOR, x, y, w, 0, NULL, FALSE, NULL); return; }
     off = (DWORD)y * Pitch + (DWORD)x;
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
@@ -392,6 +629,8 @@ void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
     if (x1 <= x) return;
     Src += skip;
     w = x1 - x;
+    if (Planar) { PlanarRow(x, y, w, 0, Src, Clear); return; }
+    if (Hi) { HiRow(HI_BLIT, x, y, w, 0, Src, Clear, NULL); return; }
     off = (DWORD)y * Pitch + (DWORD)x;
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
@@ -408,6 +647,8 @@ void BlitRow(int x, int y, int w, const BYTE FAR *Src, BOOL Clear)
 void ReadRow(int x, int y, int w, BYTE FAR *Dst)
 {
     DWORD off = (DWORD)y * Pitch + (DWORD)x;
+    if (Planar) { PlanarRead(x, y, w, Dst); return; }
+    if (Hi) { HiRow(HI_READ, x, y, w, 0, NULL, FALSE, Dst); return; }
     while (w > 0) {
         WORD o = (WORD)(off & 0xFFFF);
         DWORD room = 0x10000UL - o;

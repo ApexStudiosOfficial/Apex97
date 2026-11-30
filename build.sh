@@ -17,10 +17,10 @@ rm -rf build && mkdir -p $OBJ $OUT $DISKS
 echo "Apex97 $VERSION"
 echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
-python3 tools/mksounds.py $OUT
+python3 tools/mksounds.py $OUT >/dev/null
 CFLAGS="-q -bt=dos -ml -os -s -zp1 -wx -fpi87 -zt=128 -i=src"      # -zt: big arrays in far segments of their own
-COMMON="gfx wm res sound drv"
-PROGRAM="shell explorer notepad paint calc cpanel run"
+COMMON="gfx wm res sound drv crash"
+PROGRAM="shell explorer notepad paint calc cpanel run mplayer logon"
 echo "  compiling"
 for f in $COMMON $PROGRAM setup97; do wcc $CFLAGS -fo=$OBJ/$f.obj src/$f.c; done
 wlink system dos option quiet option stack=12k name $OUT/APEX97.EXE file { $(for f in $COMMON $PROGRAM; do printf "$OBJ/%s.obj " $f; done) }
@@ -45,17 +45,20 @@ echo "Apex97 $VERSION Disk 2" > $S/DISK2.TAG
 echo "Apex97 $VERSION Disk 3 (Drivers)" > $S/DISK3.TAG
 # what Setup installs, disk by disk (Disk 1 also has Setup itself)
 DISK1="APEX97.RES SCANDISK.EXE README.TXT"
-DISK2="APEX97.EXE APEX97.SND LOGO.SYS LOGOS.SYS LOGOW.SYS LOGO8.SYS LOGOS8.SYS LOGOW8.SYS"
+DISK2="APEX97.EXE APEX97.SND LOGO.SYS LOGOS.SYS LOGOW.SYS LOGO8.SYS LOGOS8.SYS LOGOW8.SYS LOGO9.SYS LOGOS9.SYS LOGOW9.SYS"
 DISK3="VBE.DRV S3.DRV VOODOO3.DRV SBLASTER.DRV ES1371.DRV ADLIBG.DRV"
+# C:\APEX97\MEDIA: the event sounds as .WAV files, and three longer pieces, for Media Player
+MEDIA="START.WAV EXIT.WAV CRITICAL.WAV EXCLAIM.WAV DEFAULT.WAV ERROR.WAV NOTIFY.WAV ASTERISK.WAV QUESTION.WAV EMPTYBIN.WAV THEME.WAV CHIMES.WAV DAYBREAK.WAV"
 {
-    echo "; SETUP.INF - the Apex97 $VERSION files: disk,name,size"
+    echo "; SETUP.INF - the Apex97 $VERSION files: disk,name,size[,folder]"
     echo "[files]"
     for f in $DISK1; do echo "1,$f,$(stat -c %s $S/$f)"; done
     for f in $DISK2; do echo "2,$f,$(stat -c %s $S/$f)"; done
+    for f in $MEDIA; do echo "2,$f,$(stat -c %s $S/$f),MEDIA"; done
     for f in $DISK3; do echo "3,$f,$(stat -c %s $S/$f)"; done
 } | sed 's/$/\r/' > $S/SETUP.INF
-python3 tools/mkfloppy.py $DISKS/APEX97_1.IMG --label "APEX97 1" $S/DISK1.TAG $S/SETUP.EXE $S/SETUP.INF $S/S3.DRV $S/SETUPBG.SYS $S/COPYING $(for f in $DISK1; do echo $S/$f; done)
-python3 tools/mkfloppy.py $DISKS/APEX97_2.IMG --label "APEX97 2" $S/DISK2.TAG $(for f in $DISK2; do echo $S/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEX97_1.IMG --label "APEX97 1" $S/DISK1.TAG $S/SETUP.EXE $S/SETUP.INF $S/SETUPBG.SYS $S/COPYING $(for f in $DISK1; do echo $S/$f; done)
+python3 tools/mkfloppy.py $DISKS/APEX97_2.IMG --label "APEX97 2" $S/DISK2.TAG $(for f in $DISK2 $MEDIA; do echo $S/$f; done)
 python3 tools/mkfloppy.py $DISKS/APEX97_3.IMG --label "APEX97 3" $S/DISK3.TAG $(for f in $DISK3; do echo $S/$f; done)
 cp $OUT/README.TXT $DISKS/README.TXT && sed -i 's/\r$//' $DISKS/README.TXT
 ( cd $DISKS && rm -f ../Apex97-$VERSION-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex97-$VERSION-Floppies.zip APEX97_1.IMG APEX97_2.IMG APEX97_3.IMG README.TXT )

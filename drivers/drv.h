@@ -22,6 +22,8 @@
  *     4 Done()                quiet, the card left as it was found
  *     5 Tick()                once a timer tick (18.2 a second): for tunes on an FM chip
  *     6 Notes(NOTE far *)     a tune (CAP_FM)
+ *     7 Queue(BYTE far *data, WORD length)   to play straight after what's playing (CAP_PCM);
+ *                             1 if taken, 0 if one's already waiting; length 0: 1 if none is waiting
  *   The header's IrqEntry is a sound driver's interrupt handler; Apex97 puts it in the vector table
  *   for SNDINFO.Irq and takes it out again.
  *

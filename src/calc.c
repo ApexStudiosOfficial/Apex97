@@ -321,7 +321,7 @@ static void Reveal(WIN *w, int x, int y)
         if (*c & 16) {
             *c |= 128;
             m->State = 3;
-            SoundPlay(SND_ERROR);
+            SoundPlay(SND_CRITICAL);
             InvalidateWin(w);
             return;
         }
@@ -338,7 +338,7 @@ static void Reveal(WIN *w, int x, int y)
         m->State = 2;
         for (i = 0; i < m->W * m->H; i++) if (m->Cell[i] & 16) m->Cell[i] |= 64;
         m->Flags = m->Mines;
-        SoundPlay(SND_START);
+        SoundPlay(SND_NOTIFY);
     }
     InvalidateWin(w);
 }

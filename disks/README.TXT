@@ -21,7 +21,8 @@ What you need
 
 Drivers (on Disk 3)
 -------------------
-Setup finds your cards and Apex97 loads the right driver each time it starts:
+Setup runs on the standard VGA driver (16 colours), finds your cards, and
+installs the drivers for them from Disk 3:
   S3.DRV        S3 Trio32, Trio64, ViRGE/DX
   VOODOO3.DRV   3Dfx Voodoo3 2000 and 3000 (and the Voodoo Banshee)
   VBE.DRV       any other VESA Super VGA card
@@ -30,7 +31,8 @@ Setup finds your cards and Apex97 loads the right driver each time it starts:
   ADLIBG.DRV    AdLib Gold (FM)
 A 3Dfx Voodoo2 is a 3D-only card: Apex97 lists it, and the desktop runs on
 the video card beside it. To pick a driver yourself, edit C:\APEX97\APEX97.INI
-(Display= and Sound=; AUTO finds them again at each start).
+(Display= and Sound=; AUTO finds them again at each start, VGA is the
+standard VGA driver, SPEAKER the PC speaker).
 
 Installing
 ----------

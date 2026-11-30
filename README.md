@@ -12,11 +12,22 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
 - **The taskbar and Start menu**: cascading Programs, Documents (recent files), Settings and Find menus; Help, Run and Shut Down; a clock.
 - **Windows** that move, resize, minimize and maximize (an outline while dragging, as in 1995), with menus, dialogs and the usual controls.
 - **Programs**: Apex Explorer (folders, icons or details, rename, new folder, Garbage Bin), Notepad, Paint (BMP files), Calculator,
-  Minesweeper, Find, and the Control Panel (Display: background, colour schemes, 640x480 or 800x600; Mouse; Date/Time; Sounds; System).
+  Minesweeper, Media Player (.WAV files, streamed from the disk), Find, and the Control Panel (Display: background, colour schemes,
+  640x480, 800x600, 1024x768 or 1280x720, with a 15-second "keep this setting?"; Mouse; Date/Time; Sounds; System).
+- **Log-on**: "Welcome to Apex97" asks for a user name and password (kept in `USERS.INI` as check values, not the passwords);
+  Log Off in the Start menu and the Shut Down box.
+- **Sounds**: Start, Exit, Critical Stop, Exclamation, Default Beep, Error, Notify, Asterisk, Question and Empty Garbage Bin, all
+  Apex97's own; each can be changed to a .WAV in `C:\APEX97\MEDIA`, or none.
+- **Screens**: 256 colours through VESA (or S3.DRV's own mode setting); a size a card only has in high colour (1280x720, usually)
+  in 15/16-bit colour; and the standard VGA driver (640x480, 16 colours, dithered) on any card, which Setup always uses.
+- **A blue screen** for a fatal exception (divide error, invalid instruction) or a hang (nothing for 20 seconds): any key, or 15
+  seconds, restarts the computer. (Run `CRASHTEST` or `HANGTEST` to see it.)
 - **APEX-DOS Prompt**: Apex97 steps aside for DOS programs and comes back when they end.
-- **Shut Down**: shut down (with APM power-off and "It's now safe to turn off your computer"), restart, or restart in APEX-DOS mode.
-- **Setup**: a wizard in the style of 1995's, on three 1.44 MB floppy disks. Like Windows 95 Setup it first runs a routine check of
-  drive C with Apex ScanDisk (`SETUP /IS` skips it), then finds the video and sound cards and installs their drivers.
+- **Shut Down**: shut down (with APM power-off and "It's now safe to turn off your computer"), restart, restart in APEX-DOS mode,
+  or close all programs and log on as someone else.
+- **Setup**: a wizard in the style of 1995's, on three 1.44 MB floppy disks, on the standard VGA driver. Like Windows 95 Setup it
+  first runs a routine check of drive C with Apex ScanDisk (`SETUP /IS` skips it), then finds the video and sound cards and
+  installs just their drivers from Disk 3.
 - **Drivers** (`.DRV`, on Disk 3), loaded at start-up for the cards found then (or the ones `APEX97.INI` names):
 
   | Driver | Hardware | What it does |
@@ -61,6 +72,7 @@ window first, so nothing flickers without a back buffer.
 | `src/explorer.c` | My Computer, folders, the Garbage Bin, Find, opening files by kind |
 | `src/notepad.c`, `paint.c`, `calc.c` (and Minesweeper), `cpanel.c`, `run.c` | the programs |
 | `src/setup97.c` | the Setup Wizard |
+| `src/mplayer.c`, `src/logon.c`, `src/crash.c` | Media Player; the log-on box; the blue screen |
 | `src/drv.c`, `src/sound.c` | finding the cards (PCI BIOS, ports), loading and calling drivers; the sounds |
 | `drivers/` | the drivers: `drv.h` (the interface), `drvhead.asm` (their header and entry points), one `.c` each |
 | `src/dos/scandisk.c` | Apex ScanDisk (the same program as APEX-DOS's) |

@@ -59,7 +59,11 @@ extern SCHEME Sc;
 extern int ScreenW, ScreenH;
 extern RECT Clip;               /* every drawing call is cut to this */
 BOOL GfxInit(int Width);
-extern char GfxWhy[200];      /* why GfxInit failed */        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
+extern char GfxWhy[200];      /* why GfxInit failed */
+extern BOOL GfxForceVga;        /* the standard VGA driver (640 x 480, 16 colours) whatever the card */
+BOOL GfxIsVga(void);
+BOOL GfxFixedColours(void);      /* VGA or high colour: a palette change doesn't change what's drawn */
+int GfxHeight(int Width);       /* 640: 480, 800: 600, 1024: 768, 1280: 720 */        /* 640 or 800; FALSE if the video card has no VESA 256-colour mode */
 void GfxText(void);             /* back to 80x25 text */
 void GfxPalette(void);
 extern BOOL PalHold;
@@ -147,6 +151,7 @@ enum {
     ICO_APP, ICO_BAT, ICO_IMAGE, ICO_NOTEPAD, ICO_PAINT, ICO_CALC, ICO_MINES, ICO_DOS, ICO_CPANEL, ICO_DISPLAY,
     ICO_MOUSE, ICO_CLOCK, ICO_SYSTEM, ICO_EXPLORER, ICO_HELP, ICO_RUN, ICO_SHUTDOWN, ICO_PROGRAMS, ICO_DOCUMENTS,
     ICO_SETTINGS, ICO_FIND, ICO_INFO, ICO_WARN, ICO_ERROR, ICO_QUESTION, ICO_SOLITAIRE, ICO_SOUND, ICO_KEYBOARD,
+    ICO_MPLAYER, ICO_WAV, ICO_KEY,
     ICO_COUNT
 };
 extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT];
@@ -171,9 +176,13 @@ typedef struct {
     int ShowTips;           /* the Welcome box at start-up */
     char Display[13];       /* the display driver: AUTO, BIOS, or S3.DRV, VOODOO3.DRV, VBE.DRV */
     char Sound[13];         /* the sound driver: AUTO, SPEAKER, or SBLASTER.DRV, ES1371.DRV, ADLIBG.DRV */
+    char EventWav[10][13];
+    int Logon;              /* the log-on box at start-up */
+    char LastUser[24];  /* a .WAV in HomeDir\MEDIA for each sound event; "" Apex97's own, "-" none */
 } SETTINGS;
 extern SETTINGS Set;
-extern char HomeDir[80];    /* where APEX97.EXE is */
+extern char HomeDir[80];
+extern char UserName[24];   /* who's logged on ("" nobody) */    /* where APEX97.EXE is */
 void SettingsLoad(void);
 void SettingsSave(void);
 void ApplyScheme(void);
@@ -198,6 +207,12 @@ void FAR *DrvIrqEntry(WORD Seg);
 extern char DisplayName[48], SoundName[48];
 void DisplayAttach(WORD Gran, WORD WinOff, WORD WinSeg);   /* gfx.c, after each mode set */
 
+/* ------------------------------------------------------------------ crashes (crash.c) */
+void CrashInit(void);           /* the blue screen for exceptions and hangs, from now on */
+void CrashDone(void);
+void CrashAlive(void);          /* the event loop's still going (wm.c calls it) */
+void BlueScreen(const char *What, const char *Detail);     /* doesn't come back: the computer restarts */
+
 /* ------------------------------------------------------------------ sound */
 void SoundInit(void);
 void SoundPlay(int Which);  /* SND_START, SND_EXIT, SND_DING, SND_ERROR */
@@ -207,5 +222,23 @@ void SoundPlayWait(int Which);
 void SoundWait(void);           /* until the sound playing now ends */
 void SoundDone(void);           /* before leaving the graphics screen: the Sound Blaster let go */
 const char *SoundCard(void);    /* "Sound Blaster 16 (220h, IRQ 5, DMA 1)" or NULL: the PC speaker */
-enum { SND_START, SND_EXIT, SND_DING, SND_ERROR, SND_COUNT };
+/* the events with sounds (the order of APEX97.SND, and of the Sounds list in Control Panel) */
+enum { SND_START, SND_EXIT, SND_CRITICAL, SND_EXCLAMATION, SND_DEFAULT, SND_ERROR, SND_NOTIFY, SND_ASTERISK,
+       SND_QUESTION, SND_EMPTYBIN, SND_COUNT };
+extern const char *SoundEvents[SND_COUNT];
+BOOL SoundPlayFile(const char *Path);   /* a .WAV (its start, up to 60000 bytes once made 8-bit mono) */
+BOOL SoundCanPlayWav(void);             /* a sound card that plays digital sound */
+typedef struct { DWORD DataPos, DataLen; WORD Rate, Channels, Bits, Frame, Step, OutRate; } WAVINFO;
+BOOL WavOpen(const char *Path, WAVINFO *w);
+/* Media Player: one .WAV at a time, streamed from the disk */
+BOOL MediaOpen(const char *Path);
+BOOL MediaPlay(void);
+void MediaPause(void);
+void MediaStop(void);
+void MediaSeek(DWORD Sample);
+DWORD MediaLength(void);                /* in samples (of MediaRate a second) */
+DWORD MediaPosition(void);
+WORD MediaRate(void);
+int MediaState(void);                   /* 0 stopped, 1 playing, 2 paused */
+BOOL MediaBusy(void);
 #endif

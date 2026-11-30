@@ -52,6 +52,8 @@ static BYTE FAR *DmaBuf;
 static DWORD DmaPhys;
 static BYTE FAR *Snd;
 static volatile WORD SndLen, SndPos;
+static BYTE FAR * volatile Next;        /* a buffer queued to follow (Media Player's streaming) */
+static volatile WORD NextLen;
 static volatile int NextHalf, Silent, Playing;
 
 /* ------------------------------------------------------------------ the codecs */
@@ -123,14 +125,21 @@ static void Dac2Rate(WORD Rate)
 static void Fill(int Half)
 {
     BYTE FAR *d = DmaBuf + Half * HALF;
-    WORD n = SndLen - SndPos;
-    if (n > HALF) n = HALF;
-    if (n) Copy(d, Snd + SndPos, n);
-    if (n < HALF) Set(d + n, 0x80, HALF - n);
-    SndPos += n;
-    if (!n) Silent++;
+    WORD got = 0;
+    while (got < HALF) {
+        WORD n = SndLen - SndPos;
+        if (!n) {
+            if (!Next) break;
+            Snd = Next; SndLen = NextLen; SndPos = 0; Next = 0;     /* on to the queued buffer, no gap */
+            continue;
+        }
+        if (n > HALF - got) n = HALF - got;
+        Copy(d + got, Snd + SndPos, n);
+        SndPos += n; got += n;
+    }
+    if (got < HALF) Set(d + got, 0x80, HALF - got);
+    if (!got) Silent++;
 }
-
 static void Halt(void)
 {
     Playing = 0;
@@ -190,7 +199,7 @@ int Drv0(SNDINFO FAR *i)
 int Drv1(BYTE FAR *Data, WORD Len, WORD Rate)
 {
     Halt();
-    Snd = Data; SndLen = Len; SndPos = 0; Silent = 0; NextHalf = 0;
+    Snd = Data; SndLen = Len; SndPos = 0; Silent = 0; NextHalf = 0; Next = 0;
     Fill(0); Fill(1);
     Silent = 0;
     if (Is1370) Ctrl = (Ctrl & ~PCLKDIV(0x1FFF)) | PCLKDIV(1411200UL / Rate - 2);
@@ -211,7 +220,23 @@ int Drv1(BYTE FAR *Data, WORD Len, WORD Rate)
 int Drv2(void) { Halt(); return 1; }
 int Drv3(void) { return Playing; }
 int Drv4(void) { Halt(); return 1; }
-DRV_UNUSED(5) DRV_UNUSED(6) DRV_UNUSED(7)
+DRV_UNUSED(5) DRV_UNUSED(6)
+
+/* Queue: Data to play when what's playing runs out; Len 0 asks whether the queue is empty */
+void Cli(void);
+#pragma aux Cli = "cli";
+void Sti(void);
+#pragma aux Sti = "sti";
+int Drv7(BYTE FAR *Data, WORD Len)
+{
+    int r;
+    Cli();
+    if (!Len) r = Next == 0;
+    else if (Next) r = 0;
+    else { Next = Data; NextLen = Len; r = 1; }
+    Sti();
+    return r;
+}
 
 void DrvIrq(void)
 {

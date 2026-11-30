@@ -423,12 +423,42 @@ def ico_keyboard():
     line(im, [(28, 14), (30.5, 5), (29, 2)], rgb(60, 60, 70), 0.8)        # the cable
     return im
 
+def ico_mplayer():
+    """a compact disc with a play button over it"""
+    im = new()
+    ellipse(im, (2, 2, 28, 28), rgb(235, 235, 240), rgb(140, 140, 155), (2, 2), (28, 28), edge=rgb(90, 90, 100), w=0.5)
+    for k, c in enumerate((rgb(255, 120, 200), rgb(120, 220, 255), rgb(255, 240, 120))):     # the rainbow on the disc
+        d = ImageDraw.Draw(im)
+        d.arc(R((5 + k, 5 + k, 25 - k, 25 - k)), 200, 250, fill=c, width=int(1.0 * S))
+    ellipse(im, (11, 11, 19, 19), rgb(200, 200, 210), rgb(120, 120, 130), (11, 11), (19, 19))
+    ellipse(im, (13.5, 13.5, 16.5, 16.5), rgb(0, 0, 0, 0)[:3] + (0,))
+    poly(im, [(17, 15), (30, 22.5), (17, 30)], rgb(110, 235, 110), rgb(10, 120, 30), (17, 15), (30, 30), edge=rgb(10, 70, 20), w=0.7)
+    return im
+
+def ico_wav():
+    """a sound file: a page with a wave across it"""
+    im = new(); page(im, 6, 2, 26, 30)
+    pts = [(8 + i * 0.5, 16 + math.sin(i * 0.9) * (6 - abs(i - 15) * 0.35)) for i in range(31)]
+    line(im, pts, rgb(30, 80, 210), 1.0)
+    return im
+
+def ico_key():
+    """a key, gold, lying across"""
+    im = new()
+    ellipse(im, (2, 7, 15, 20), rgb(255, 225, 110), rgb(170, 120, 20), (2, 7), (15, 20), edge=rgb(90, 60, 0), w=0.7)
+    ellipse(im, (6, 11, 11, 16), rgb(0, 0, 0, 0)[:3] + (0,))
+    poly(im, [(14, 12), (30, 12), (30, 15.5), (14, 15.5)], rgb(255, 225, 110), rgb(170, 120, 20), (0, 12), (0, 15.5), edge=rgb(90, 60, 0), w=0.6)
+    for x in (22, 26):
+        poly(im, [(x, 15.5), (x + 2.5, 15.5), (x + 2.5, 19), (x, 19)], rgb(230, 190, 70), rgb(150, 100, 10), (0, 15), (0, 19), edge=rgb(90, 60, 0), w=0.5)
+    line(im, [(16, 12.8), (29, 12.8)], rgb(255, 250, 200), 0.5)
+    return im
+
 ICONS = [ico_computer, ico_bin, lambda: ico_bin(True), ico_folder, lambda: ico_folder(True), ico_floppy, ico_harddisk,
          ico_doc, ico_text, ico_app, ico_bat, ico_image, ico_notepad, ico_paint, ico_calc, ico_mines, ico_dos,
          ico_cpanel, ico_display, ico_mouse, ico_clock, ico_system, ico_explorer, ico_help, ico_run, ico_shutdown,
          ico_programs, ico_documents, ico_settings, ico_find,
          lambda: round_sign(rgb(30, 90, 220), 'i'), lambda: round_sign(None, '!', tri=True), lambda: round_sign(rgb(215, 30, 30), 'X'),
-         lambda: round_sign(rgb(30, 90, 220), '?'), ico_solitaire, ico_sound, ico_keyboard]
+         lambda: round_sign(rgb(30, 90, 220), '?'), ico_solitaire, ico_sound, ico_keyboard, ico_mplayer, ico_wav, ico_key]
 POST = {16: dos_text}       # icon number: exact pixels drawn on the 32 x 32 one
 
 # ------------------------------------------------------------------ down to size: outline, dither

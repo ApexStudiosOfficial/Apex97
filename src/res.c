@@ -135,7 +135,7 @@ static FILE *PicOpen(const char *Name, PICHDR *h)
     if (strchr(Name, '\\')) strcpy(path, Name); else sprintf(path, "%s\\%s", HomeDir, Name);
     f = fopen(path, "rb");
     if (!f) return NULL;
-    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97LOGO2", 8) || fread(h, sizeof(*h), 1, f) != 1 || h->W > 800 || !h->Scale) { fclose(f); return NULL; }
+    if (fread(sig, 1, 8, f) != 8 || memcmp(sig, "A97LOGO2", 8) || fread(h, sizeof(*h), 1, f) != 1 || h->W > 640 || !h->Scale) { fclose(f); return NULL; }
     return f;
 }
 
@@ -159,31 +159,36 @@ BOOL ShowLogo(const char *Name)
 {
     static PICHDR h;
     static LZ z;
-    static BYTE row[640], wide[1280];
+    static BYTE row[640], out[1280];
+    static WORD xmap[1280];
     FILE *f = NULL;
-    int y, i, ox, oy;
-    if (ScreenW >= 800) {
-        char big[16], *dot;
-        strcpy(big, Name);
-        dot = strchr(big, '.');
-        if (dot) { memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(big, &h); }
-    }
+    int y, i, dy, vw, vh;
+    char alt[16], *dot;
+    /* the picture made for the screen: ...8 for 4:3 screens 800 wide and more, ...9 for 1280 x 720 (16:9) */
+    strcpy(alt, Name);
+    dot = strchr(alt, '.');
+    if (dot && ScreenW * 3 != ScreenH * 4) { memmove(dot + 1, dot, strlen(dot) + 1); *dot = '9'; f = PicOpen(alt, &h); }
+    if (!f && dot && ScreenW >= 800) { strcpy(alt, Name); dot = strchr(alt, '.'); memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(alt, &h); }
     if (!f) f = PicOpen(Name, &h);
     if (!f) return FALSE;
     memset(&z, 0, sizeof(z));
     z.F = f;
-    if (!(h.Flags & 2)) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
+    LogoHdr = h;
+    if (GfxFixedColours()) LogoPalette();          /* VGA: its colours are needed to choose the 16 for it */
+    else if (!(h.Flags & 2)) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
     SetClip(MkRect(0, 0, ScreenW, ScreenH));
-    FillRect(0, 0, ScreenW, ScreenH, 0);
-    ox = (ScreenW - h.W * h.Scale) / 2; oy = (ScreenH - h.H * h.Scale) / 2;
-    for (y = 0; y < h.H; y++) {
-        int k;
-        if (!LzRead(&z, row, h.W)) break;
-        if (h.Scale == 2) { for (i = 0; i < h.W; i++) wide[2 * i] = wide[2 * i + 1] = row[i]; }
-        for (k = 0; k < h.Scale; k++) BlitRow(ox, oy + y * h.Scale + k, h.W * h.Scale, h.Scale == 2 ? (BYTE FAR *)wide : (BYTE FAR *)row, FALSE);
+    /* stretched to fill the screen, every pixel from the nearest one in the picture */
+    vw = h.W * h.Scale; vh = h.H * h.Scale;
+    for (i = 0; i < ScreenW && i < 1280; i++) xmap[i] = (WORD)((long)i * vw / ScreenW / h.Scale);
+    y = -1;
+    for (dy = 0; dy < ScreenH; dy++) {
+        int sy = (int)((long)dy * vh / ScreenH / h.Scale);
+        while (y < sy) { if (!LzRead(&z, row, h.W)) { sy = -1; break; } y++; }
+        if (sy < 0) break;
+        for (i = 0; i < ScreenW && i < 1280; i++) out[i] = row[xmap[i]];
+        BlitRow(0, dy, ScreenW, (BYTE FAR *)out, FALSE);
     }
     fclose(f);
-    LogoHdr = h;
     LogoBar = h.Flags & 1;
     for (i = 0; i < 16; i++) { BarPal[i][0] = h.Pal[(240 + i) * 3]; BarPal[i][1] = h.Pal[(240 + i) * 3 + 1]; BarPal[i][2] = h.Pal[(240 + i) * 3 + 2]; }
     LogoLevel = 16; LogoStep = 0;
@@ -264,11 +269,13 @@ void SettingsLoad(void)
     char line[80];
     Set.Width = 640; Set.Scheme = 0; Set.Desktop = C_TEAL; Set.Pattern = 0; Set.DoubleClick = 8; Set.Sounds = 1; Set.ShowClock = 1;
     Set.ShowTips = 1; strcpy(Set.Display, "AUTO"); strcpy(Set.Sound, "AUTO");
+    memset(Set.EventWav, 0, sizeof(Set.EventWav));
+    Set.Logon = 1; Set.LastUser[0] = 0;
     f = fopen(IniPath(), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
         int v;
-        if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800)) Set.Width = v;
+        if (sscanf(line, "Width=%d", &v) == 1 && (v == 640 || v == 800 || v == 1024 || v == 1280)) Set.Width = v;
         else if (sscanf(line, "Scheme=%d", &v) == 1 && v >= 0 && v < 5) Set.Scheme = v;
         else if (sscanf(line, "Desktop=%d", &v) == 1 && v >= 0 && v < 254) Set.Desktop = (BYTE)v;
         else if (sscanf(line, "Pattern=%d", &v) == 1 && v >= 0 && v < 8) Set.Pattern = v;
@@ -278,6 +285,9 @@ void SettingsLoad(void)
         else if (sscanf(line, "ShowTips=%d", &v) == 1) Set.ShowTips = v != 0;
         else if (!strncmp(line, "Display=", 8)) sscanf(line + 8, "%12s", Set.Display);
         else if (!strncmp(line, "Sound=", 6)) sscanf(line + 6, "%12s", Set.Sound);
+        else if (sscanf(line, "Logon=%d", &v) == 1) Set.Logon = v != 0;
+        else if (!strncmp(line, "LastUser=", 9)) { strncpy(Set.LastUser, line + 9, 23); Set.LastUser[23] = 0; Set.LastUser[strcspn(Set.LastUser, "\r\n")] = 0; }
+        else if (sscanf(line, "Event%d=", &v) == 1 && v >= 0 && v < 10) { char *e = strchr(line, '='); sscanf(e + 1, "%12s", Set.EventWav[v]); }
     }
     fclose(f);
 }
@@ -287,8 +297,13 @@ void SettingsSave(void)
     FILE *f = fopen(IniPath(), "w");
     if (!f) return;
     fprintf(f, "[Apex97]\nWidth=%d\nScheme=%d\nDesktop=%d\nPattern=%d\nDoubleClick=%d\nSounds=%d\nShowClock=%d\nShowTips=%d\n"
-               "; drivers: AUTO (found each start), BIOS / SPEAKER (none), or a .DRV file's name\nDisplay=%s\nSound=%s\n",
+               "; drivers: a .DRV file's name, AUTO (found each start), VGA (the standard VGA driver), SPEAKER\nDisplay=%s\nSound=%s\n",
             Set.Width, Set.Scheme, Set.Desktop, Set.Pattern, Set.DoubleClick, Set.Sounds, Set.ShowClock, Set.ShowTips, Set.Display, Set.Sound);
+    {   /* the sound for each event, where it isn't Apex97's own: a .WAV in MEDIA, or - for none */
+        int k;
+        for (k = 0; k < 10; k++) if (Set.EventWav[k][0]) fprintf(f, "Event%d=%s\n", k, Set.EventWav[k]);
+        fprintf(f, "Logon=%d\nLastUser=%s\n", Set.Logon, Set.LastUser);
+    }
     fclose(f);
 }
 

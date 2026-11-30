@@ -4,7 +4,7 @@
 #include "apps.h"
 #include <ctype.h>
 
-void ShellResize(void);
+BOOL ShellResize(void);
 
 /* ------------------------------------------------------------------ the Control Panel window */
 static const struct { const char *Name; int Icon, Which; } Applets[] = {
@@ -95,21 +95,61 @@ static void DispPreview(WIN *w)
 
 static void DispRefresh(WIN *w) { InvalidateClient(w, 90, 0, 200, 150); }
 
+/* "Do you want to keep this setting?" - and if nobody answers in 15 seconds (the screen may be blank),
+   no */
+static const char *SizeNames[] = { "640 x 480", "800 x 600", "1024 x 768", "1280 x 720" };
+static const int SizeWidths[] = { 640, 800, 1024, 1280 };
+static char KeepText[80];
+static DWORD KeepStart;
+
+static void KeepTimer(WIN *w)
+{
+    long left = 15 - (long)((Ticks() - KeepStart) * 10 / 182);
+    CTRL *c = FindCtrl(w, 5);
+    static long shown;
+    if (left <= 0) { w->Result = ID_NO; WinDestroy(w); return; }
+    if (c && left != shown) {
+        shown = left;
+        sprintf(KeepText, "Do you want to keep this setting?\n\nThe old one comes back in %ld second%s.", left, left == 1 ? "" : "s");
+        CtrlInvalidate(w, c);
+    }
+}
+static void KeepCommand(WIN *w, int Id) { if (Id == ID_YES || Id == ID_NO) { w->Result = Id; WinDestroy(w); } }
+static BOOL KeepClose(WIN *w) { w->Result = ID_NO; return TRUE; }
+
+static BOOL KeepSetting(void)
+{
+    WIN *w = WinCreate("Monitor Settings", -1, 0, 0, 2 * FRAME + 300, 2 * FRAME + CAPTION + 112, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    if (!w) return FALSE;
+    WinCenter(w);
+    KeepStart = Ticks();
+    w->Timer = KeepTimer; w->Command = KeepCommand; w->Close = KeepClose;
+    AddCtrl(w, CT_ICON, 0, 14, 14, 32, 32, "")->Value = ICO_QUESTION;
+    strcpy(KeepText, "Do you want to keep this setting?\n\nThe old one comes back in 15 seconds.");
+    AddCtrl(w, CT_LABEL, 5, 58, 14, 230, 50, "")->Long = KeepText;
+    AddCtrl(w, CT_BUTTON, ID_YES, 70, 76, 76, 23, "&Yes")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_NO, 154, 76, 76, 23, "&No");
+    return RunModal(w) == ID_YES;
+}
+
 static void DispCommand(WIN *w, int Id)
 {
     switch (Id) {
     case 10: Set.Pattern = FindCtrl(w, 10)->Value; DispRefresh(w); break;
     case 11: Set.Scheme = FindCtrl(w, 11)->Value; DispRefresh(w); break;
-    case 30: case 31: break;
+    case 30: break;
     case ID_OK: case 3: {
-        int width = FindCtrl(w, 31)->Value ? 800 : 640;
+        int width = SizeWidths[FindCtrl(w, 30)->Value];
         ApplyScheme();
         if (width != Set.Width) {
             Set.Width = width;
             if (MessageBox(w, "Display Properties", "Apex97 will now change the screen size.\n\nIf the screen doesn't look right, wait 15 seconds\nand the old size comes back.", ICO_INFO, MB_OKCANCEL) == ID_OK) {
-                int old = DispOld.Width;
-                ShellResize();
-                if (MessageBox(NULL, "Monitor Settings", "Do you want to keep this setting?", ICO_QUESTION, MB_YESNO) != ID_YES) { Set.Width = old; ShellResize(); FindCtrl(w, 30)->Value = old == 640; FindCtrl(w, 31)->Value = old == 800; }
+                int old = DispOld.Width, k;
+                if (!ShellResize()) {           /* the card can't: back as it was */
+                    Set.Width = old; ShellResize();
+                    MessageBox(w, "Display Properties", "Your video card can't show that screen size.", ICO_WARN, MB_OK);
+                } else if (!KeepSetting()) { Set.Width = old; ShellResize(); }
+                for (k = 0; k < 4; k++) if (SizeWidths[k] == Set.Width) FindCtrl(w, 30)->Value = k;
             } else Set.Width = DispOld.Width;
         }
         SettingsSave();
@@ -149,12 +189,12 @@ static void OpenDisplay(void)
     AddCtrl(w, CT_LABEL, 0, 202, 166, 60, 16, "&Scheme:");
     c = AddCtrl(w, CT_COMBO, 11, 202, 182, 156, 22, ""); c->Items = SchemeNames; c->Count = 5; c->Value = Set.Scheme;
     AddCtrl(w, CT_GROUP, 0, 192, 212, 176, 50, "Screen area");
-    c = AddCtrl(w, CT_RADIO, 30, 200, 230, 82, 18, "640 x 480"); c->Value = Set.Width == 640;
-    c = AddCtrl(w, CT_RADIO, 31, 284, 230, 82, 18, "800 x 600"); c->Value = Set.Width == 800;
+    c = AddCtrl(w, CT_COMBO, 30, 202, 230, 156, 22, ""); c->Items = SizeNames; c->Count = GfxIsVga() ? 1 : 4;
+    for (i = 0; i < 4; i++) if (SizeWidths[i] == Set.Width) c->Value = i;
     AddCtrl(w, CT_BUTTON, ID_OK, 120, 344, 76, 23, "OK")->Flags |= CF_DEFAULT;
     AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 344, 76, 23, "Cancel");
     AddCtrl(w, CT_BUTTON, 3, 288, 344, 76, 23, "&Apply");
-    AddCtrl(w, CT_LABEL, 0, 12, 272, 356, 60, "Pick a background pattern and colour, a colour scheme for the windows, and the screen size. Apex97 uses 256 colours.");
+    AddCtrl(w, CT_LABEL, 0, 12, 272, 356, 60, GfxIsVga() ? "Pick a background pattern and colour and a colour scheme for the windows. The standard VGA driver shows 640 x 480 in 16 colours." : "Pick a background pattern and colour, a colour scheme for the windows, and the screen size. Apex97 uses 256 colours.");
     WinShow(w);
 }
 
@@ -290,28 +330,68 @@ static void OpenDateTime(void)
 }
 
 /* ------------------------------------------------------------------ Sounds */
-static const char *Events[] = { "Start Apex97", "Exit Apex97", "Default sound", "Critical Stop" };
+/* Sounds: each event's sound - Apex97's own, none, or a .WAV from MEDIA */
+static char WavNames[26][13];
+static const char *WavItems[26];
+static int NWav;
+static SETTINGS SndOld;
+
+static void ListWavs(void)
+{
+    struct find_t f;
+    char spec[96];
+    NWav = 0;
+    WavItems[NWav++] = "(Apex97's own)";
+    WavItems[NWav++] = "(None)";
+    sprintf(spec, "%s\\MEDIA\\*.WAV", HomeDir);
+    if (_dos_findfirst(spec, _A_NORMAL | _A_ARCH | _A_RDONLY, &f) == 0) do {
+        strcpy(WavNames[NWav], f.name);
+        WavItems[NWav] = WavNames[NWav];
+        NWav++;
+    } while (NWav < 26 && _dos_findnext(&f) == 0);
+}
+
+static int WavChoice(int Event)
+{
+    int k;
+    if (!Set.EventWav[Event][0]) return 0;
+    if (Set.EventWav[Event][0] == '-') return 1;
+    for (k = 2; k < NWav; k++) if (!stricmp(WavNames[k], Set.EventWav[Event])) return k;
+    return 0;
+}
+
 static void SoundsCommand(WIN *w, int Id)
 {
-    if (Id == 20 && FindCtrl(w, 10)->Value >= 0) { int keep = Set.Sounds; Set.Sounds = 1; SoundPlay(FindCtrl(w, 10)->Value); Set.Sounds = keep; }
+    int ev = FindCtrl(w, 10)->Value;
+    if (Id == 10 && ev >= 0) { CTRL *c = FindCtrl(w, 12); c->Value = WavChoice(ev); CtrlInvalidate(w, c); }
+    if (Id == 12 && ev >= 0) {
+        int k = FindCtrl(w, 12)->Value;
+        strcpy(Set.EventWav[ev], k == 0 ? "" : k == 1 ? "-" : WavNames[k]);
+    }
+    if (Id == 20 && ev >= 0) { int keep = Set.Sounds; Set.Sounds = 1; SoundPlay(ev); Set.Sounds = keep; }
     if (Id == 11) Set.Sounds = FindCtrl(w, 11)->Value;
     if (Id == ID_OK) { SettingsSave(); WinDestroy(w); }
-    if (Id == ID_CANCEL) { SettingsLoad(); WinDestroy(w); }
+    if (Id == ID_CANCEL) { Set = SndOld; WinDestroy(w); }
 }
+static BOOL SoundsClose(WIN *w) { Set = SndOld; (void)w; return TRUE; }
 
 static void OpenSounds(void)
 {
-    WIN *w = WinCreate("Sounds Properties", ICO_SOUND, 0, 0, 2 * FRAME + 330, 2 * FRAME + CAPTION + 230, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
+    WIN *w = WinCreate("Sounds Properties", ICO_SOUND, 0, 0, 2 * FRAME + 330, 2 * FRAME + CAPTION + 300, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     CTRL *c;
     if (!w) return;
     WinCenter(w);
-    w->Command = SoundsCommand;
+    SndOld = Set;
+    ListWavs();
+    w->Command = SoundsCommand; w->Close = SoundsClose;
     AddCtrl(w, CT_LABEL, 0, 12, 12, 200, 16, "&Events:");
-    c = AddCtrl(w, CT_LIST, 10, 12, 30, 300, 84, ""); c->Items = Events; c->Count = 4; c->Value = 0;
-    AddCtrl(w, CT_BUTTON, 20, 12, 122, 90, 23, "&Play");
-    c = AddCtrl(w, CT_CHECK, 11, 12, 156, 260, 18, "Play &sounds (on the PC speaker)"); c->Value = Set.Sounds;
-    AddCtrl(w, CT_BUTTON, ID_OK, 156, 190, 76, 23, "OK")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_CANCEL, 240, 190, 76, 23, "Cancel");
+    c = AddCtrl(w, CT_LIST, 10, 12, 30, 300, 150, ""); c->Items = SoundEvents; c->Count = SND_COUNT; c->Value = 0;
+    AddCtrl(w, CT_LABEL, 0, 12, 190, 60, 16, "S&ound:");
+    c = AddCtrl(w, CT_COMBO, 12, 12, 208, 200, 22, ""); c->Items = WavItems; c->Count = NWav; c->Value = WavChoice(0);
+    AddCtrl(w, CT_BUTTON, 20, 222, 207, 90, 23, "&Play");
+    c = AddCtrl(w, CT_CHECK, 11, 12, 236, 300, 18, "&Play sounds"); c->Value = Set.Sounds;
+    AddCtrl(w, CT_BUTTON, ID_OK, 156, 260, 76, 23, "OK")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_CANCEL, 240, 260, 76, 23, "Cancel");
     WinShow(w);
 }
 

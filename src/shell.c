@@ -124,9 +124,14 @@ static void DeskCommand(WIN *w, int Id)
 }
 
 /* ------------------------------------------------------------------ the Start menu */
+char LogOffText[40] = "&Log Off...";
+static void LogOff(void);
 enum { SM_NOTEPAD = 1000, SM_PAINT, SM_CALC, SM_MINES, SM_DOS, SM_EXPLORER, SM_CPANEL, SM_HELP, SM_RUN, SM_SHUTDOWN,
-       SM_FIND, SM_DOCS, SM_DISPLAY, SM_RECENT = 1100 };
-static MENUITEM AccItems[] = { { "Calculator", SM_CALC, ICO_CALC }, { "Notepad", SM_NOTEPAD, ICO_NOTEPAD }, { "Paint", SM_PAINT, ICO_PAINT }, { NULL } };
+       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_RECENT = 1100 };
+static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { NULL } };
+static MENU SysTools = { "System Tools", ToolItems };
+static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, { "Calculator", SM_CALC, ICO_CALC },
+    { "Media Player", SM_MPLAYER, ICO_MPLAYER }, { "Notepad", SM_NOTEPAD, ICO_NOTEPAD }, { "Paint", SM_PAINT, ICO_PAINT }, { NULL } };
 static MENU Accessories = { "Accessories", AccItems };
 static MENUITEM GameItems[] = { { "Minesweeper", SM_MINES, ICO_MINES }, { NULL } };
 static MENU Games = { "Games", GameItems };
@@ -144,7 +149,7 @@ static MENUITEM StartItems[] = {
     { "&Programs", 0, ICO_PROGRAMS, &Programs, MF_BIG }, { "&Documents", 0, ICO_DOCUMENTS, &Documents, MF_BIG },
     { "&Settings", 0, ICO_SETTINGS, &Settings, MF_BIG }, { "&Find", 0, ICO_FIND, &FindMenu, MF_BIG },
     { "&Help", SM_HELP, ICO_HELP, NULL, MF_BIG }, { "&Run...", SM_RUN, ICO_RUN, NULL, MF_BIG }, { "-", 0, -1, NULL, 0 },
-    { "Sh&ut Down...", SM_SHUTDOWN, ICO_SHUTDOWN, NULL, MF_BIG }, { NULL } };
+    { LogOffText, SM_LOGOFF, ICO_KEY, NULL, MF_BIG }, { "Sh&ut Down...", SM_SHUTDOWN, ICO_SHUTDOWN, NULL, MF_BIG }, { NULL } };
 
 static char Recent[6][80];
 static int NRecent;
@@ -295,6 +300,10 @@ static void RunDialog(void)
         if (!strcmp(up, "PAINT") || !strcmp(up, "PBRUSH") || !strcmp(up, "MSPAINT")) { OpenPaint(NULL); return; }
         if (!strcmp(up, "CALC")) { OpenCalc(); return; }
         if (!strcmp(up, "WELCOME")) { OpenWelcome(); return; }
+        if (!strcmp(up, "MPLAYER")) { OpenMediaPlayer(NULL); return; }
+        /* (to see the blue screen: a divide error, or a hang) */
+        if (!strcmp(up, "CRASHTEST")) { volatile int z = 0; volatile int q = 1 / z; (void)q; return; }
+        if (!strcmp(up, "HANGTEST")) { for (;;) ; }
         if (!strcmp(up, "SCANDISK")) { char sd[100]; sprintf(sd, "%s\\SCANDISK.EXE C:", HomeDir); RunDos(sd); return; }
         if (!strcmp(up, "MINES") || !strcmp(up, "WINMINE") || !strcmp(up, "MINESWEEPER")) { OpenMines(); return; }
         if (!strcmp(up, "CONTROL")) { OpenControlPanel(); return; }
@@ -385,10 +394,11 @@ static void WelcomePaint(WIN *w)
 
 static void WelcomeCommand(WIN *w, int Id)
 {
-    if (Id == 1) { TipAt = (TipAt + 1) % (int)(sizeof(Tips) / sizeof(Tips[0])); InvalidateClient(w, 16, 42, w->Client.w - 140, 150); }
-    if (Id == 2) OpenHelp();
-    if (Id == 3) WinClose(w);
-    if (Id == 4) { Set.ShowTips = !FindCtrl(w, 4)->Value; SettingsSave(); }
+    /* (its own numbers start at 101: 1 and 2 are OK and Cancel, which Enter and Esc press) */
+    if (Id == 101) { TipAt = (TipAt + 1) % (int)(sizeof(Tips) / sizeof(Tips[0])); InvalidateClient(w, 16, 42, w->Client.w - 140, 150); }
+    if (Id == 102) OpenHelp();
+    if (Id == 103 || Id == ID_CANCEL) WinClose(w);
+    if (Id == 104) { Set.ShowTips = !FindCtrl(w, 104)->Value; SettingsSave(); }
 }
 
 static void OpenWelcome(void)
@@ -398,10 +408,10 @@ static void OpenWelcome(void)
     WinCenter(w);
     w->Paint = WelcomePaint;
     w->Command = WelcomeCommand;
-    AddCtrl(w, CT_BUTTON, 3, 350, 42, 96, 23, "Close")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, 1, 350, 72, 96, 23, "&Next Tip");
-    AddCtrl(w, CT_BUTTON, 2, 350, 102, 96, 23, "Apex97 &Help");
-    AddCtrl(w, CT_CHECK, 4, 16, 204, 300, 18, "&Don't show this on startup")->Value = !Set.ShowTips;
+    AddCtrl(w, CT_BUTTON, 103, 350, 42, 96, 23, "Close")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, 101, 350, 72, 96, 23, "&Next Tip");
+    AddCtrl(w, CT_BUTTON, 102, 350, 102, 96, 23, "Apex97 &Help");
+    AddCtrl(w, CT_CHECK, 104, 16, 204, 300, 18, "&Don't show this on startup")->Value = !Set.ShowTips;
     TipAt = (int)(Ticks() % (sizeof(Tips) / sizeof(Tips[0])));
     WinShow(w);
 }
@@ -414,7 +424,7 @@ void RunDos(const char *Command)
     char *comspec = getenv("COMSPEC");
     CloseMenus();
     SettingsSave();
-    SoundDone(); GfxText();
+    SoundDone(); CrashDone(); GfxText();
     if (!Command) {
         printf("\nType EXIT and press ENTER to return to Apex97.\n\n");
         spawnl(P_WAIT, comspec ? comspec : "C:\\COMMAND.COM", comspec ? comspec : "C:\\COMMAND.COM", NULL);
@@ -434,6 +444,8 @@ static void Resume(void)
     ApplyScheme();
     MouseInit();
     SoundInit();
+    CrashInit();
+    SoundPlay(SND_NOTIFY);              /* back from DOS */
     WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     Invalidate(MkRect(0, 0, ScreenW, ScreenH));
 }
@@ -446,6 +458,7 @@ void OfficeRun(const char *Exe, const char *Arg)
     CursorHide();
     sprintf(width, "%d", ScreenW);
     SoundDone();
+    CrashDone();
     if (spawnl(P_WAIT, Exe, Exe, "/APEX97", width, Arg ? Arg : "", NULL) < 0)
         MessageBox(NULL, "Apex97", "There isn't enough memory to start Apex Office 97.\n\nClose some windows and try again.", ICO_ERROR, MB_OK);
     GfxPalette();
@@ -454,10 +467,11 @@ void OfficeRun(const char *Exe, const char *Arg)
 }
 
 /* the screen size changes (Display): the desktop and taskbar follow */
-void ShellResize(void)
+BOOL ShellResize(void)
 {
     int i;
-    if (!GfxInit(Set.Width)) { Set.Width = 640; GfxInit(640); }
+    BOOL ok = TRUE;
+    if (!GfxInit(Set.Width)) { ok = FALSE; Set.Width = 640; GfxInit(640); }
     MouseInit();
     WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
     DesktopWin->R = MkRect(0, 0, ScreenW, ScreenH); WinLayout(DesktopWin);
@@ -469,6 +483,7 @@ void ShellResize(void)
         else if (w->R.x + 40 > ScreenW || w->R.y + 20 > WorkArea.h) { w->R.x = 20; w->R.y = 20; WinLayout(w); }
     }
     Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    return ok;
 }
 
 /* ------------------------------------------------------------------ shutting down */
@@ -491,15 +506,42 @@ static void Reboot(void)
 
 static void Wait(int t) { DWORD s = Ticks(); while (Ticks() - s < (DWORD)t) ; }
 
-static void ShutDown(int How)
+/* every program is asked to close (Notepad asks about unsaved changes); FALSE if one says no */
+static BOOL CloseAll(void)
 {
     int i;
-    /* every program is asked to close first (Notepad asks about unsaved changes) */
     for (i = NWins - 1; i >= 0; i--) {
         WIN *w = Wins[i];
         if (w->Flags & (WS_DESKTOP | WS_TOPMOST | WS_POPUP)) continue;
-        if (w->Close && !w->Close(w)) return;
+        if (w->Close && !w->Close(w)) return FALSE;
     }
+    for (i = NWins - 1; i >= 0; i--) {
+        WIN *w = Wins[i];
+        if (!(w->Flags & (WS_DESKTOP | WS_TOPMOST | WS_POPUP))) WinDestroy(w);
+    }
+    return TRUE;
+}
+
+/* Log Off: everything closed, then the log-on box again */
+static void LogOff(void)
+{
+    char m[100];
+    sprintf(m, "Are you sure you want to log off%s%s?", UserName[0] ? ", " : "", UserName);
+    if (MessageBox(NULL, "Log Off Apex97", m, ICO_QUESTION, MB_YESNO) != ID_YES) return;
+    if (!CloseAll()) return;
+    SettingsSave();
+    SoundPlay(SND_EXIT);
+    Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    Flush();
+    LogOn(FALSE);
+    SoundPlay(SND_START);
+}
+
+static void ShutDown(int How)
+{
+    if (How == 3) { if (CloseAll()) { SettingsSave(); Flush(); LogOn(FALSE); SoundPlay(SND_START); } return; }
+    if (!CloseAll()) return;
+    CrashDone();                        /* (the last screen waits for ever, on purpose) */
     SettingsSave();
     CursorHide();
     SoundPlayWait(SND_EXIT);
@@ -516,7 +558,7 @@ static void ShutDown(int How)
 static void ShutCommand(WIN *w, int Id)
 {
     if (Id == ID_YES) {
-        int how = FindCtrl(w, 11)->Value ? 1 : FindCtrl(w, 12)->Value ? 2 : 0;
+        int how = FindCtrl(w, 11)->Value ? 1 : FindCtrl(w, 12)->Value ? 2 : FindCtrl(w, 14)->Value ? 3 : 0;
         WinDestroy(w);
         Flush();
         ShutDown(how);
@@ -528,7 +570,7 @@ static void ShutCommand(WIN *w, int Id)
 
 void ShutDownDialog(void)
 {
-    WIN *w = WinCreate("Shut Down Apex97", -1, 0, 0, 400, 196, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
+    WIN *w = WinCreate("Shut Down Apex97", -1, 0, 0, 420, 220, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG | WS_NOTASK);
     CTRL *c;
     if (!w) return;
     WinCenter(w);
@@ -538,9 +580,10 @@ void ShutDownDialog(void)
     c = AddCtrl(w, CT_RADIO, 10, 72, 38, 300, 18, "&Shut down the computer?"); c->Value = 1;
     AddCtrl(w, CT_RADIO, 11, 72, 58, 300, 18, "&Restart the computer?");
     AddCtrl(w, CT_RADIO, 12, 72, 78, 300, 18, "Restart in &APEX-DOS mode?");
-    AddCtrl(w, CT_BUTTON, ID_YES, 108, 120, 76, 23, "&Yes")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_NO, 192, 120, 76, 23, "&No");
-    AddCtrl(w, CT_BUTTON, 13, 276, 120, 76, 23, "&Help");
+    AddCtrl(w, CT_RADIO, 14, 72, 98, 330, 18, "&Close all programs and log on as a different user?");
+    AddCtrl(w, CT_BUTTON, ID_YES, 118, 144, 76, 23, "&Yes")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_NO, 202, 144, 76, 23, "&No");
+    AddCtrl(w, CT_BUTTON, 13, 286, 144, 76, 23, "&Help");
     w->Focus = 2;
     RunModal(w);
 }
@@ -564,6 +607,9 @@ static void TaskCommand(WIN *w, int Id)
     case SM_FIND: OpenFind(); break;
     case SM_DOCS: _mkdir(MyDocs); OpenExplorer(MyDocs); break;
     case SM_SHUTDOWN: ShutDownDialog(); break;
+    case SM_MPLAYER: OpenMediaPlayer(NULL); break;
+    case SM_SCANDISK: { char sd[100]; sprintf(sd, "%s\\SCANDISK.EXE C:", HomeDir); RunDos(sd); break; }
+    case SM_LOGOFF: LogOff(); break;
     default: if (Id >= SM_RECENT && Id < SM_RECENT + 6) OpenFile(Recent[Id - SM_RECENT]);
     }
 }
@@ -608,7 +654,7 @@ int main(int argc, char **argv)
         /* the desktop is drawn behind the logo (its colours held back), then shown all at once */
         PalHold = TRUE;
         GfxPalette();
-        for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
+        if (!GfxFixedColours()) for (i = 0; i < 256; i++) SetPaletteEntry((BYTE)i, 0, 0, 0);
         ApplyScheme();
         WorkArea = MkRect(0, 0, ScreenW, ScreenH - TASKH);
         DesktopWin = WinCreate("Desktop", -1, 0, 0, ScreenW, ScreenH, WS_DESKTOP | WS_NOTASK);
@@ -629,6 +675,9 @@ int main(int argc, char **argv)
         if (!mouse)
             MessageBox(NULL, "Apex97", "Apex97 can't find a mouse.\n\nAdd CTMOUSE to AUTOEXEC.BAT (APEX-DOS Setup can do this),\nthen restart. Until then: Ctrl+Esc opens the Start menu,\nTab and the arrow keys move around.", ICO_WARN, MB_OK);
     }
+    CrashInit();                        /* from here on, a crash or a hang gets the blue screen */
+    atexit(CrashDone);
+    if (Set.Logon) LogOn(TRUE);         /* "Welcome to Apex97": a name and password */
     if (Set.ShowTips) OpenWelcome();
     RunLoop(&Quit);
     SoundDone();

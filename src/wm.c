@@ -644,6 +644,7 @@ void DrawCtrl(WIN *w, CTRL *c)
         break; }
     case CT_SLIDER: {
         int range = MAX(c->Max - c->Min, 1), x = r.x + 6 + (int)((long)(r.w - 12) * (c->Value - c->Min) / range);
+        FillRect(r.x, r.y, r.w, r.h, Sc.Face);         /* (the thumb's old place) */
         Bevel(r.x + 4, r.y + r.h / 2 - 2, r.w - 8, 4, TRUE);
         FillRect(x - 5, r.y + 2, 11, r.h - 4, Sc.Face);
         Bevel(x - 5, r.y + 2, 11, r.h - 4, FALSE);
@@ -1262,7 +1263,7 @@ static void MouseEvent(void)
         return;
     }
     if (Blocked(w)) {
-        if (pressed) { WIN *m = Modal[NModal - 1]; WinActivate(m); SoundPlay(SND_DING); }
+        if (pressed) { WIN *m = Modal[NModal - 1]; WinActivate(m); SoundPlay(SND_DEFAULT); }
         return;
     }
     if (pressed & 1) {
@@ -1339,6 +1340,7 @@ static void Step(void)
 {
     int k;
     DWORD t;
+    CrashAlive();
     MouseRead();
     MouseEvent();
     while ((k = KeyRead()) != 0) KeyEvent(k);
@@ -1427,7 +1429,8 @@ int MessageBox(WIN *Owner, const char *Title, const char *Text, int Icon, int Bu
         CTRL *c = AddCtrl(w, CT_BUTTON, ids[Buttons][i], bx + i * 82, w->Client.h - 34, 76, 23, names[Buttons][i]);
         if (i == 0) { c->Flags |= CF_DEFAULT; w->Focus = w->NCtrl - 1; }
     }
-    if (Icon == ICO_ERROR) SoundPlay(SND_ERROR); else SoundPlay(SND_DING);
+    SoundPlay(Icon == ICO_ERROR ? SND_CRITICAL : Icon == ICO_WARN ? SND_EXCLAMATION : Icon == ICO_INFO ? SND_ASTERISK :
+              Icon == ICO_QUESTION ? SND_QUESTION : SND_DEFAULT);
     return RunModal(w);
 }
 
