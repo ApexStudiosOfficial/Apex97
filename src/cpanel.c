@@ -186,11 +186,23 @@ static void DispCommand(WIN *w, int Id)
 
 static void DispPaintAll(WIN *w) { DispPreview(w); }
 
-static BOOL DispClose(WIN *w) { Set = DispOld; ApplyScheme(); WallReload(); Invalidate(MkRect(0, 0, ScreenW, ScreenH)); (void)w; return TRUE; }
+/* the close box: if anything was changed, apply it or not (Yes, No), or stay (Cancel) */
+static BOOL DispClose(WIN *w)
+{
+    int k = FindCtrl(w, 30)->Value, depth = Depths[FindCtrl(w, 31)->Value];
+    BOOL changed = memcmp(&Set, &DispOld, sizeof(Set)) != 0 || SizeWidths[k] != Set.Width || SizeHeights[k] != Set.Height || depth != Set.Depth;
+    if (changed) {
+        int r = MessageBox(w, "Display Properties", "Do you want to apply the changes you made?", ICO_QUESTION, MB_YESNOCANCEL);
+        if (r == ID_CANCEL) return FALSE;
+        if (r == ID_YES) { DispCommand(w, 3); return TRUE; }      /* (as Apply: saved, the screen redrawn) */
+    }
+    Set = DispOld; ApplyScheme(); WallReload(); Invalidate(MkRect(0, 0, ScreenW, ScreenH));
+    return TRUE;
+}
 
 static void OpenDisplay(void)
 {
-    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 434, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
+    WIN *w = WinCreate("Display Properties", ICO_DISPLAY, 0, 0, 2 * FRAME + 380, 2 * FRAME + CAPTION + 404, WS_CAPTION | WS_CLOSEBOX | WS_DIALOG);
     CTRL *c;
     int i;
     if (!w) return;
@@ -220,10 +232,10 @@ static void OpenDisplay(void)
     AddCtrl(w, CT_LABEL, 0, 202, 284, 120, 16, "Screen a&rea:");
     c = AddCtrl(w, CT_COMBO, 30, 202, 302, 156, 22, ""); c->Items = SizeNames; c->Count = GfxIsVga() ? 1 : NSIZES; c->Value = SizeIndex();
     AddCtrl(w, CT_BUTTON, 42, 12, 342, 110, 23, "Screen Sa&ver...");
-    AddCtrl(w, CT_BUTTON, ID_OK, 120, 404, 76, 23, "OK")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 404, 76, 23, "Cancel");
-    AddCtrl(w, CT_BUTTON, 3, 288, 404, 76, 23, "&Apply");
-    AddCtrl(w, CT_LABEL, 0, 12, 370, 356, 30, GfxIsVga() ? "The standard VGA driver shows 640 x 480, in 16 colours or black and white." : "Pick a background, a colour scheme for the windows, the colours and the screen size.");
+    AddCtrl(w, CT_BUTTON, ID_OK, 120, 374, 76, 23, "OK")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, ID_CANCEL, 204, 374, 76, 23, "Cancel");
+    AddCtrl(w, CT_BUTTON, 3, 288, 374, 76, 23, "&Apply");
+    AddCtrl(w, CT_LABEL, 0, 132, 340, 236, 30, GfxIsVga() ? "Standard VGA: 640 x 480, in 16 colours or black and white." : "Choose a background, a window scheme, the colours and the screen size.");
     WinShow(w);
 }
 

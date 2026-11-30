@@ -419,9 +419,9 @@ void Flush(void)
 /* ------------------------------------------------------------------ controls */
 CTRL *AddCtrl(WIN *w, int Type, int Id, int x, int y, int ww, int hh, const char *Text)
 {
+    static CTRL spare;          /* (one too many: somewhere harmless to put it, not a NULL to write through) */
     CTRL *c;
-    if (w->NCtrl >= MAXCTRL) return NULL;
-    c = &w->Ctrl[w->NCtrl++];
+    c = w->NCtrl < MAXCTRL ? &w->Ctrl[w->NCtrl++] : &spare;
     memset(c, 0, sizeof(*c));
     c->Type = Type; c->Id = Id; c->R = MkRect(x, y, ww, hh);
     strncpy(c->Text, Text ? Text : "", sizeof(c->Text) - 1);

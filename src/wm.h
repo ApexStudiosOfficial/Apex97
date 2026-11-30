@@ -10,7 +10,7 @@
 #define MENUH   19
 #define TASKH   28              /* the taskbar */
 #define MAXWIN  32
-#define MAXCTRL 28
+#define MAXCTRL 40
 
 typedef struct WIN WIN;
 
