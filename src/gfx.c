@@ -1212,6 +1212,7 @@ void DrawUnderline(const FONT *f, int x, int y, const char *s, BYTE c)
 
 /* ------------------------------------------------------------------ the mouse cursor */
 int MouseX, MouseY, MouseButtons;
+int MousePresses;                       /* left-button presses since the last look (a quick tap can fall between looks) */
 static int CursorDepth = 1, CursorX, CursorY, CursorShape;
 static BYTE Under[20 * 16];
 static BOOL HaveMouse;
@@ -1420,6 +1421,7 @@ BOOL MouseInit(void)
     r.x.ax = 7; r.x.cx = 0; r.x.dx = ScreenW - 1; int86(0x33, &r, &r);
     r.x.ax = 8; r.x.cx = 0; r.x.dx = ScreenH - 1; int86(0x33, &r, &r);
     r.x.ax = 0x0B; int86(0x33, &r, &r);         /* forget any movement so far */
+    r.x.ax = 5; r.x.bx = 0; int86(0x33, &r, &r);    /* and any clicks */
     MouseX = ScreenW / 2; MouseY = ScreenH / 2;
     if (GfxKept && Handed.X < (WORD)ScreenW && Handed.Y < (WORD)ScreenH) { MouseX = Handed.X; MouseY = Handed.Y; Handed.X = 0xFFFF; }    /* (where it was) */
     MouseFracX = MouseFracY = 0;
@@ -1445,9 +1447,10 @@ void MouseRead(void)
     if (y < 0) y = 0;
     if (x >= ScreenW) x = ScreenW - 1;
     if (y >= ScreenH) y = ScreenH - 1;
-    r.x.ax = 3;
+    r.x.ax = 5; r.x.bx = 0;             /* the buttons, and the left one's presses since the last look, at once */
     int86(0x33, &r, &r);
-    MouseButtons = r.x.bx & 3;
+    MousePresses = MIN(r.x.bx, 2);
+    MouseButtons = r.x.ax & 3;
     if (x != MouseX || y != MouseY) {
         if (CursorDepth == 0) { CursorErase(); MouseX = x; MouseY = y; CursorDraw(); }
         else { MouseX = x; MouseY = y; }

@@ -16,10 +16,13 @@ volatile BOOL CtrlAltDel;              /* pressed (and kept from the BIOS, which
 static BOOL Hooked;
 static volatile DWORD AliveAt;          /* the BIOS tick count when the event loop last came round */
 static volatile int Crashing;
+static char CrashTrace[60];
 #define BIOS_TICKS (*(volatile DWORD __far *)MK_FP(0x40, 0x6C))
 #define HANG_TICKS (18 * 20)
 
 void CrashAlive(void) { AliveAt = BIOS_TICKS; }
+const char *CrashWhat;                  /* what the window manager was doing (the blue screen says) */
+const char FAR *CrashWin;               /* and for which window (its title) */
 
 static void Reboot(void)
 {
@@ -54,6 +57,13 @@ void BlueScreen(const char *What, const char *Detail)
     Put(36, 6, " Apex97 ", 0x71);
     Put(6, 9, What, 0x1F);
     if (Detail) Put(6, 10, Detail, 0x1F);
+    if (CrashTrace[0]) { sprintf(line, "Calls:%s", CrashTrace); Put(6, 22, line, 0x17); }
+    if (CrashWhat) {
+        char t[40];
+        _fstrncpy(t, CrashWin ? CrashWin : "", 39); t[39] = 0;
+        sprintf(line, "While: %s%s%s", CrashWhat, t[0] ? " - " : "", t);
+        Put(6, 23, line, 0x17);
+    }
     Put(6, 12, "Apex97 can't go on, and any work you hadn't saved has been lost.", 0x1F);
     Put(6, 14, "*  Press any key to restart your computer.", 0x1F);
     Put(6, 16, "*  Or wait: your computer restarts by itself in 15 seconds.", 0x1F);
@@ -71,17 +81,38 @@ void BlueScreen(const char *What, const char *Detail)
     Reboot();
 }
 
+/* (for the report: where, as the program's own addresses - the load segment taken off - and the calls
+   it was in, from the stack frames; and what it was doing, for which window) */
+static void Where(char *d, union INTPACK *r)
+{
+    WORD base = _psp + 0x10, bp = r->w.bp;
+    int i;
+    char t[40];
+    sprintf(d, "%04X:%04X (%04X)", r->w.cs, r->w.ip, r->w.cs - base);
+    CrashTrace[0] = 0;
+    for (i = 0; i < 4 && bp && bp < 0xFFF8; i++) {
+        WORD FAR *f = (WORD FAR *)MK_FP(FP_SEG((void FAR *)&i), bp & ~1);     /* (the stack it ran on: this one) */
+        if (bp & 1) sprintf(t, " %04X:%04X", f[2] - base, f[1]);      /* (a far frame: BP was made odd) */
+        else sprintf(t, " near:%04X", f[1]);
+        strcat(CrashTrace, t);
+        if (f[0] <= bp) break;
+        bp = f[0];
+    }
+}
+
 static void __interrupt __far DivideError(union INTPACK r)
 {
-    char d[80];
-    sprintf(d, "A fatal exception 00 (divide error) at %04X:%04X in APEX97.EXE.", r.w.cs, r.w.ip);
+    char d[100], w[40];
+    Where(w, &r);
+    sprintf(d, "A fatal exception 00 (divide error) at %s in APEX97.", w);
     BlueScreen("An error has occurred in Apex97.", d);
 }
 
 static void __interrupt __far BadOpcode(union INTPACK r)
 {
-    char d[80];
-    sprintf(d, "A fatal exception 06 (invalid instruction) at %04X:%04X in APEX97.EXE.", r.w.cs, r.w.ip);
+    char d[100], w[40];
+    Where(w, &r);
+    sprintf(d, "A fatal exception 06 (invalid instruction) at %s in APEX97.", w);
     BlueScreen("An error has occurred in Apex97.", d);
 }
 

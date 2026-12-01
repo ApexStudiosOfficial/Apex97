@@ -120,7 +120,7 @@ int DrawTextWrap(const FONT *f, RECT r, const char *s, BYTE c, BOOL Draw);      
 void DrawUnderline(const FONT *f, int x, int y, const char *s, BYTE c);  /* "&File": the F underlined */
 
 /* ------------------------------------------------------------------ the mouse and keyboard */
-extern int MouseX, MouseY, MouseButtons;
+extern int MouseX, MouseY, MouseButtons, MousePresses;
 BOOL MouseInit(void);
 void MouseRead(void);
 BOOL MousePresent(void);
@@ -270,6 +270,8 @@ void DisplayAttach(WORD Gran, WORD WinOff, WORD WinSeg);   /* gfx.c, after each 
 void CrashInit(void);           /* the blue screen for exceptions and hangs, from now on */
 void CrashDone(void);
 void CrashAlive(void);          /* the event loop's still going (wm.c calls it) */
+extern const char *CrashWhat;       /* what the window manager was doing, and for which window: for the blue screen */
+extern const char FAR *CrashWin;
 extern volatile BOOL CtrlAltDel;    /* Ctrl+Alt+Del was pressed (the event loop hands it to the shell as K_CTRLALTDEL) */
 void BlueScreen(const char *What, const char *Detail);     /* doesn't come back: the computer restarts */
 

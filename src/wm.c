@@ -137,6 +137,18 @@ void WinActivate(WIN *w)
     }
 }
 
+/* (the mouse's state: here, as a closed window has to be let go of) */
+enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE };
+static int DragMode, DragEdges, DragDX, DragDY;
+static RECT DragRect;
+static WIN *DragWin, *Capture;
+static int OldButtons;
+static DWORD LastClick;
+static int LastX, LastY;
+static WIN *LastClickWin;
+static int PressedButton = -1;   /* the caption button held down: 0 close, 1 min, 2 max */
+static WIN *PressedWin;
+
 void WinDestroy(WIN *w)
 {
     int i;
@@ -147,6 +159,11 @@ void WinDestroy(WIN *w)
     if (NModal && Modal[NModal - 1] == w) ModalResult = w->Result;
     InvalidateWin(w);
     Remove(w);
+    if (Capture == w) Capture = NULL;
+    if (PressedWin == w) PressedWin = NULL;
+    if (LastClickWin == w) LastClickWin = NULL;
+    if (DragWin == w) DragMode = DRAG_NONE, DragWin = NULL;
+    CrashWhat = "closing"; CrashWin = w->Title;
     if (w->Destroy) w->Destroy(w);
     for (i = 0; i < w->NCtrl; i++) {
         if (w->Ctrl[i].Type == CT_EDIT && w->Ctrl[i].Buf) free(w->Ctrl[i].Buf);
@@ -164,6 +181,7 @@ void WinDestroy(WIN *w)
 
 void WinClose(WIN *w)
 {
+    CrashWhat = "closing"; CrashWin = w->Title;
     if (w->Close && !w->Close(w)) return;
     WinDestroy(w);
 }
@@ -275,8 +293,6 @@ static void CaptionButton(int x, int y, int Kind, BOOL Pressed, BOOL Grey)
     }
 }
 
-static int PressedButton = -1;   /* the caption button held down: 0 close, 1 min, 2 max */
-static WIN *PressedWin;
 
 static RECT ButtonRect(WIN *w, int Kind)
 {
@@ -358,6 +374,7 @@ static void PaintWindowPart(WIN *w, RECT part)
     DrawFrame(w);
     if (!RectAnd(&c, &w->Client, &part)) return;
     SetClip(c);
+    CrashWhat = "drawing"; CrashWin = w->Title;
     if (w->Paint) w->Paint(w);
     else FillRect(w->Client.x, w->Client.y, w->Client.w, w->Client.h, Sc.Face);
     for (i = 0; i < w->NCtrl; i++) {
@@ -756,7 +773,7 @@ void DrawCtrl(WIN *w, CTRL *c)
     }
 }
 
-static void Notify(WIN *w, int Id) { if (w->Command) w->Command(w, Id); }
+static void Notify(WIN *w, int Id) { CrashWhat = "a command"; CrashWin = w->Title; if (w->Command) w->Command(w, Id); }
 
 static void SetFocus(WIN *w, int i)
 {
@@ -1192,7 +1209,7 @@ static void PopupChoose(WIN *p, int k)
         CloseMenus();
         if (id >= 30000 && id < 30100 && owner) { if (cw == owner) ComboPick(owner, combo, id); return; }
     }
-    if (owner && owner->Command) owner->Command(owner, id);
+    if (owner && owner->Command) { CrashWhat = "a menu command"; CrashWin = owner->Title; owner->Command(owner, id); }
 }
 
 /* a window's menu bar: open menu i under its title */
@@ -1250,14 +1267,6 @@ static void MenuKey(int k)
 }
 
 /* ------------------------------------------------------------------ the mouse */
-enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE };
-static int DragMode, DragEdges, DragDX, DragDY;
-static RECT DragRect;
-static WIN *DragWin, *Capture;
-static int OldButtons;
-static DWORD LastClick;
-static int LastX, LastY;
-static WIN *LastClickWin;
 
 static WIN *WinAt(int x, int y)
 {
@@ -1365,8 +1374,11 @@ static void MouseEvent(void)
     /* a window that holds the mouse (a button or drawing in Paint) */
     if (Capture) {
         if (!Exists(Capture)) { Capture = NULL; return; }
-        if (!CtrlMouse(Capture, released & 1 ? M_UP : M_MOVE, x - Capture->Client.x, y - Capture->Client.y) && Capture->Mouse)
+        /* (a control's click may close the window: it's looked for again before its own handler's called) */
+        if (!CtrlMouse(Capture, released & 1 ? M_UP : M_MOVE, x - Capture->Client.x, y - Capture->Client.y) && Exists(Capture) && Capture->Mouse) {
+            CrashWhat = "the mouse"; CrashWin = Capture->Title;
             Capture->Mouse(Capture, released & 1 ? M_UP : M_DRAG, x - Capture->Client.x, y - Capture->Client.y);
+        }
         if (released & 1) Capture = NULL;
         return;
     }
@@ -1435,12 +1447,14 @@ static void MouseEvent(void)
         if (RectHit(&w->Client, x, y)) {
             int cx = x - w->Client.x, cy = y - w->Client.y;
             if (CtrlMouse(w, dbl ? M_DBL : M_DOWN, cx, cy)) { Capture = w; return; }
-            if (w->Mouse) { w->Mouse(w, dbl ? M_DBL : M_DOWN, cx, cy); Capture = w; }
+            CrashWhat = dbl ? "a double-click" : "a click"; CrashWin = w->Title;
+            if (w->Mouse) { w->Mouse(w, dbl ? M_DBL : M_DOWN, cx, cy); if (WinExists(w)) Capture = w; }
         }
         return;
     }
     if ((pressed & 2) && RectHit(&w->Client, x, y)) {
         if (!(w->Flags & (WS_POPUP | WS_DESKTOP | WS_TOPMOST)) && w != Active) WinActivate(w);
+        CrashWhat = "a right-click"; CrashWin = w->Title;
         if (w->Mouse) w->Mouse(w, M_RDOWN, x - w->Client.x, y - w->Client.y);
     }
 }
@@ -1465,6 +1479,7 @@ static void KeyEvent(int k)
         }
     }
     if (w->Menu && k == 0x4400) { OpenBarMenu(w, 0); if (OpenMenu) OpenMenu->Hot = 0; return; }       /* F10 */
+    CrashWhat = "a key"; CrashWin = w->Title;
     if (w->Key && w->Key(w, k)) return;
     if (CtrlKey(w, k)) return;
     if (k == K_ESC && (w->Flags & WS_DIALOG)) { WinClose(w); return; }
@@ -1486,6 +1501,17 @@ static void Step(void)
     MouseRead();
     t = Ticks();
     if (MouseX != mx || MouseY != my || MouseButtons != mb || !InputTick) { mx = MouseX; my = MouseY; mb = MouseButtons; InputTick = t; }
+    if (MousePresses > 0) {
+        /* clicks the looks missed - a tap that went down and up between two (a touch screen's, or a slow
+           machine's while it draws): given as they came, so a double-click is one */
+        int real = MouseButtons, extra = MousePresses - ((real & 1) && !(OldButtons & 1) ? 1 : 0);
+        while (extra-- > 0) {
+            if (OldButtons & 1) { MouseButtons = real & ~1; MouseEvent(); }
+            MouseButtons = real | 1; MouseEvent();
+            MouseButtons = real & ~1; MouseEvent();
+        }
+        MouseButtons = real;
+    }
     MouseEvent();
     while ((k = KeyRead()) != 0) { InputTick = t; KeyEvent(k); }
     if (CtrlAltDel) { CtrlAltDel = FALSE; InputTick = t; if (ShellHook) ShellHook(K_CTRLALTDEL); }
@@ -1495,7 +1521,7 @@ static void Step(void)
         int i;
         static int blink;
         LastTick = t;
-        for (i = 0; i < NWins; i++) if (Wins[i]->Timer && Shown(Wins[i])) Wins[i]->Timer(Wins[i]);
+        for (i = 0; i < NWins; i++) if (Wins[i]->Timer && Shown(Wins[i])) { CrashWhat = "a timer"; CrashWin = Wins[i]->Title; Wins[i]->Timer(Wins[i]); }
         if (++blink >= 9) {      /* the caret blinks */
             WIN *w = NModal ? Modal[NModal - 1] : Active;
             blink = 0;
@@ -1503,7 +1529,7 @@ static void Step(void)
             if (w && w->Focus >= 0 && w->Focus < w->NCtrl && w->Ctrl[w->Focus].Type == CT_EDIT) CtrlInvalidate(w, &w->Ctrl[w->Focus]);
         }
         SoundTick();
-        if (IdleHook) IdleHook();
+        if (IdleHook) { CrashWhat = "waiting"; CrashWin = NULL; IdleHook(); }
     }
     Flush();
 }

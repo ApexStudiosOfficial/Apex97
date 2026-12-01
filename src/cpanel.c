@@ -65,7 +65,10 @@ BOOL CpKey(WIN *w, int k)
 
 void OpenControlPanel(void)
 {
-    WIN *w = WinCreate("Control Panel", ICO_CPANEL, 80, 50, 440, 300, WS_NORMAL);
+    WIN *w;
+    int j;
+    for (j = 0; j < NWins; j++) if (!strcmp(Wins[j]->Title, "Control Panel")) { WinRestore(Wins[j]); WinActivate(Wins[j]); return; }
+    w = WinCreate("Control Panel", ICO_CPANEL, 80, 50, 440, 300, WS_NORMAL);
     if (!w) return;
     NAPPLET = ThemesInstalled() ? 10 : 9;
     w->Tag = -1;
@@ -295,8 +298,20 @@ int CpuType(void)
     return is486 ? 486 : 386;
 }
 
+/* (an applet that's open already comes to the front: a second copy would share the first's settings) */
+static const struct { int Which; const char *Title; } AppletWins[] = {
+    { CPL_DISPLAY, "Display Properties" }, { CPL_COLORS, "Display Properties" }, { CPL_MOUSE, "Mouse Properties" },
+    { CPL_DATETIME, "Date/Time Properties" }, { CPL_SOUNDS, "Sounds Properties" }, { CPL_SYSTEM, "System Properties" },
+    { CPL_THEMES, "Desktop Themes" }, { CPL_ADDREMOVE, "Add/Remove Programs Properties" },
+    { CPL_MULTIMEDIA, "Multimedia Properties" }, { CPL_TASKBAR, "Taskbar Properties" }
+};
 void OpenApplet(int Which)
 {
+    int i, j;
+    for (i = 0; i < (int)(sizeof(AppletWins) / sizeof(AppletWins[0])); i++)
+        if (AppletWins[i].Which == Which)
+            for (j = 0; j < NWins; j++)
+                if (!strcmp(Wins[j]->Title, AppletWins[i].Title)) { WinRestore(Wins[j]); WinActivate(Wins[j]); return; }
     switch (Which) {
     case CPL_DISPLAY: OpenDisplay(); break;
     case CPL_MOUSE: OpenMouse(); break;
