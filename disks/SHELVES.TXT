@@ -1,4 +1,4 @@
-Apex Shelves 1.0
+Apex Shelves 4.0
 ================
 
 A reference shelf for Apex97 - five books in one:

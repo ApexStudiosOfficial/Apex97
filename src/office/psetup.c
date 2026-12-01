@@ -327,7 +327,7 @@ static BOOL Install(void)
     if ((f = fopen(p, "w")) != NULL) {
         fprintf(f, "; Apex Plus! 97\n[Plus]\nProductID=%s\nThemes=", ProductId);
         for (i = 0; i < NTHEME; i++) if (Want[i]) fprintf(f, "%s%s", i ? "," : "", ThemeNames[i]);
-        fprintf(f, "\nVersion=1.0\n");
+        fprintf(f, "\nVersion=4.0\n");
         fclose(f);
     }
     sprintf(p, "%s\\UNINST", Dest); mkdir(p);          /* (what Add/Remove Programs takes away again) */

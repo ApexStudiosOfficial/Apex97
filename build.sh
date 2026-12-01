@@ -7,7 +7,7 @@
 set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-VERSION=1.0
+VERSION=4.0
 [ "$1" = clean ] && { rm -rf build; exit 0; }
 TOOLS="${TOOLS:-$ROOT/toolchain}"
 export WATCOM="$TOOLS/ow" PATH="$TOOLS/ow/binl64:$TOOLS/upx:$PATH" INCLUDE="$TOOLS/ow/h"

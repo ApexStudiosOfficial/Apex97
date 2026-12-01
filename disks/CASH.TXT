@@ -1,4 +1,4 @@
-Apex Cash 1.0
+Apex Cash 4.0
 =============
 
 Apex Cash keeps track of your money in Apex97: your checking and savings

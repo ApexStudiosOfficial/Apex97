@@ -13,7 +13,7 @@
 #include "office/tbglyph.h"
 #include <ctype.h>
 
-#define OFFICE_VERSION "1.0"
+#define OFFICE_VERSION "4.0"
 extern char OfficeDir[80];
 extern char MyDocs[];                   /* C:\MYDOCS */              /* where OFFICE97.EXE is (C:\APEXOFF) */
 extern char UserName[24];

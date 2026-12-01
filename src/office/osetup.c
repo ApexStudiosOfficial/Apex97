@@ -430,7 +430,7 @@ static BOOL Install(void)
     if ((f = fopen(p, "w")) != NULL) {
         fprintf(f, "; Apex Office 97's settings\n[Office]\nName=%s\nOrganization=%s\nProductID=%s\nComponents=", RegName, RegOrg, ProductId);
         for (i = 0; i < 7; i++) if (Comp[i]) fputc("WBSMAXO"[i], f);
-        fprintf(f, "\nVersion=1.0\n");
+        fprintf(f, "\nVersion=4.0\n");
         fclose(f);
     }
     sprintf(p, "%s\\APEX97.APP", Dest);

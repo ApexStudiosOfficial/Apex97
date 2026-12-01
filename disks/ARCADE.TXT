@@ -1,4 +1,4 @@
-Apex Arcade 1.0
+Apex Arcade 4.0
 ===============
 
 Five fast arcade games for Apex97, all Apex Studios' own:

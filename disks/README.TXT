@@ -1,4 +1,4 @@
-Apex97 1.0
+Apex97 4.0
 ==========
 
 Apex97 is a 16-bit desktop in the style of the late 1990s for APEX-DOS:

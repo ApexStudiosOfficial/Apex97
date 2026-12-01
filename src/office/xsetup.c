@@ -320,7 +320,7 @@ static BOOL Install(void)
     SetProgress(96, "Finishing...");
     if (Marker[0]) {
         sprintf(p, "%s\\%s", Dest, Marker);
-        if ((f = fopen(p, "w")) != NULL) { fprintf(f, "; %s\n[Installed]\nName=%s\nVersion=1.0\n", Name, Name); fclose(f); }
+        if ((f = fopen(p, "w")) != NULL) { fprintf(f, "; %s\n[Installed]\nName=%s\nVersion=4.0\n", Name, Name); fclose(f); }
     }
     if (NMenu) {            /* onto the Programs menu (Apex97's STARTMNU.INI, where Taskbar Properties keeps yours) */
         sprintf(p, "%s\\STARTMNU.INI", HomeDir);

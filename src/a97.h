@@ -17,7 +17,7 @@
 #include <conio.h>
 #include <malloc.h>
 
-#define APEX97_VERSION "1.0"
+#define APEX97_VERSION "4.0"
 #define FAR __far
 typedef unsigned char  BYTE;
 typedef unsigned short WORD;
