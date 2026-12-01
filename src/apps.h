@@ -25,6 +25,7 @@ void OpenColors(void);
 /* the taskbar and the Start menu (taskbar.c, shell.c) */
 #define MAXUSER 12
 extern char UserName_[MAXUSER][32], UserPath[MAXUSER][80];
+extern int UserIcon[MAXUSER];        /* (a program's own icon, from its Setup; -1 the kind of file's) */
 extern int NUser;
 void StartUserLoad(void);
 void StartUserSave(void);

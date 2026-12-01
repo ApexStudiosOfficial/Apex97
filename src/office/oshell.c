@@ -254,7 +254,7 @@ static BOOL WantIcon(int Kind, int Id)
     if (Kind == 4) return Id == 0;      /* the Start button's logo (not the Start menu's banner or Setup's picture) */
     if (Kind == 3) return TRUE;         /* the small ones: menus, lists, the taskbar */
     return Id == ICO_INFO || Id == ICO_WARN || Id == ICO_ERROR || Id == ICO_QUESTION || Id == ICO_HELP || Id == ICO_KEY ||
-           Id == ICO_FOLDER || Id == ICO_FOLDEROPEN || Id == ICO_BIN || Id >= ICO_WRITE ||
+           Id == ICO_FOLDER || Id == ICO_FOLDEROPEN || Id == ICO_BIN || (Id >= ICO_WRITE && Id <= ICO_XMGR) ||
            Id == ICO_COMPUTER || Id == ICO_DOCUMENTS || Id == ICO_BINFULL || Id == ICO_DOS || Id == ICO_EXPLORER;    /* (the desktop's) */
 }
 

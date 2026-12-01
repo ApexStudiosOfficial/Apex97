@@ -37,7 +37,7 @@ static char MenuName[4][32], MenuExe[4][40];
 static int NMenu, Icon = ICO_APP;
 static BOOL InOffice, FromApex97, RunAfter = TRUE, Accepted;
 typedef struct { int Disk; char Name[13]; DWORD Size; } SFILE;
-static SFILE Files[60];
+static SFILE Files[200];
 static int NFiles;
 static DWORD Total;
 
@@ -57,7 +57,7 @@ static BOOL ReadInf(void)
         if (line[0] == '[') { files = FALSE; continue; }
         if (files) {
             SFILE *s = &Files[NFiles];
-            if (NFiles < 60 && sscanf(line, "%d,%12[^,],%lu", &s->Disk, s->Name, &s->Size) == 3) { Total += s->Size; NFiles++; }
+            if (NFiles < 200 && sscanf(line, "%d,%12[^,],%lu", &s->Disk, s->Name, &s->Size) == 3) { Total += s->Size; NFiles++; }
             continue;
         }
         if (!v) continue;
@@ -324,7 +324,15 @@ static BOOL Install(void)
     }
     if (NMenu) {            /* onto the Programs menu (Apex97's STARTMNU.INI, where Taskbar Properties keeps yours) */
         sprintf(p, "%s\\STARTMNU.INI", HomeDir);
-        if ((f = fopen(p, "a")) != NULL) { for (i = 0; i < NMenu; i++) fprintf(f, "%s=%s\\%s\n", MenuName[i], Dest, MenuExe[i]); fclose(f); }
+        if ((f = fopen(p, "a")) != NULL) { for (i = 0; i < NMenu; i++) fprintf(f, "%s=%s\\%s|%d\n", MenuName[i], Dest, MenuExe[i], Icon); fclose(f); }
+    }
+    if (!InOffice) {        /* (its programs are Apex97's: Apex97 hands the screen to them rather than going to DOS) */
+        sprintf(p, "%s\\APEX97.APP", Dest);
+        if ((f = fopen(p, "w")) != NULL) {
+            for (i = 0; i < NMenu; i++) fprintf(f, "%s\n", MenuExe[i]);
+            if (RunWhat[0]) fprintf(f, "%s\n", RunWhat);
+            fclose(f);
+        }
     }
     {   /* what Add/Remove Programs needs to take it away again */
         char base[9];
@@ -338,6 +346,7 @@ static BOOL Install(void)
             for (i = 0; i < NFiles; i++) if (!Keep[0] || stricmp(Files[i].Name, Keep)) fprintf(f, "File=%s\\%s\n", Dest, Files[i].Name);
             if (Keep[0]) { sprintf(q, "%s\\%s", Dest, Keep); fprintf(f, "Restore=%s\n", q); }
             if (Marker[0]) fprintf(f, "File=%s\\%s\n", Dest, Marker);
+            if (!InOffice) fprintf(f, "File=%s\\APEX97.APP\n", Dest);
             for (i = 0; i < NMenu; i++) fprintf(f, "Menu=%s\n", MenuName[i]);
             if (!InOffice) fprintf(f, "Dir=%s\n", Dest);
             fclose(f);

@@ -721,6 +721,183 @@ def ico_xmgr():
 
 ICONS += [ico_xcal, ico_xcalc, ico_xtimer, ico_xmgr]
 
+# ------------------------------------------------------------------ the programs on floppy disks of their own
+def ico_shelves():
+    """Apex Shelves: a bookshelf of coloured spines, one book leaning, a magnifying glass"""
+    im = new()
+    poly(im, [(2, 4), (30, 4), (30, 29), (2, 29)], rgb(170, 110, 55), rgb(100, 60, 25), (2, 4), (30, 29), edge=rgb(60, 35, 10), w=0.6)
+    poly(im, [(4, 6), (28, 6), (28, 15), (4, 15)], rgb(70, 40, 15)); poly(im, [(4, 17), (28, 17), (28, 27), (4, 27)], rgb(70, 40, 15))
+    cols = [rgb(200, 40, 40), rgb(40, 90, 200), rgb(40, 150, 70), rgb(230, 180, 40), rgb(140, 50, 160), rgb(220, 110, 30)]
+    x = 4.5
+    for k, w_ in enumerate((3, 2.5, 3.5, 2.5, 3, 3)):
+        c = cols[k]; poly(im, [(x, 7 + (k % 2)), (x + w_, 7 + (k % 2)), (x + w_, 15), (x, 15)], lit(c, 0.2), dim(c, 0.35), (x, 0), (x + w_, 0), edge=dim(c, 0.6), w=0.3)
+        line(im, [(x + 0.5, 9.5), (x + w_ - 0.5, 9.5)], rgb(250, 230, 150), 0.4); x += w_ + 0.3
+    x = 4.5
+    for k, w_ in enumerate((3, 3.5, 2.5, 3)):
+        c = cols[(k + 3) % 6]; poly(im, [(x, 18 + (k % 2)), (x + w_, 18 + (k % 2)), (x + w_, 27), (x, 27)], lit(c, 0.2), dim(c, 0.35), (x, 0), (x + w_, 0), edge=dim(c, 0.6), w=0.3); x += w_ + 0.3
+    poly(im, [(18, 27), (21, 19), (24, 20), (21, 27)], rgb(40, 150, 140), rgb(10, 80, 80), (18, 19), (24, 27), edge=rgb(10, 50, 50), w=0.3)
+    lens(im, 24, 22, 5)
+    return im
+
+def ico_encyc():
+    """Apex Encyclopedia: a globe on its stand before an open book"""
+    im = new()
+    poly(im, [(1, 22), (16, 25), (31, 22), (31, 29), (16, 31), (1, 29)], WHITE, rgb(205, 205, 215), (1, 22), (31, 31), edge=rgb(60, 60, 80), w=0.6)
+    line(im, [(16, 25), (16, 31)], rgb(120, 120, 140), 0.5)
+    for k in range(3): line(im, [(4, 25.5 + k * 1.3), (13, 27.2 + k * 1.3)], rgb(150, 150, 170), 0.35); line(im, [(19, 27.2 + k * 1.3), (28, 25.5 + k * 1.3)], rgb(150, 150, 170), 0.35)
+    line(im, [(16, 20), (16, 24)], rgb(120, 90, 40), 1.2)
+    sphere(im, 16, 11, 9, rgb(40, 110, 220), 0.55)
+    for pts in ([(10, 7), (13, 5), (15, 7), (14, 10), (11, 11)], [(17, 12), (21, 10), (23, 13), (20, 17), (17, 16)], [(12, 14), (14, 15), (13, 18)]):
+        poly(im, pts, rgb(70, 170, 70), rgb(30, 110, 40), (10, 4), (22, 18))
+    line(im, [(16 + 10.5 * math.cos(t / 10.0), 11 + 10.5 * math.sin(t / 10.0)) for t in range(-28, 6)], rgb(200, 160, 60), 0.9)
+    return im
+
+def ico_cash():
+    """Apex Cash: a cheque book with a stack of gold coins in front"""
+    im = new()
+    poly(im, [(3, 5), (27, 3), (29, 19), (5, 21)], rgb(150, 210, 160), rgb(90, 160, 110), (3, 3), (29, 21), edge=rgb(30, 80, 40), w=0.6)
+    for k in range(3): line(im, [(7, 10 + k * 3), (24, 8.6 + k * 3)], rgb(40, 100, 60), 0.4)
+    text(im, 21, 14.5, '$', rgb(20, 80, 40), 7)
+    for k in range(4):
+        y = 27 - k * 2.4
+        ellipse(im, (6, y - 2.5, 19, y + 2.5), rgb(255, 215, 60), rgb(190, 140, 20), (6, y - 2.5), (19, y + 2.5), edge=rgb(120, 80, 0), w=0.5)
+    ellipse(im, (17, 22, 28, 30), rgb(255, 225, 80), rgb(200, 150, 20), (17, 22), (28, 30), edge=rgb(120, 80, 0), w=0.5)
+    return im
+
+def ico_arcade():
+    """Apex Arcade: an arcade cabinet, its screen glowing, a joystick and two buttons"""
+    im = new()
+    poly(im, [(7, 2), (25, 2), (25, 30), (7, 30)], rgb(90, 40, 170), rgb(40, 10, 90), (7, 2), (25, 30), edge=rgb(20, 5, 50), w=0.6)
+    poly(im, [(7, 2), (25, 2), (25, 6), (7, 6)], rgb(250, 200, 40), rgb(220, 120, 20), (0, 2), (0, 6))
+    poly(im, [(9, 8), (23, 8), (23, 18), (9, 18)], rgb(10, 20, 30), edge=rgb(150, 150, 160), w=0.5)
+    for (x, y, c) in ((12, 11, rgb(80, 255, 120)), (16, 13, rgb(255, 80, 80)), (19, 11, rgb(80, 200, 255)), (14, 15.5, rgb(255, 255, 90))):
+        poly(im, [(x, y), (x + 1.6, y), (x + 1.6, y + 1.6), (x, y + 1.6)], c)
+    poly(im, [(5, 20), (27, 20), (27, 24), (5, 24)], rgb(150, 150, 170), rgb(90, 90, 110), (0, 20), (0, 24), edge=rgb(40, 40, 50), w=0.4)
+    line(im, [(11, 22), (11, 18.5)], rgb(30, 30, 30), 0.8); sphere(im, 11, 18, 1.6, rgb(230, 30, 30), 0.7)
+    sphere(im, 19, 22, 1.3, rgb(40, 120, 250), 0.7); sphere(im, 22.5, 22, 1.3, rgb(250, 200, 30), 0.7)
+    return im
+
+def ico_gamepack():
+    """Apex Entertainment Pack: a die and a playing card fanned with a chess pawn"""
+    im = new()
+    poly(im, [(14, 3), (28, 5), (25, 27), (11, 25)], WHITE, rgb(225, 225, 235), (11, 3), (28, 27), edge=rgb(50, 50, 70), w=0.6)
+    text(im, 20, 14, '♥', rgb(220, 30, 40), 11)
+    box(im, 3, 16, 12, 12, 3, 2, rgb(230, 40, 40))
+    for (x, y) in ((6, 19.5), (9.5, 23), (13, 26.5)): sphere(im, x, y + 1.5, 1.1, WHITE, 0.4)
+    return im
+
+def ico_g_patience():
+    """Patience: two cards, a red ace over a black king"""
+    im = new()
+    poly(im, [(4, 3), (20, 3), (20, 25), (4, 25)], WHITE, rgb(220, 220, 230), (4, 3), (20, 25), edge=rgb(40, 40, 60), w=0.6)
+    text(im, 12, 13, '♠', rgb(20, 20, 30), 12)
+    poly(im, [(12, 8), (28, 8), (28, 30), (12, 30)], WHITE, rgb(225, 225, 235), (12, 8), (28, 30), edge=rgb(40, 40, 60), w=0.6)
+    text(im, 20, 19, 'A', rgb(210, 30, 40), 10)
+    return im
+
+def ico_g_tiles():
+    """Tile Garden: three ivory tiles stacked, a flower and a bamboo stem on them"""
+    im = new()
+    for k, (x, y) in enumerate(((3, 12), (11, 6), (17, 14))):
+        box(im, x, y, 11, 14, 2, 2, rgb(245, 235, 205))
+    sphere(im, 16.5, 12, 2.5, rgb(230, 60, 110), 0.6)
+    line(im, [(22.5, 18), (22.5, 26)], rgb(40, 150, 60), 1.4); line(im, [(22.5, 21), (25, 19)], rgb(40, 150, 60), 0.8)
+    ellipse(im, (5, 16, 11, 22), rgb(40, 100, 200), edge=rgb(10, 40, 120), w=0.5)
+    return im
+
+def ico_g_reversi():
+    """Flip Side: a green board, black and white discs"""
+    im = new()
+    poly(im, [(2, 4), (30, 4), (30, 28), (2, 28)], rgb(40, 150, 70), rgb(20, 90, 40), (2, 4), (30, 28), edge=rgb(10, 50, 20), w=0.6)
+    for k in range(1, 4): line(im, [(2 + k * 7, 4), (2 + k * 7, 28)], rgb(10, 60, 25), 0.4); line(im, [(2, 4 + k * 6), (30, 4 + k * 6)], rgb(10, 60, 25), 0.4)
+    for (x, y, c) in ((12.5, 13, rgb(30, 30, 35)), (19.5, 13, WHITE), (12.5, 19, WHITE), (19.5, 19, rgb(30, 30, 35)), (26.5, 13, rgb(30, 30, 35))):
+        sphere(im, x, y, 2.8, c, 0.6)
+    return im
+
+def ico_g_pipes():
+    """Waterworks: pipes in a grid, water running through"""
+    im = new()
+    poly(im, [(2, 2), (30, 2), (30, 30), (2, 30)], rgb(180, 180, 195), rgb(130, 130, 150), (2, 2), (30, 30), edge=rgb(60, 60, 70), w=0.5)
+    line(im, [(4, 9), (16, 9), (16, 23), (28, 23)], rgb(90, 90, 100), 4.2)
+    line(im, [(4, 9), (16, 9), (16, 17)], rgb(40, 140, 250), 2.4)
+    line(im, [(16, 17), (16, 23), (28, 23)], rgb(220, 220, 230), 2.4)
+    return im
+
+def ico_g_lights():
+    """Switchboard: a grid of square lamps, some lit"""
+    im = new()
+    poly(im, [(2, 2), (30, 2), (30, 30), (2, 30)], rgb(60, 60, 75), rgb(25, 25, 35), (2, 2), (30, 30), edge=rgb(10, 10, 20), w=0.5)
+    on = {(0, 1), (1, 0), (1, 1), (1, 2), (2, 1), (3, 3), (0, 3)}
+    for r_ in range(4):
+        for c_ in range(4):
+            x, y = 4 + c_ * 6.5, 4 + r_ * 6.5
+            col = rgb(255, 220, 60) if (r_, c_) in on else rgb(90, 90, 110)
+            poly(im, [(x, y), (x + 5, y), (x + 5, y + 5), (x, y + 5)], lit(col, 0.3), dim(col, 0.3), (x, y), (x + 5, y + 5), edge=rgb(10, 10, 20), w=0.3)
+    return im
+
+def ico_g_rocks():
+    """Star Rocks: a little ship firing at a tumbling rock in space"""
+    im = new()
+    poly(im, [(1, 1), (31, 1), (31, 31), (1, 31)], rgb(10, 10, 30))
+    for (x, y) in ((5, 6), (26, 4), (8, 27), (28, 20)): poly(im, [(x, y), (x + 0.8, y), (x + 0.8, y + 0.8), (x, y + 0.8)], WHITE)
+    poly(im, [(17, 5), (25, 4), (29, 10), (26, 16), (19, 15), (15, 10)], rgb(150, 120, 100), rgb(80, 60, 50), (15, 4), (29, 16), edge=rgb(200, 180, 160), w=0.6)
+    poly(im, [(6, 26), (13, 20), (11, 27)], rgb(200, 220, 255), rgb(100, 130, 200), (6, 20), (13, 27), edge=WHITE, w=0.5)
+    line(im, [(14, 19), (16.5, 16.5)], rgb(255, 240, 80), 0.8)
+    return im
+
+def ico_g_bricks():
+    """Brick Blaster: a wall of bricks, a ball and a paddle"""
+    im = new()
+    poly(im, [(1, 1), (31, 1), (31, 31), (1, 31)], rgb(15, 15, 40))
+    for r_, c in enumerate((rgb(230, 50, 50), rgb(250, 150, 30), rgb(240, 220, 40), rgb(60, 200, 80))):
+        for k in range(4):
+            if (r_, k) in ((2, 1), (3, 2)): continue
+            x, y = 2.5 + k * 7, 3 + r_ * 3.5
+            poly(im, [(x, y), (x + 6, y), (x + 6, y + 2.6), (x, y + 2.6)], lit(c, 0.2), dim(c, 0.3), (x, y), (x, y + 2.6))
+    sphere(im, 15, 21, 1.6, WHITE, 0.6)
+    poly(im, [(9, 27), (21, 27), (21, 29), (9, 29)], rgb(180, 200, 255), rgb(90, 110, 200), (0, 27), (0, 29))
+    return im
+
+def ico_g_munch():
+    """Maze Muncher: a round green critter in a blue maze, dots ahead"""
+    im = new()
+    poly(im, [(1, 1), (31, 1), (31, 31), (1, 31)], rgb(5, 5, 20))
+    line(im, [(3, 3), (29, 3), (29, 29), (3, 29), (3, 3)], rgb(40, 80, 240), 1.0)
+    line(im, [(9, 9), (23, 9)], rgb(40, 80, 240), 1.0); line(im, [(9, 23), (23, 23)], rgb(40, 80, 240), 1.0)
+    sphere(im, 11, 16, 4.5, rgb(80, 220, 90), 0.6)
+    poly(im, [(11, 16), (16.5, 13.5), (16.5, 18.5)], rgb(5, 5, 20))
+    sphere(im, 10.5, 13.5, 0.9, WHITE, 0.2)
+    for x in (19, 23, 27): sphere(im, x, 16, 0.9, rgb(255, 230, 140), 0.3)
+    return im
+
+def ico_g_raiders():
+    """Sky Raiders: a cannon below a formation of little saucers"""
+    im = new()
+    poly(im, [(1, 1), (31, 1), (31, 31), (1, 31)], rgb(5, 10, 25))
+    for r_ in range(2):
+        for k in range(3):
+            x, y = 6 + k * 9, 5 + r_ * 6
+            ellipse(im, (x - 3, y, x + 3, y + 2.6), rgb(250, 90, 200) if r_ else rgb(100, 230, 250), edge=WHITE, w=0.3)
+            ellipse(im, (x - 1.3, y - 1.3, x + 1.3, y + 0.8), rgb(230, 230, 255))
+    poly(im, [(11, 29), (21, 29), (21, 25), (17.5, 25), (17.5, 22), (14.5, 22), (14.5, 25), (11, 25)], rgb(90, 230, 90), rgb(40, 140, 40), (11, 22), (21, 29))
+    line(im, [(16, 20), (16, 16)], rgb(255, 255, 120), 0.7)
+    return im
+
+def ico_g_frog():
+    """Road Hopper: a frog about to cross a road, a car coming"""
+    im = new()
+    poly(im, [(1, 1), (31, 1), (31, 31), (1, 31)], rgb(60, 60, 70))
+    poly(im, [(1, 1), (31, 1), (31, 7), (1, 7)], rgb(60, 160, 70)); poly(im, [(1, 25), (31, 25), (31, 31), (1, 31)], rgb(60, 160, 70))
+    for x in range(3, 31, 8): line(im, [(x, 16), (x + 4, 16)], rgb(240, 230, 120), 0.8)
+    box(im, 4, 9, 12, 5, 1.5, 1, rgb(230, 50, 50))
+    sphere(im, 20, 27.5, 3.2, rgb(90, 220, 60), 0.6)
+    sphere(im, 18.6, 25.2, 1.0, WHITE, 0.2); sphere(im, 21.4, 25.2, 1.0, WHITE, 0.2)
+    return im
+
+ICONS += [ico_shelves, ico_encyc, ico_cash, ico_arcade, ico_gamepack,
+          ico_g_patience, ico_g_tiles, ico_g_reversi, ico_g_pipes, ico_g_lights,
+          ico_g_rocks, ico_g_bricks, ico_g_munch, ico_g_raiders, ico_g_frog]
+
 POST = {16: dos_text}       # icon number: exact pixels drawn on the 32 x 32 one
 
 # ------------------------------------------------------------------ down to size: outline, dither

@@ -172,6 +172,9 @@ enum {
     ICO_CALENDAR, ICO_CONTACTS, ICO_TASKS, ICO_SENT, ICO_OUTBOX, ICO_TABLE, ICO_QUERY, ICO_FORM, ICO_REPORT,
     ICO_WIZARD, ICO_TEMPLATE,
     ICO_XCAL, ICO_XCALC, ICO_XTIMER, ICO_XMGR,      /* Apex Office 97 Extensions: Calendar, Calc, Timer, Office Manager */
+    ICO_SHELVES, ICO_ENCYC, ICO_CASH, ICO_ARCADE, ICO_GAMEPACK,    /* the programs on disks of their own */
+    ICO_G_PATIENCE, ICO_G_TILES, ICO_G_REVERSI, ICO_G_PIPES, ICO_G_LIGHTS,      /* Apex Entertainment Pack's games */
+    ICO_G_ROCKS, ICO_G_BRICKS, ICO_G_MUNCH, ICO_G_RAIDERS, ICO_G_FROG,          /* Apex Arcade's */
     ICO_COUNT
 };
 extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT], Icon48[ICO_COUNT];   /* (48: Apex Plus! 97's large icons, when they're on) */
@@ -270,6 +273,7 @@ void DisplayAttach(WORD Gran, WORD WinOff, WORD WinSeg);   /* gfx.c, after each 
 void CrashInit(void);           /* the blue screen for exceptions and hangs, from now on */
 void CrashDone(void);
 void CrashAlive(void);          /* the event loop's still going (wm.c calls it) */
+extern volatile BYTE KeyHeld[128], KeyHit[128];     /* the keys held down now, and pressed since last looked at, by scan code (crash.c's keyboard hook) */
 extern const char *CrashWhat;       /* what the window manager was doing, and for which window: for the blue screen */
 extern const char FAR *CrashWin;
 extern volatile BOOL CtrlAltDel;    /* Ctrl+Alt+Del was pressed (the event loop hands it to the shell as K_CTRLALTDEL) */

@@ -118,6 +118,7 @@ static int NRecent;
 
 /* your own programs on the Programs menu (Taskbar Properties adds them): HomeDir\STARTMNU.INI, Name=Path */
 char UserName_[MAXUSER][32], UserPath[MAXUSER][80];
+int UserIcon[MAXUSER];
 int NUser;
 void StartUserLoad(void)
 {
@@ -134,6 +135,8 @@ void StartUserLoad(void)
             *e = 0;
             strncpy(UserName_[NUser], line, 31); UserName_[NUser][31] = 0;
             strncpy(UserPath[NUser], e + 1, 79); UserPath[NUser][79] = 0;
+            UserIcon[NUser] = -1;
+            if ((e = strchr(UserPath[NUser], '|')) != NULL) { *e = 0; UserIcon[NUser] = atoi(e + 1); }     /* (Name=Path|icon: a program's own) */
             NUser++;
         }
         fclose(f);
@@ -142,6 +145,7 @@ void StartUserLoad(void)
         MENUITEM *m = &ProgItems[NPROGFIXED + i];
         int icon = ICO_APP;
         FileKind(UserPath[i], &icon);
+        if (UserIcon[i] >= 0 && UserIcon[i] < ICO_COUNT) icon = UserIcon[i];
         m->Text = UserName_[i]; m->Id = SM_USER + i; m->Icon = icon; m->Sub = NULL; m->Flags = 0;
     }
     ProgItems[NPROGFIXED + NUser].Text = NULL;
@@ -154,7 +158,10 @@ void StartUserSave(void)
     sprintf(p, "%s\\STARTMNU.INI", HomeDir);
     if ((f = fopen(p, "w")) == NULL) return;
     fprintf(f, "; your programs on the Start menu (Taskbar Properties): Name=Path\n");
-    for (i = 0; i < NUser; i++) fprintf(f, "%s=%s\n", UserName_[i], UserPath[i]);
+    for (i = 0; i < NUser; i++) {
+        if (UserIcon[i] >= 0) fprintf(f, "%s=%s|%d\n", UserName_[i], UserPath[i], UserIcon[i]);
+        else fprintf(f, "%s=%s\n", UserName_[i], UserPath[i]);
+    }
     fclose(f);
 }
 void RecentClear(void) { NRecent = 0; DocItems[1].Text = NULL; }
@@ -713,7 +720,7 @@ static void ShellKey(int k)
 }
 
 /* ------------------------------------------------------------------ starting */
-static BOOL A97Icons(int Kind, int Id) { return (Kind != 2 && Kind != 3) || Id <= ICO_OFFICE || Id >= ICO_XCAL; }
+static BOOL A97Icons(int Kind, int Id) { return (Kind != 2 && Kind != 3) || Id <= ICO_OFFICE || (Id >= ICO_XCAL && Id <= ICO_GAMEPACK); }
 static BOOL Back;
 static char BackUser[24], RunAfter[96];
 int main(int argc, char **argv)

@@ -96,7 +96,7 @@ static BOOL ArRemove(PROG *p)
                 int i;
                 StartUserLoad();
                 for (i = 0; i < NUser; i++) if (!stricmp(UserName_[i], line + 5)) {
-                    for (; i < NUser - 1; i++) { strcpy(UserName_[i], UserName_[i + 1]); strcpy(UserPath[i], UserPath[i + 1]); }
+                    for (; i < NUser - 1; i++) { strcpy(UserName_[i], UserName_[i + 1]); strcpy(UserPath[i], UserPath[i + 1]); UserIcon[i] = UserIcon[i + 1]; }
                     NUser--; StartUserSave(); break;
                 }
             }

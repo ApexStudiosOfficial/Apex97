@@ -144,9 +144,12 @@ static void __interrupt __far KeyboardInt(void)
 
 /* the BIOS's keyboard hook (INT 15h, AH 4Fh: each scan code, before the BIOS acts on it - with the grey Del
    key the BIOS may take both bytes in one interrupt, past KeyboardInt): Ctrl+Alt+Del taken here too */
+volatile BYTE KeyHeld[128];             /* the keys down now, by scan code (the arcade games steer by them) */
+volatile BYTE KeyHit[128];              /* pressed since the game last looked (a tap quicker than a frame still counts) */
 static void __interrupt __far Int15(union INTPACK r)
 {
     BYTE sh = *(BYTE __far *)MK_FP(0x40, 0x17);
+    if (r.h.ah == 0x4F && r.h.al != 0xE0 && r.h.al != 0xE1) { KeyHeld[r.h.al & 0x7F] = (BYTE)!(r.h.al & 0x80); if (!(r.h.al & 0x80)) KeyHit[r.h.al] = 1; }
     if (r.h.ah == 0x4F && (r.h.al & 0x7F) == 0x53 && (sh & 0x0C) == 0x0C) {
         if (!(r.h.al & 0x80) && !CtrlAltDel) { CtrlAltDel = TRUE; r.w.flags &= ~INTR_CF; return; }      /* (taken: the BIOS ignores it) */
         if (r.h.al & 0x80) { r.w.flags &= ~INTR_CF; return; }

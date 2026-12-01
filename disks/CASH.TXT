@@ -1,0 +1,27 @@
+Apex Cash 1.0
+=============
+
+Apex Cash keeps track of your money in Apex97: your checking and savings
+accounts, credit cards and cash, each with its register of payments and
+deposits and the balance after each one.
+
+- Categories for what the money's for (groceries, rent, salary...), and your own
+- Transfers between your accounts
+- Bills that come round again - every week, month, three months or year -
+  with a word when they're due, and Pay Now to put one in the register
+- A monthly budget for each category
+- Reports drawn as charts: where the money goes, what came in against what
+  went out over six months, and the budget against what was spent
+- Export to Apex Books (a .CSV file) to work with the figures
+
+Installing
+----------
+Apex Cash needs Apex97. Start Apex97, put Apex Cash Disk 1 in drive A:, then
+open Control Panel, Add/Remove Programs, and click Install (or click Start,
+Run, and type A:\SETUP). Apex Cash goes in C:\APEXCASH and onto the Programs
+menu. Each person who logs on to Apex97 has accounts of their own.
+
+To remove it: Control Panel, Add/Remove Programs.
+
+Apex Cash is free software under the GNU General Public License, version 2 or
+later. Copyright (C) 2026 Apex Studios.

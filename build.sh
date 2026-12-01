@@ -175,4 +175,5 @@ XD1="OFFICE97.EXE BELL.WAV"
 python3 tools/mkfloppy.py $DISKS/APEXEXT1.IMG --label "APEXEXT 1" $X/DISK1.TAG $X/SETUP.EXE $X/SETUP.INF $X/APEX97.APP $X/EXTBG.WAL $X/README.TXT $X/COPYING $(for f in $XD1; do echo $X/$f; done)
 cp $X/README.TXT $DISKS/EXTEND.TXT && sed -i 's/\r$//' $DISKS/EXTEND.TXT
 ( cd $DISKS && rm -f ../Apex-Office-97-Extensions-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Extensions-Floppies.zip APEXEXT1.IMG EXTEND.TXT )
+./build-progs.sh
 echo "Done: build/Apex97-$VERSION-Floppies.zip, build/Apex-Office-97-Floppies.zip, build/Apex-Plus-97-Floppies.zip and build/Apex-Office-97-Extensions-Floppies.zip"

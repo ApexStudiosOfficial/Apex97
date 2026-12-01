@@ -1,0 +1,25 @@
+Apex Arcade 1.0
+===============
+
+Five fast arcade games for Apex97, all Apex Studios' own:
+
+- Star Rocks     steer a little ship among tumbling rocks and shoot them to pieces
+- Brick Blaster  keep the ball up with the paddle and knock down the wall
+- Maze Muncher   eat every seed in the maze before the Gloomies catch you
+- Sky Raiders    a fleet of saucers comes down: shoot them before they land
+- Road Hopper    hop across the road and the river to the five ponds
+
+The arrow keys steer and Space fires in all of them; P pauses and F2 starts
+again. Game, Double Size shows the game twice as big on a quick computer.
+Each game keeps your best score.
+
+Installing
+----------
+Apex Arcade needs Apex97. Start Apex97, put Disk 1 in drive A:, then open
+Control Panel, Add/Remove Programs, and click Install (or click Start, Run,
+and type A:\SETUP). It goes in C:\APEXARC and onto the Programs menu.
+
+To remove it: Control Panel, Add/Remove Programs.
+
+Apex Arcade is free software under the GNU General Public License, version 2
+or later. Copyright (C) 2026 Apex Studios.

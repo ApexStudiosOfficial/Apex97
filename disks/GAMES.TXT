@@ -1,0 +1,21 @@
+Apex Entertainment Pack 1.0
+===========================
+
+Five games for Apex97:
+
+- Patience      the card game for one: build the four suits up, ace to king
+- Tile Garden   take matching pairs of tiles off a two-storey heap
+- Flip Side     black and white discs on a green board, against the computer
+- Waterworks    turn the pipes until the water runs from the tap to the drain
+- Switchboard   each lamp turns its neighbours over too: put them all out
+
+Installing
+----------
+The pack needs Apex97. Start Apex97, put Disk 1 in drive A:, then open
+Control Panel, Add/Remove Programs, and click Install (or click Start, Run,
+and type A:\SETUP). It goes in C:\APEXGAME and onto the Programs menu.
+
+To remove it: Control Panel, Add/Remove Programs.
+
+Apex Entertainment Pack is free software under the GNU General Public
+License, version 2 or later. Copyright (C) 2026 Apex Studios.

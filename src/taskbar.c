@@ -161,7 +161,7 @@ static void TbFill(WIN *w)
 {
     CTRL *c = FindCtrl(w, 30);
     int i;
-    for (i = 0; i < NUser; i++) { ProgNames[i] = UserName_[i]; FileKind(UserPath[i], &ProgIcons[i]); }
+    for (i = 0; i < NUser; i++) { ProgNames[i] = UserName_[i]; FileKind(UserPath[i], &ProgIcons[i]); if (UserIcon[i] >= 0 && UserIcon[i] < ICO_COUNT) ProgIcons[i] = UserIcon[i]; }
     c->Items = ProgNames; c->Icons = ProgIcons; c->Count = NUser;
     if (c->Value >= NUser) c->Value = NUser - 1;
     CtrlInvalidate(w, c);
@@ -189,7 +189,7 @@ void TbCommand(WIN *w, int Id)
             strlwr(name + (name[0] ? 1 : 0));
         }
         if (!InputBox(w, "Select a Title for the Program", "Type a name for the shortcut:", name, sizeof(name)) || !name[0]) break;
-        strcpy(UserName_[NUser], name); strncpy(UserPath[NUser], path, 79); NUser++;
+        strcpy(UserName_[NUser], name); strncpy(UserPath[NUser], path, 79); UserIcon[NUser] = -1; NUser++;
         StartUserSave(); StartUserLoad(); TbFill(w);
         break; }
     case 32: {          /* Remove */
@@ -199,7 +199,7 @@ void TbCommand(WIN *w, int Id)
         if (k < 0 || k >= NUser) break;
         sprintf(m, "Take \"%s\" off the Programs menu?\n\n(The program itself stays where it is.)", UserName_[k]);
         if (MessageBox(w, "Remove Shortcut", m, ICO_QUESTION, MB_YESNO) != ID_YES) break;
-        for (i = k; i < NUser - 1; i++) { strcpy(UserName_[i], UserName_[i + 1]); strcpy(UserPath[i], UserPath[i + 1]); }
+        for (i = k; i < NUser - 1; i++) { strcpy(UserName_[i], UserName_[i + 1]); strcpy(UserPath[i], UserPath[i + 1]); UserIcon[i] = UserIcon[i + 1]; }
         NUser--;
         StartUserSave(); StartUserLoad(); TbFill(w);
         break; }
