@@ -60,6 +60,40 @@ def arcade_backdrop():
         y = 120 + int(120 * (k / 6) ** 1.8); d.line([(0, y), (320, y)], fill=(160, 40, 200))
     return im
 
+# ------------------------------------------------------------------ Apex Shelves, Apex Encyclopedia
+def book(out, name, parts):
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+    text = ''.join(open(os.path.join(here, p), encoding='utf-8').read().rstrip('\n') + '\n' for p in parts)
+    text = text.replace('\u266b', '').encode('cp437', 'replace').decode('cp437')
+    with open(os.path.join(out, name), 'w', newline='\r\n', encoding='cp437') as f: f.write(text)
+
+def shelves_backdrop():
+    """warm brown, faint book spines along a shelf, an open book"""
+    im = gradient(320, 240, (60, 30, 10), (120, 70, 30))
+    for k in range(14): faint(im, (160 + k * 11, 70 + (k % 3) * 6, 169 + k * 11, 150), [(255, 220, 160), (200, 220, 255), (220, 255, 200)][k % 3], 0.2)
+    faint(im, (150, 150, 320, 158), (255, 230, 190), 0.3)
+    faint(im, (30, 160, 70, 200), (255, 250, 240), 0.25); faint(im, (72, 160, 112, 200), (255, 250, 240), 0.25)
+    return im
+
+def encyc_backdrop():
+    """deep blue, a faint globe and its lines of latitude"""
+    im = gradient(320, 240, (5, 20, 70), (20, 70, 140))
+    d = ImageDraw.Draw(im)
+    for k in range(7): d.ellipse((190 - k * 9, 60, 270 + k * 9, 200), outline=(80, 130, 200))
+    for k in range(5): d.line([(170, 80 + k * 25), (290, 80 + k * 25)], fill=(80, 130, 200))
+    return im
+
+def encyc_pics(out):
+    import encpics
+    from mkplus import dither
+    names = []
+    for name, fn in encpics.PICS.items():
+        im = fn()
+        px = dither(im, 8)
+        with open(os.path.join(out, name + '.PIC'), 'wb') as f: f.write(encpics.pic1(px, im.size[0], im.size[1]))
+        names.append(name + '.PIC')
+    return names
+
 def main():
     prog, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
@@ -70,6 +104,13 @@ def main():
         wal_file(os.path.join(out, 'GAMESBG.WAL'), games_backdrop())
     if prog == 'arcade':
         wal_file(os.path.join(out, 'ARCBG.WAL'), arcade_backdrop())
+    if prog == 'shelves':
+        wal_file(os.path.join(out, 'SHELFBG.WAL'), shelves_backdrop())
+        book(out, 'SHELVES.DAT', ['shelves_dict.src', 'shelves_thes.src', 'shelves_quot.src', 'shelves_alm.src', 'shelves_chron.src'])
+    if prog == 'encyc':
+        wal_file(os.path.join(out, 'ENCYCBG.WAL'), encyc_backdrop())
+        book(out, 'ENCYC.DAT', ['encyc1.src', 'encyc2.src', 'encyc3.src', 'encyc4.src', 'encyc5.src'])
+        with open(os.path.join(out, 'PICS.LST'), 'w') as f: f.write(' '.join(encyc_pics(out)))
 
 if __name__ == '__main__':
     main()

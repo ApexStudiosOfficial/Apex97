@@ -22,6 +22,7 @@ prog() {
     wlink system dos option quiet option nofarcalls option stack=16k name $OUT/$exe file { $(for f in $COMMON; do printf "$OBJ/%s.obj " $f; done) $P/xshell.obj $objs }
     upx -qq --8086 --best $OUT/$exe >/dev/null
     python3 -W ignore tools/mkprogs.py $code $S
+    [ -f $S/PICS.LST ] && data="${data/@PICS/$(cat $S/PICS.LST)}"
     cp $OUT/$exe $S/ && cp $OUT/XSETUP.EXE $S/SETUP.EXE && cp COPYING $S/
     python3 tools/mkprogdisk.py --name "$name" --label $label --icon $(icon $ico) --folder "$folder" --backdrop $back \
         --blurb "$blurb" --menu "$name|$exe" --run $exe --readme disks/$readme --zip build/$zip $S $DISKS $exe $data
@@ -42,4 +43,14 @@ if want arcade; then
 prog arcade APEXARC.EXE "arcade" "Apex Arcade" ICO_ARCADE 'C:\APEXARC' APEXARC Apex-Arcade-Floppies.zip ARCADE.TXT \
     "Five fast arcade games: Star Rocks, Brick Blaster, Maze Muncher, Sky Raiders and Road Hopper. The arrow keys steer and Space fires; each game keeps your best score." \
     ARCBG.WAL ""
+fi
+if want shelves; then
+prog shelves APEXSHLF.EXE "shelves reader refview" "Apex Shelves" ICO_SHELVES 'C:\APEXSHLF' APEXSHL Apex-Shelves-Floppies.zip SHELVES.TXT \
+    "A reference shelf for your desk: a dictionary, a thesaurus, a book of quotations and proverbs, an almanac of the world's countries and a chronology of history, with Find and Search across them all." \
+    SHELFBG.WAL "SHELVES.DAT"
+fi
+if want encyc; then
+prog encyc APEXENC.EXE "encyc reader refview" "Apex Encyclopedia" ICO_ENCYC 'C:\APEXENC' APEXENC Apex-Encyclopedia-Floppies.zip ENCYC.TXT \
+    "Articles on space, the Earth, living things, the human body, science, how things work, history, the world and the arts, with pictures; a timeline of history, and Brain Teaser, a quiz on what's inside." \
+    ENCYCBG.WAL "ENCYC.DAT @PICS"
 fi

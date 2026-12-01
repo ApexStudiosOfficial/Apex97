@@ -1,0 +1,23 @@
+Apex Encyclopedia 1.0
+=====================
+
+Articles with pictures on nine subjects: space, the Earth, living things,
+the human body, science, how things work, history, the world, and the arts
+and music.
+
+- The front page: a fact to wonder at, the subjects, an article to read
+- Find and Search: by title, or any word in any article
+- See also: links from each article to others
+- Timeline: step through history and read about each event
+- Brain Teaser: ten questions on what's in the encyclopedia
+
+Installing
+----------
+Apex Encyclopedia needs Apex97. Start Apex97, put Disk 1 in drive A:, then
+open Control Panel, Add/Remove Programs, and click Install (or click Start,
+Run, and type A:\SETUP). It goes in C:\APEXENC and onto the Programs menu.
+
+To remove it: Control Panel, Add/Remove Programs.
+
+Apex Encyclopedia is free software under the GNU General Public License,
+version 2 or later. Copyright (C) 2026 Apex Studios.

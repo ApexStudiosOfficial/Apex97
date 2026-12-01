@@ -1,0 +1,25 @@
+Apex Shelves 1.0
+================
+
+A reference shelf for Apex97 - five books in one:
+
+- The Dictionary   words and what they mean
+- The Thesaurus    words like them, and their opposites
+- Quotations       famous sayings and old proverbs
+- The Almanac      the world's countries: capitals, languages, money
+- The Chronology   history, from the first cities to the new century
+
+Click a book's spine along the top to read in it. Type in Find and the
+list goes to the entries that start that way; Search looks for a word in
+the text of every entry. The links under "See also" go to other entries.
+
+Installing
+----------
+Apex Shelves needs Apex97. Start Apex97, put Disk 1 in drive A:, then open
+Control Panel, Add/Remove Programs, and click Install (or click Start, Run,
+and type A:\SETUP). It goes in C:\APEXSHLF and onto the Programs menu.
+
+To remove it: Control Panel, Add/Remove Programs.
+
+Apex Shelves is free software under the GNU General Public License,
+version 2 or later. Copyright (C) 2026 Apex Studios.
