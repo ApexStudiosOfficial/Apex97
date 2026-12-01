@@ -51,6 +51,13 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
   Ctrl+Shift+C in Books), and **Apex Timer** (a countdown with its own bell). Write, Books and Show get "Remind Me to Finish...".
   Removing them puts Office's own `OFFICE97.EXE` back.
 
+- **Programs on disks of their own** (each installed with Add/Remove Programs, Install, inside Apex97; each one
+  hands back to Apex97 when it closes): **Apex Cash** (accounts, registers, categories, transfers, bills with reminders,
+  a monthly budget, charts, export to Apex Books), **Apex Entertainment Pack** (Patience, Tile Garden, Flip Side,
+  Waterworks, Switchboard), **Apex Arcade** (Star Rocks, Brick Blaster, Maze Muncher, Sky Raiders, Road Hopper),
+  **Apex Shelves** (a dictionary, thesaurus, quotations, almanac and chronology) and **Apex Encyclopedia** (articles
+  with pictures, a timeline and a quiz). `build-progs.sh` makes them; `src/progs/` is their code.
+
 All of Apex97's pictures, icons and tunes are its own, drawn by `tools/mkassets.py`; the fonts are made from DejaVu Sans and Serif.
 
 Sound: Apex97's own digital sounds (start-up, shut-down, ding, error, in `APEX97.SND`, made by
