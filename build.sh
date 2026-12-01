@@ -23,7 +23,7 @@ CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big a
 COMMON="gfx wm res sound drv crash"
 DESK="desk"                         # the desktop as it looks: Apex97 and the programs it hands over to
 ROOT="shell"                        # (Apex97 itself: always in memory)
-PROGRAM="bench explorer notepad paint calc cpanel run mplayer logon themes display taskbar cpl2"   # (overlays: in memory when they're used)
+PROGRAM="bench explorer notepad paint calc cpanel run mplayer logon themes display taskbar cpl2 remind caldata"   # (overlays: in memory when they're used)
 echo "  compiling"
 # (the drawing and the window manager made fast; the programs made small - memory's the scarcer; -of
 # everywhere: the overlay manager walks the stack to move overlays that are part-way through a call)
@@ -48,32 +48,42 @@ wlink system dos option quiet option nofarcalls option stack=12k name $OUT/SETUP
 # memory goes to documents rather than to code that isn't running. (Hence -of, and no UPX for it.)
 OFFROOT="oshell ocommon"
 OFFAPPS="owrite obooks oshow omail obase"
-mkdir -p $OBJ/office
-for f in $OFFROOT $OFFAPPS; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj src/office/$f.c; done
+# Apex Office 97 Extensions (their own disk): Calendar, Calc, Timer, Office Manager - in an OFFICE97.EXE of
+# their own, which their Setup puts in place of Office's; Office's own has noext.c, answering for them
+OFFEXT="ocal oxcalc otimer omgr"
+EXTOUT=build/ext
+mkdir -p $OBJ/office $EXTOUT
+for f in $OFFROOT $OFFAPPS $OFFEXT noext; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/$f.obj src/office/$f.c; done
 # (Apex97's own parts, made small for Office: its overlay manager wants the code that stays in memory
 # to fit in 64 KB beside it)
-for f in $COMMON $DESK; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/c_$f.obj src/$f.c; done
-{
+for f in $COMMON $DESK caldata; do wcc ${CFLAGS/-ox/-os} -of -fo=$OBJ/office/c_$f.obj src/$f.c; done
+office_lnk() {      # office_lnk NAME EXTRA-ROOT EXTRA-OVERLAYS
   echo "system dos"
   echo "option quiet, nofarcalls, dynamic, area=49152, stack=20k"
-  echo "name $OUT/OFFICE97.EXE"
+  echo "name $1"
   for f in $COMMON $DESK; do echo "file $OBJ/office/c_$f.obj"; done
-  for f in $OFFROOT; do echo "file $OBJ/office/$f.obj"; done
+  for f in $OFFROOT $2; do echo "file $OBJ/office/$f.obj"; done
   echo "begin"
-  for f in $OFFAPPS; do echo "  autosection"; echo "  file $OBJ/office/$f.obj"; done
+  for f in $OFFAPPS $3; do echo "  autosection"; echo "  file $OBJ/office/$f.obj"; done
   echo "end"
-} > $OBJ/office/office97.lnk
+}
+office_lnk $OUT/OFFICE97.EXE noext "" > $OBJ/office/office97.lnk
 wlink @$OBJ/office/office97.lnk
+office_lnk $EXTOUT/OFFICE97.EXE "" "$OFFEXT c_caldata" > $OBJ/office/officex.lnk
+wlink @$OBJ/office/officex.lnk
 # Apex Plus! 97 Setup (SETUP.EXE on the Plus disks; PSETUP.EXE here)
 wcc $CFLAGS -fo=$OBJ/office/psetup.obj src/office/psetup.c
 wlink system dos option quiet option nofarcalls option stack=12k name $OUT/PSETUP.EXE file { $(for f in $COMMON $DESK; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/psetup.obj }
+# the Setup on the disks of the programs that come on their own (Apex Office 97 Extensions, ...): XSETUP.EXE
+wcc $CFLAGS -fo=$OBJ/office/xsetup.obj src/office/xsetup.c
+wlink system dos option quiet option nofarcalls option stack=12k name $OUT/XSETUP.EXE file { $(for f in $COMMON $DESK; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/xsetup.obj }
 # Apex Office 97 Setup (SETUP.EXE on the Office disks; OSETUP.EXE here, beside Apex97's own Setup)
 wcc $CFLAGS -fo=$OBJ/office/osetup.obj src/office/osetup.c
 wlink system dos option quiet option nofarcalls option stack=12k name $OUT/OSETUP.EXE file { $(for f in $COMMON $DESK; do printf "$OBJ/%s.obj " $f; done) $OBJ/office/osetup.obj }
 
 # Apex ScanDisk (the same program as APEX-DOS's: Setup runs it first, as Windows 95 Setup did)
 wcl -q -bt=dos -ml -os -s -wx -fo=$OBJ/scandisk.obj -fe=$OUT/SCANDISK.EXE src/dos/scandisk.c
-upx -qq --8086 --best $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/PSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
+upx -qq --8086 --best $OUT/SETUP.EXE $OUT/OSETUP.EXE $OUT/PSETUP.EXE $OUT/XSETUP.EXE $OUT/SCANDISK.EXE >/dev/null
 echo "  drivers"
 # the drivers: each one segment, like a .COM file, the header in drivers/drvhead.asm first
 wasm -q -fo=$OBJ/drvhead.obj drivers/drvhead.asm
@@ -139,4 +149,30 @@ printf 'SETUP.EXE\r\n' > $P/APEX97.APP
 python3 tools/mkplusdisks.py $P $DISKS
 cp $P/README.TXT $DISKS/PLUS.TXT && sed -i 's/\r$//' $DISKS/PLUS.TXT
 ( cd $DISKS && rm -f ../Apex-Plus-97-Floppies.zip && python3 -c "import zipfile,sys,glob; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(glob.glob('APEXPLS*.IMG'))+['PLUS.TXT']]" ../Apex-Plus-97-Floppies.zip )
-echo "Done: build/Apex97-$VERSION-Floppies.zip, build/Apex-Office-97-Floppies.zip and build/Apex-Plus-97-Floppies.zip"
+# the Apex Office 97 Extensions disk: Setup (XSETUP.EXE) and its SETUP.INF, the Office program with them inside, the bell
+X=$OBJ/xstage && mkdir -p $X
+python3 -W ignore tools/mkext.py $X >/dev/null
+cp $OUT/XSETUP.EXE $X/SETUP.EXE
+cp $EXTOUT/OFFICE97.EXE COPYING $X/
+cp disks/EXTEND.TXT $X/README.TXT && sed -i 's/\r*$/\r/' $X/README.TXT
+printf 'SETUP.EXE\r\n' > $X/APEX97.APP
+echo "Apex Office 97 Extensions Disk 1" > $X/DISK1.TAG
+XD1="OFFICE97.EXE BELL.WAV"
+{
+    echo "; SETUP.INF - Apex Office 97 Extensions"
+    echo "[Setup]"
+    echo "Name=Apex Office 97 Extensions"
+    echo "Icon=$(python3 -c "import re;s=open('src/a97.h').read();b=s[s.index('enum {',s.index('ICO_COMPUTER')-40):];n=[x.strip() for x in re.sub(r'/\*.*?\*/','',b[b.index('{')+1:b.index('}')],flags=re.S).split(',') if x.strip()];print(n.index('ICO_XMGR'))")"
+    echo "Blurb=Four programs that work with Apex Office 97: Office Manager, to start the programs and look at your documents; Apex Calendar, with reminders to finish documents; Apex Calc, a calculator that works with Apex Books; and Apex Timer, with its bell."
+    echo "Folder=*OFFICE"
+    echo "Backdrop=EXTBG.WAL"
+    echo "Keep=OFFICE97.EXE"
+    echo "Marker=EXTEND.INI"
+    echo "Run=OFFICE97.EXE"
+    echo "[files]"
+    for f in $XD1; do echo "1,$f,$(stat -c %s $X/$f)"; done
+} | sed 's/$/\r/' > $X/SETUP.INF
+python3 tools/mkfloppy.py $DISKS/APEXEXT1.IMG --label "APEXEXT 1" $X/DISK1.TAG $X/SETUP.EXE $X/SETUP.INF $X/APEX97.APP $X/EXTBG.WAL $X/README.TXT $X/COPYING $(for f in $XD1; do echo $X/$f; done)
+cp $X/README.TXT $DISKS/EXTEND.TXT && sed -i 's/\r$//' $DISKS/EXTEND.TXT
+( cd $DISKS && rm -f ../Apex-Office-97-Extensions-Floppies.zip && python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f) for f in sys.argv[2:]]" ../Apex-Office-97-Extensions-Floppies.zip APEXEXT1.IMG EXTEND.TXT )
+echo "Done: build/Apex97-$VERSION-Floppies.zip, build/Apex-Office-97-Floppies.zip, build/Apex-Plus-97-Floppies.zip and build/Apex-Office-97-Extensions-Floppies.zip"

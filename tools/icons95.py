@@ -663,6 +663,64 @@ ICONS += [ico_write, ico_books, ico_show, ico_mail, ico_base, doc_with(ico_write
           doc_with(ico_base), ico_office, ico_inbox, ico_calendar, ico_contacts, ico_tasks, ico_sent, ico_outbox,
           ico_table, ico_query, ico_form, ico_report, ico_wizard, ico_template]
 
+# ------------------------------------------------------------------ Apex Office 97 Extensions
+def ico_xcal():
+    """Apex Calendar: a desk calendar on its stand, a ring binding, a red-circled day and a bell"""
+    im = new()
+    poly(im, [(5, 28), (27, 28), (25, 31), (7, 31)], rgb(120, 80, 40), rgb(70, 40, 15), (5, 28), (27, 31))
+    poly(im, [(5, 6), (27, 6), (27, 28), (5, 28)], WHITE, rgb(210, 214, 222), (5, 6), (27, 28), edge=rgb(50, 50, 60), w=0.6)
+    poly(im, [(5, 6), (27, 6), (27, 12), (5, 12)], rgb(70, 130, 230), rgb(20, 50, 150), (0, 6), (0, 12))
+    for x in (9, 13, 17, 21, 25): ellipse(im, (x - 1.2, 3.5, x + 1.2, 8), rgb(220, 220, 228), edge=rgb(60, 60, 70), w=0.35)
+    for r_ in range(3):
+        for c_ in range(5):
+            poly(im, [(7 + c_ * 4, 14 + r_ * 4.4), (9.6 + c_ * 4, 14 + r_ * 4.4), (9.6 + c_ * 4, 16.6 + r_ * 4.4), (7 + c_ * 4, 16.6 + r_ * 4.4)], rgb(150, 160, 180))
+    ellipse(im, (13.4, 17, 20.2, 23.4), None if False else rgb(255, 255, 255), edge=rgb(220, 30, 30), w=0.9)
+    sphere(im, 26, 25, 4.5, rgb(250, 200, 40), 0.7)
+    poly(im, [(24, 29), (28, 29), (27, 30.5), (25, 30.5)], rgb(160, 110, 10))
+    return im
+
+def ico_xcalc():
+    """Apex Calc: a calculator in front of a worksheet's grid, a sum sign on its display"""
+    im = new()
+    poly(im, [(2, 2), (24, 2), (24, 22), (2, 22)], WHITE, rgb(225, 235, 225), (2, 2), (24, 22), edge=rgb(70, 110, 70), w=0.5)
+    for k in range(1, 5): line(im, [(2, 2 + k * 4), (24, 2 + k * 4)], rgb(120, 170, 120), 0.4)
+    for k in range(1, 4): line(im, [(2 + k * 6, 2), (2 + k * 6, 22)], rgb(120, 170, 120), 0.4)
+    box(im, 12, 10, 16, 20, 2.5, 1.5, rgb(60, 90, 160))
+    poly(im, [(14, 12), (26, 12), (26, 16), (14, 16)], rgb(170, 210, 170), rgb(110, 150, 110), (14, 12), (14, 16), edge=rgb(20, 30, 20), w=0.4)
+    text(im, 20, 14, 'Σ', rgb(20, 40, 20), 5)
+    for r_ in range(3):
+        for c_ in range(3):
+            x, y = 14.5 + c_ * 4, 18 + r_ * 3.6
+            col = rgb(250, 140, 40) if (c_ == 2 and r_ == 2) else rgb(240, 242, 248)
+            poly(im, [(x, y), (x + 3, y), (x + 3, y + 2.6), (x, y + 2.6)], col, dim(col, 0.4), (x, y), (x + 3, y + 2.6), edge=rgb(20, 20, 40), w=0.3)
+    return im
+
+def ico_xtimer():
+    """Apex Timer: a twin-bell alarm clock"""
+    im = new()
+    line(im, [(8, 28), (6, 31)], rgb(60, 60, 70), 1.4); line(im, [(24, 28), (26, 31)], rgb(60, 60, 70), 1.4)
+    for cx in (7.5, 24.5): sphere(im, cx, 7, 5, rgb(240, 200, 60), 0.8)
+    line(im, [(13, 2.5), (19, 2.5)], rgb(80, 80, 90), 1.2); line(im, [(16, 2.5), (16, 5)], rgb(80, 80, 90), 1.0)
+    ellipse(im, (4, 6, 28, 30), rgb(230, 60, 50), rgb(130, 15, 10), (4, 6), (28, 30), edge=rgb(60, 10, 5), w=0.6)
+    ellipse(im, (7, 9, 25, 27), WHITE, rgb(215, 215, 220), (7, 9), (25, 27), edge=rgb(90, 90, 100), w=0.4)
+    for k in range(12):
+        a = k * math.pi / 6
+        line(im, [(16 + 7.6 * math.sin(a), 18 - 7.6 * math.cos(a)), (16 + 8.4 * math.sin(a), 18 - 8.4 * math.cos(a))], rgb(40, 40, 50), 0.5)
+    line(im, [(16, 18), (16, 12.5)], rgb(20, 20, 30), 0.9); line(im, [(16, 18), (20.5, 20.5)], rgb(20, 20, 30), 0.8)
+    return im
+
+def ico_xmgr():
+    """Office Manager: an open folder with the suite's four coloured tiles rising out of it"""
+    im = new()
+    poly(im, [(2, 9), (11, 9), (13, 12), (29, 12), (29, 28), (2, 28)], rgb(214, 160, 40), rgb(160, 110, 20), (2, 9), (29, 28), edge=rgb(90, 60, 10), w=0.6)
+    for k, c in enumerate((rgb(50, 100, 220), rgb(40, 160, 70), rgb(250, 140, 30), rgb(170, 40, 110))):
+        x, y = 7 + (k % 2) * 9, 2 + (k // 2) * 8
+        poly(im, [(x, y), (x + 8, y), (x + 8, y + 7), (x, y + 7)], lit(c, 0.3), dim(c, 0.3), (x, y), (x + 8, y + 7), edge=dim(c, 0.6), w=0.4)
+    poly(im, [(2, 16), (31, 16), (28, 29), (2, 29)], rgb(255, 225, 120), rgb(220, 170, 50), (2, 16), (28, 29), edge=rgb(110, 75, 15), w=0.6)
+    return im
+
+ICONS += [ico_xcal, ico_xcalc, ico_xtimer, ico_xmgr]
+
 POST = {16: dos_text}       # icon number: exact pixels drawn on the 32 x 32 one
 
 # ------------------------------------------------------------------ down to size: outline, dither

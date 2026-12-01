@@ -30,7 +30,7 @@ enum { WM_NEW = 1, WM_OPEN, WM_CLOSE, WM_SAVE, WM_SAVEAS, WM_PRINT, WM_PROPS, WM
        WM_UNDO, WM_REDO, WM_CUT, WM_COPY, WM_PASTE, WM_CLEAR, WM_SELALL, WM_FIND, WM_REPLACE, WM_FINDNEXT,
        WM_RULER, WM_PAGEBREAK, WM_DATE, WM_FONT, WM_PARA, WM_BULLETS, WM_CASE, WM_SPELL, WM_COUNT, WM_TABLE,
        WM_HELP, WM_ABOUT, WM_BOLD, WM_ITALIC, WM_UNDER, WM_LEFT, WM_CENTRE, WM_RIGHT, WM_JUSTIFY, WM_NUMBERS,
-       WM_BULLET, WM_COLOUR, WM_INDENT, WM_OUTDENT, WM_STYLE = 60, WM_FACE, WM_SIZE, WM_WINDOW = 80 };
+       WM_BULLET, WM_COLOUR, WM_INDENT, WM_OUTDENT, WM_STYLE = 60, WM_FACE, WM_SIZE, WM_WINDOW = 80, WM_REMIND = 95 };
 
 static MENUITEM WFile[] = { { "&New...\tCtrl+N", WM_NEW, -1 }, { "&Open...\tCtrl+O", WM_OPEN, -1 }, { "&Close", WM_CLOSE, -1 }, { "-" },
     { "&Save\tCtrl+S", WM_SAVE, -1 }, { "Save &As...", WM_SAVEAS, -1 }, { "-" }, { "&Print...\tCtrl+P", WM_PRINT, -1 }, { "-" },
@@ -42,7 +42,8 @@ static MENUITEM WView[] = { { "&Normal", 0, -1, NULL, MF_CHECK }, { "&Ruler", WM
 static MENUITEM WInsert[] = { { "&Break (Page)\tCtrl+Enter", WM_PAGEBREAK, -1 }, { "Date and &Time...", WM_DATE, -1 }, { NULL } };
 static MENUITEM WFormat[] = { { "&Font...", WM_FONT, -1 }, { "&Paragraph...", WM_PARA, -1 }, { "Bullets and &Numbering...", WM_BULLETS, -1 },
     { "Change Cas&e...", WM_CASE, -1 }, { NULL } };
-static MENUITEM WTools[] = { { "&Spelling...\tF7", WM_SPELL, -1 }, { "&Word Count...", WM_COUNT, -1 }, { NULL } };
+static MENUITEM WTools[] = { { "&Spelling...\tF7", WM_SPELL, -1 }, { "&Word Count...", WM_COUNT, -1 },
+    { "-" }, { "Remind Me to &Finish...", WM_REMIND, -1 }, { NULL } };
 static MENUITEM WTable[] = { { "&Insert Table...", WM_TABLE, -1, NULL, MF_GREY }, { NULL } };
 static MENUITEM WWindow[10] = { { NULL } };
 static MENUITEM WHelp[] = { { "Apex Write &Help", WM_HELP, -1 }, { "-" }, { "&About Apex Write", WM_ABOUT, -1 }, { NULL } };
@@ -954,7 +955,15 @@ void WordCount(WIN *w)
 
 /* ------------------------------------------------------------------ commands */
 BOOL WClose(WIN *w);
+void WCommand0(WIN *w, int Id);
+/* (the Extensions' commands first) */
 void WCommand(WIN *w, int Id)
+{
+    if (Id == WM_REMIND) { char p[96]; _fstrcpy(p, D(w)->Path); CalRemindDoc(w, p); return; }
+    WCommand0(w, Id);
+}
+
+void WCommand0(WIN *w, int Id)
 {
     WDOC FAR *d = D(w);
     unsigned lo = MIN(d->Caret, d->Anchor), hi = MAX(d->Caret, d->Anchor);
@@ -1339,6 +1348,7 @@ void OpenWrite(const char *Path)
     OfCombo(w, 1, 2, WM_SIZE, 44, PtNames, NPT)->Value = 1;
     w->Focus = -1;
     WView[1].Flags = MF_CHECK; WView[0].Flags = MF_CHECK;
+    if (!ExtPresent) WTools[2].Text = NULL;         /* (the reminder: Apex Office 97 Extensions') */
     WSetTitle(w);
     WinShow(w);
     if (Path) Load(w, Path);
@@ -1346,4 +1356,19 @@ void OpenWrite(const char *Path)
     return;
 nomem:
     MessageBox(NULL, "Apex Write", "There isn't enough memory to open another document.\n\nClose a document or another program and try again.", ICO_ERROR, MB_OK);
+}
+
+/* a document's start, as plain text (Office Manager's preview) */
+BOOL WritePeek(const char *Path, char FAR *Out, unsigned Max)
+{
+    FILE *f = fopen(Path, "rb");
+    char sig[4];
+    unsigned i = 0;
+    int c;
+    if (!f) return FALSE;
+    if (fread(sig, 1, 4, f) == 4 && !memcmp(sig, "AWD1", 4)) fseek(f, 10, SEEK_SET); else fseek(f, 0, SEEK_SET);
+    while (i + 1 < Max && (c = fgetc(f)) != EOF) { if (c == '\r') continue; Out[i++] = (char)(c == '\n' || c >= 32 ? c : ' '); }
+    Out[i] = 0;
+    fclose(f);
+    return TRUE;
 }

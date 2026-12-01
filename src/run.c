@@ -125,6 +125,17 @@ BOOL OfficePath(char *Out)
 
 BOOL OfficeInstalled(void) { char p[96]; return OfficePath(p); }
 
+/* Apex Office 97 Extensions: their Setup leaves EXTEND.INI in the Office folder; Out: that folder */
+BOOL OfficeExtensions(char *Dir)
+{
+    char p[96], *s;
+    if (!OfficePath(p)) return FALSE;
+    s = strrchr(p, '\\'); if (s) *s = 0;
+    if (Dir) strcpy(Dir, p);
+    strcat(p, "\\EXTEND.INI");
+    return access(p, 0) == 0;
+}
+
 /* Apex Office 97 is a program of its own: Apex97 hands the screen to it and comes back after */
 void OpenOffice(const char *Arg)
 {

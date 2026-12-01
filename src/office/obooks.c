@@ -37,7 +37,7 @@ enum { BK_NEW = 1, BK_OPEN, BK_CLOSE, BK_SAVE, BK_SAVEAS, BK_PRINT, BK_EXIT, BK_
        BK_FORMULABAR, BK_INSROW, BK_INSCOL, BK_CHART, BK_FUNCTION, BK_FMTCELLS, BK_COLWIDTH, BK_AUTOFIT,
        BK_SORTUP, BK_SORTDOWN, BK_HELP, BK_ABOUT, BK_BOLD, BK_ITALIC, BK_UNDER, BK_LEFT, BK_CENTRE, BK_RIGHT,
        BK_MERGE, BK_CURRENCY, BK_PERCENT, BK_COMMA, BK_DECINC, BK_DECDEC, BK_SUM, BK_FILL, BK_FORE, BK_SELALL,
-       BK_RENAME, BK_FACE = 60, BK_SIZE };
+       BK_RENAME, BK_FACE = 60, BK_SIZE, BK_XCALC = 70, BK_REMIND };
 
 static MENUITEM BFile[] = { { "&New...\tCtrl+N", BK_NEW, -1 }, { "&Open...\tCtrl+O", BK_OPEN, -1 }, { "&Close", BK_CLOSE, -1 }, { "-" },
     { "&Save\tCtrl+S", BK_SAVE, -1 }, { "Save &As...", BK_SAVEAS, -1 }, { "-" }, { "&Print...\tCtrl+P", BK_PRINT, -1 }, { "-" }, { "E&xit", BK_EXIT, -1 }, { NULL } };
@@ -52,7 +52,8 @@ static MENUITEM BView[] = { { "&Formula Bar", BK_FORMULABAR, -1, NULL, MF_CHECK 
 static MENUITEM BInsert[] = { { "&Rows", BK_INSROW, -1 }, { "&Columns", BK_INSCOL, -1 }, { "-" }, { "C&hart...", BK_CHART, -1 },
     { "&Function...", BK_FUNCTION, -1 }, { "-" }, { "Rena&me Sheet...", BK_RENAME, -1 }, { NULL } };
 static MENUITEM BFormat[] = { { "C&ells...\tCtrl+1", BK_FMTCELLS, -1 }, { "Column &Width...", BK_COLWIDTH, -1 }, { "&AutoFit Column", BK_AUTOFIT, -1 }, { NULL } };
-static MENUITEM BData[] = { { "Sort &Ascending", BK_SORTUP, -1 }, { "Sort &Descending", BK_SORTDOWN, -1 }, { NULL } };
+static MENUITEM BData[] = { { "Sort &Ascending", BK_SORTUP, -1 }, { "Sort &Descending", BK_SORTDOWN, -1 },
+    { "-" }, { "Apex &Calc...\tCtrl+Shift+C", BK_XCALC, -1 }, { "Remind Me to &Finish...", BK_REMIND, -1 }, { NULL } };
 static MENUITEM BHelp[] = { { "Apex Books &Help", BK_HELP, -1 }, { "-" }, { "&About Apex Books", BK_ABOUT, -1 }, { NULL } };
 static MENU BMenu[] = { { "&File", BFile }, { "&Edit", BEdit }, { "&View", BView }, { "&Insert", BInsert }, { "F&ormat", BFormat },
     { "&Data", BData }, { "&Help", BHelp }, { NULL } };
@@ -1040,6 +1041,14 @@ BOOL BSave(WIN *w, BOOL As)
             if (e->Src) _fstrncpy(s, e->Src, 130);
             fprintf(f, "CELL %d %d %d %d %d %d %d %d %d|%s\n", e->Sheet, e->Col, e->Row, e->Fmt, e->Dec, e->Align, e->Style, e->Fore, e->Back, s);
         }
+        /* (and what the top corner's sums come to, for Office Manager's look at it: it doesn't work them out) */
+        for (i = 0; i < b->NCells; i++) {
+            CELL FAR *e = &b->Cells[i];
+            if (e->Sheet != 0 || e->Row >= 8 || e->Col >= 6 || !e->Src || e->Src[0] != '=') continue;
+            Shown(b, e, s, sizeof(s));
+            s[13] = 0;
+            fprintf(f, "SHOWN %d %d|%s\n", e->Col, e->Row, s);
+        }
     }
     if (ferror(f)) { fclose(f); MessageBox(w, "Apex Books", "The disk is full: the workbook wasn't saved.", ICO_ERROR, MB_OK); return FALSE; }
     fclose(f);
@@ -1348,7 +1357,16 @@ void AutoSum(WIN *w)
 }
 
 BOOL BClose(WIN *w);
+void BCommand0(WIN *w, int Id);
+/* (the Extensions' commands first) */
 void BCommand(WIN *w, int Id)
+{
+    if (Id == BK_XCALC) { Commit(w); OpenXCalc(); return; }
+    if (Id == BK_REMIND) { char p[96]; Commit(w); _fstrcpy(p, B(w)->Path); CalRemindDoc(w, p); return; }
+    BCommand0(w, Id);
+}
+
+void BCommand0(WIN *w, int Id)
 {
     BOOK FAR *b = B(w);
     CELL FAR *e = CellAt(b, b->Sheet, b->CurR, b->CurC);
@@ -1546,7 +1564,7 @@ BOOL BKey(WIN *w, int k)
     switch (ch) {
     case 1: BCommand(w, BK_SELALL); return TRUE;
     case 2: BCommand(w, BK_BOLD); return TRUE;
-    case 3: BCommand(w, BK_COPY); return TRUE;
+    case 3: BCommand(w, shift && ExtPresent ? BK_XCALC : BK_COPY); return TRUE;
     case 4: BCommand(w, BK_FILLDOWN); return TRUE;
     case 6: BCommand(w, BK_FIND); return TRUE;
     case 9: if ((k >> 8) == 0x17) { BCommand(w, BK_ITALIC); return TRUE; } break;
@@ -1756,10 +1774,105 @@ void OpenBooks(const char *Path)
     w->MinW = 300; w->MinH = 200;
     w->Focus = -1;
     BView[0].Flags = MF_CHECK;
+    if (!ExtPresent) BData[2].Text = NULL;          /* (Apex Calc and the reminder: the Extensions') */
     BTitle(w);
     WinShow(w);
     if (Path) BLoad(w, Path);
     return;
 nomem:
     MessageBox(NULL, "Apex Books", "There isn't enough memory to open another workbook.\n\nClose something and try again.", ICO_ERROR, MB_OK);
+}
+
+/* ------------------------------------------------------------------ for the Extensions: Apex Calc, Office Manager */
+WIN *BooksTop(void)
+{
+    int i;
+    for (i = NWins - 1; i >= 0; i--) if (Wins[i]->Command == BCommand && Wins[i]->Visible) return Wins[i];
+    return NULL;
+}
+
+/* the numbers in the selection (or, a single cell chosen, the run of numbers above it): how many there
+   are; Range "B2:B6", *Count the cells looked at */
+int BooksSelection(WIN *w, double *Vals, int Max, char *Range, int *Count)
+{
+    BOOK FAR *b = B(w);
+    int c0, r0, c1, r1, r, c, n = 0;
+    char a[8], z[8];
+    Commit(w);
+    Cur = b;
+    SelBox(b, &c0, &r0, &c1, &r1);
+    if (c0 == c1 && r0 == r1) {     /* one cell: the numbers above it, as AutoSum takes them */
+        r1 = r0 - 1;
+        while (r1 >= 0 && !CellAt(b, b->Sheet, r1, c0)) r1--;
+        r0 = r1;
+        while (r0 > 0) { CELL FAR *e = CellAt(b, b->Sheet, r0 - 1, c0); if (!e) break; Eval(e); if (e->Kind != K_NUM) break; r0--; }
+        if (r1 < 0) { *Count = 0; Range[0] = 0; return 0; }
+    }
+    *Count = 0;
+    for (r = r0; r <= r1; r++) for (c = c0; c <= c1; c++) {
+        CELL FAR *e = CellAt(b, b->Sheet, r, c);
+        (*Count)++;
+        if (!e) continue;
+        Eval(e);
+        if (e->Kind == K_NUM && n < Max) Vals[n++] = e->Val;
+    }
+    RefName(c0, r0, a); RefName(c1, r1, z);
+    sprintf(Range, "%s:%s", a, z);
+    return n;
+}
+
+/* the answer into the cell below the selection (a row of cells: to the right of it) */
+BOOL BooksPlace(WIN *w, const char *Src)
+{
+    BOOK FAR *b = B(w);
+    int c0, r0, c1, r1, r, c;
+    Commit(w);
+    SelBox(b, &c0, &r0, &c1, &r1);
+    if (c0 == c1 && r0 == r1) { r = r0; c = c0; }          /* (one cell chosen: the numbers were above it) */
+    else if (r0 == r1 && c1 > c0) { r = r0; c = c1 + 1; }  /* a row */
+    else { r = r1 + 1; c = c0; }                           /* a column (or a block: under its first column) */
+    if (r >= NROWS || c >= NCOLS) return FALSE;
+    SetSrc(b, b->Sheet, r, c, Src);
+    Recalc(b);
+    b->CurC = b->AncC = c; b->CurR = b->AncR = r;
+    InView(w);
+    Modified(w);
+    Refresh(w);
+    WinActivate(w);
+    return TRUE;
+}
+
+/* a workbook's top left, as Books would show it (Office Manager's preview) */
+BOOL BooksPeek(const char *Path, char (*Cells)[6][14], int Rows)
+{
+    /* (read lightly - no workbook made: Office Manager may be short of memory, with Books open too) */
+    FILE *f = fopen(Path, "r");
+    static char line[200];
+    BOOL csv = strlen(Path) > 4 && !stricmp(Path + strlen(Path) - 4, ".CSV");
+    int r = 0, v[9];
+    if (!f) return FALSE;
+    while (fgets(line, sizeof(line), f)) {
+        char *bar = strchr(line, '|');
+        line[strcspn(line, "\r\n")] = 0;
+        if (csv) {
+            char *p = line;
+            int c = 0, k;
+            if (r >= Rows) break;
+            while (*p && c < 6) {
+                k = 0;
+                if (*p == '"') { p++; while (*p && *p != '"') { if (k < 13) Cells[r][c][k++] = *p; p++; } if (*p == '"') p++; }
+                else while (*p && *p != ',') { if (k < 13) Cells[r][c][k++] = *p; p++; }
+                Cells[r][c][k] = 0;
+                if (*p == ',') p++;
+                c++;
+            }
+            r++;
+        } else if (bar && !strncmp(line, "CELL ", 5) && sscanf(line + 5, "%d %d %d", &v[0], &v[1], &v[2]) == 3) {
+            if (v[0] == 0 && v[1] >= 0 && v[1] < 6 && v[2] >= 0 && v[2] < Rows) { strncpy(Cells[v[2]][v[1]], bar + 1, 13); Cells[v[2]][v[1]][13] = 0; }
+        } else if (bar && !strncmp(line, "SHOWN ", 6) && sscanf(line + 6, "%d %d", &v[1], &v[2]) == 2) {
+            if (v[1] >= 0 && v[1] < 6 && v[2] >= 0 && v[2] < Rows) { strncpy(Cells[v[2]][v[1]], bar + 1, 13); Cells[v[2]][v[1]][13] = 0; }
+        }
+    }
+    fclose(f);
+    return TRUE;
 }

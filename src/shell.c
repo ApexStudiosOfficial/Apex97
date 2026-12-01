@@ -81,7 +81,7 @@ static void DeskCommand(WIN *w, int Id)
 char LogOffText[40] = "&Log Off...";
 static void LogOff(void);
 enum { SM_NOTEPAD = 1000, SM_PAINT, SM_CALC, SM_MINES, SM_DOS, SM_EXPLORER, SM_CPANEL, SM_HELP, SM_RUN, SM_SHUTDOWN,
-       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_THEMES, SM_TASKBAR, SM_TASKLIST, SM_SYSMON, SM_RECENT = 1100, SM_USER = 1200 };
+       SM_FIND, SM_DOCS, SM_DISPLAY, SM_MPLAYER, SM_SCANDISK, SM_LOGOFF, SM_OWRITE, SM_OBOOKS, SM_OSHOW, SM_OMAIL, SM_OBASE, SM_OMGR, SM_OCAL, SM_OCALC, SM_OTIMER, SM_THEMES, SM_TASKBAR, SM_TASKLIST, SM_SYSMON, SM_RECENT = 1100, SM_USER = 1200 };
 static MENUITEM ToolItems[] = { { "ScanDisk", SM_SCANDISK, ICO_HARDDISK }, { "System Monitor", SM_SYSMON, ICO_SYSTEM }, { "Task List", SM_TASKLIST, ICO_APP }, { NULL } };
 static MENU SysTools = { "System Tools", ToolItems };
 static MENUITEM AccItems[] = { { "System Tools", 0, ICO_PROGRAMS, &SysTools }, { "Calculator", SM_CALC, ICO_CALC },
@@ -90,7 +90,10 @@ static MENU Accessories = { "Accessories", AccItems };
 static MENUITEM GameItems[] = { { "Minesweeper", SM_MINES, ICO_MINES }, { NULL } };
 static MENU Games = { "Games", GameItems };
 static MENUITEM OfficeItems[] = { { "Apex Write", SM_OWRITE, ICO_WRITE }, { "Apex Books", SM_OBOOKS, ICO_BOOKS }, { "Apex Show", SM_OSHOW, ICO_SHOW },
-    { "Apex Mail", SM_OMAIL, ICO_MAIL }, { "Apex Base", SM_OBASE, ICO_BASE }, { NULL } };
+    { "Apex Mail", SM_OMAIL, ICO_MAIL }, { "Apex Base", SM_OBASE, ICO_BASE }, { NULL, 0, -1 },
+    /* (Apex Office 97 Extensions, once they're installed: [5] becomes a separator) */
+    { "Office Manager", SM_OMGR, ICO_XMGR }, { "Apex Calendar", SM_OCAL, ICO_XCAL }, { "Apex Calc", SM_OCALC, ICO_XCALC },
+    { "Apex Timer", SM_OTIMER, ICO_XTIMER }, { NULL } };
 static MENU OfficeMenu = { "Apex Office 97", OfficeItems };
 static MENUITEM ProgItems[6 + MAXUSER + 1] = {
     { "Apex Office 97", 0, ICO_OFFICE, &OfficeMenu, 0 },
@@ -181,6 +184,7 @@ static void ShowStart(void)
     WIN *p;
     if (StartOpen()) { CloseMenus(); return; }
     Programs.Items = OfficeInstalled() ? ProgItems : ProgItems + 1;     /* (Apex Office 97, when it's installed) */
+    OfficeItems[5].Text = OfficeExtensions(NULL) ? "-" : NULL;          /* (and its Extensions) */
     if (ThemesInstalled()) { SetItems[3].Text = "Desktop &Themes"; SetItems[3].Id = SM_THEMES; SetItems[3].Icon = ICO_THEMES; }    /* (and Apex Plus! 97) */
     else SetItems[3].Text = NULL;
     StartUserLoad();
@@ -246,6 +250,12 @@ static void RunDialog(void)
             if (!strcmp(up, "SHOW")) { OpenOffice("/SHOW"); return; }
             if (!strcmp(up, "MAIL")) { OpenOffice("/MAIL"); return; }
             if (!strcmp(up, "BASE")) { OpenOffice("/BASE"); return; }
+            if (OfficeExtensions(NULL)) {
+                if (!strcmp(up, "OFFICE") || !strcmp(up, "MANAGER")) { OpenOffice("/MANAGER"); return; }
+                if (!strcmp(up, "CALENDAR")) { OpenOffice("/CALENDAR"); return; }
+                if (!strcmp(up, "TIMER")) { OpenOffice("/TIMER"); return; }
+                if (!strcmp(up, "APEXCALC") || !strcmp(up, "XCALC")) { OpenOffice("/XCALC"); return; }
+            }
         }
         /* (to see the blue screen: a divide error, or a hang) */
         if (!strcmp(up, "CRASHTEST")) { volatile int z = 0; volatile int q = 1 / z; (void)q; return; }
@@ -669,6 +679,10 @@ static void TaskCommand(WIN *w, int Id)
     case SM_OSHOW: OpenOffice("/SHOW"); break;
     case SM_OMAIL: OpenOffice("/MAIL"); break;
     case SM_OBASE: OpenOffice("/BASE"); break;
+    case SM_OMGR: OpenOffice("/MANAGER"); break;
+    case SM_OCAL: OpenOffice("/CALENDAR"); break;
+    case SM_OCALC: OpenOffice("/XCALC"); break;
+    case SM_OTIMER: OpenOffice("/TIMER"); break;
     case SM_TASKBAR: case 925: OpenTaskbarProps(); break;
     case 921: case 922: case 923: WinArrange(Id - 921); break;
     case 924: OpenTaskList(); break;
@@ -684,7 +698,9 @@ static void TaskCommand(WIN *w, int Id)
    the saver itself only comes in when it runs) */
 static void ShellIdle(void)
 {
+    static DWORD lastCal;
     if (Set.Saver > 0 && Ticks() - InputTick > (DWORD)Set.SaverWait * 1092UL) SaverRun(Set.Saver);
+    if (Ticks() - lastCal >= 1092UL && LoggedOn && !OpenMenu) { lastCal = Ticks(); RemindCheck(); }     /* (Apex Calendar's reminders) */
 }
 
 static void ShellKey(int k)
@@ -697,8 +713,9 @@ static void ShellKey(int k)
 }
 
 /* ------------------------------------------------------------------ starting */
+static BOOL A97Icons(int Kind, int Id) { return (Kind != 2 && Kind != 3) || Id <= ICO_OFFICE || Id >= ICO_XCAL; }
 static BOOL Back;
-static char BackUser[24];
+static char BackUser[24], RunAfter[96];
 int main(int argc, char **argv)
 {
     int i;
@@ -712,9 +729,10 @@ int main(int argc, char **argv)
         if (!stricmp(argv[i], "/BACK")) { logo = FALSE; Back = TRUE; }       /* back from Apex Office 97 */
         if (!strnicmp(argv[i], "/USER:", 6)) strncpy(BackUser, argv[i] + 6, sizeof(BackUser) - 1);
         if (!stricmp(argv[i], "/THEMES")) themes = TRUE;             /* (from Apex Plus! 97 Setup) */
+        if (!strnicmp(argv[i], "/RUN:", 5)) strncpy(RunAfter, argv[i] + 5, sizeof(RunAfter) - 1);     /* (a Setup: "Start it now") */
     }
     ResWant48 = DeskWants48;            /* (the desktop's large icons, if they're on) */
-    ResIcons = ICO_OFFICE + 1;          /* (Apex Office's own icons stay in the file) */
+    ResWant = A97Icons;                 /* (Apex Office's own icons stay in the file) */
     SettingsLoad();
     if (!GfxInit(Set.Width, Set.Height) && !GfxInit(640, 480)) {
         printf("Apex97 needs a video card with VESA Super VGA (640 x 480, 256 colours).\n"
@@ -772,6 +790,7 @@ int main(int argc, char **argv)
         if (Set.ShowTips) OpenWelcome();
     }
     if (themes) OpenThemes();           /* (Apex Plus! 97 Setup asked for Desktop Themes) */
+    if (RunAfter[0]) RunProgram(RunAfter);
     RunLoop(&Quit);
     SoundDone();
     GfxText();

@@ -43,6 +43,14 @@ Apex97 starts from APEX-DOS the way Windows 95 started from DOS: a dithered star
   A display driver is used only after a test shows its banks are the BIOS's; otherwise Apex97 falls back to `VBE.DRV`, then the BIOS.
   A 3Dfx Voodoo2 (a 3D-only card, with no 2D part) is found and listed in System Properties; the desktop runs on the 2D card beside it.
 
+- **Apex Office 97 Extensions** (their own floppy, `APEXEXT1.IMG`, installed from Add/Remove Programs or `A:\SETUP` inside
+  Apex97; Apex Office 97 first): **Office Manager** (where Office starts: a big button for each program, and My Documents with a
+  preview of the one picked), **Apex Calendar** (a month at a time; events with reminders, and a document to finish - the reminder
+  opens it, in Apex Office or straight from the Apex97 desktop), **Apex Calc** (a calculator with a tape that reads the numbers
+  picked in Apex Books and puts the sum, average, smallest, largest, count or product below them, as a formula or a number;
+  Ctrl+Shift+C in Books), and **Apex Timer** (a countdown with its own bell). Write, Books and Show get "Remind Me to Finish...".
+  Removing them puts Office's own `OFFICE97.EXE` back.
+
 All of Apex97's pictures, icons and tunes are its own, drawn by `tools/mkassets.py`; the fonts are made from DejaVu Sans and Serif.
 
 Sound: Apex97's own digital sounds (start-up, shut-down, ding, error, in `APEX97.SND`, made by

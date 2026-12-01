@@ -34,7 +34,7 @@ static const char *DesignNames[] = { "Plain", "Blue Horizon", "Sunrise", "Ledger
 enum { SM_NEW = 1, SM_OPEN, SM_CLOSE, SM_SAVE, SM_SAVEAS, SM_PRINT, SM_EXIT, SM_UNDO, SM_CUT, SM_COPY, SM_PASTE, SM_DELSLIDE,
        SM_DUPSLIDE, SM_SELALL, SM_VSLIDE, SM_VOUTLINE, SM_VSORTER, SM_VSHOW, SM_NEWSLIDE, SM_DATE, SM_TEXTBOX, SM_DESIGN, SM_LAYOUT,
        SM_HELP, SM_ABOUT, SM_BOLD, SM_ITALIC, SM_UNDER, SM_LEFT, SM_CENTRE, SM_ARROW, SM_RECT, SM_OVAL, SM_LINE, SM_FILL, SM_TEXTCOL,
-       SM_PREV, SM_NEXT, SM_BULLETS };
+       SM_PREV, SM_NEXT, SM_BULLETS, SM_REMIND = 90 };
 
 static MENUITEM SFile[] = { { "&New...\tCtrl+N", SM_NEW, -1 }, { "&Open...\tCtrl+O", SM_OPEN, -1 }, { "&Close", SM_CLOSE, -1 }, { "-" },
     { "&Save\tCtrl+S", SM_SAVE, -1 }, { "Save &As...", SM_SAVEAS, -1 }, { "-" }, { "&Print...\tCtrl+P", SM_PRINT, -1 }, { "-" }, { "E&xit", SM_EXIT, -1 }, { NULL } };
@@ -44,7 +44,7 @@ static MENUITEM SView[] = { { "&Slides", SM_VSLIDE, -1 }, { "&Outline", SM_VOUTL
     { "Slide Sho&w\tF5", SM_VSHOW, -1 }, { NULL } };
 static MENUITEM SInsert[] = { { "&New Slide...\tCtrl+M", SM_NEWSLIDE, -1 }, { "-" }, { "Date and &Time", SM_DATE, -1 }, { "Te&xt Box", SM_TEXTBOX, -1 }, { NULL } };
 static MENUITEM SFormat[] = { { "Apply &Design...", SM_DESIGN, -1 }, { "Slide &Layout...", SM_LAYOUT, -1 }, { "-" }, { "&Bullet", SM_BULLETS, -1 }, { NULL } };
-static MENUITEM SShow[] = { { "&View Show\tF5", SM_VSHOW, -1 }, { NULL } };
+static MENUITEM SShow[] = { { "&View Show\tF5", SM_VSHOW, -1 }, { "-" }, { "Remind Me to &Finish...", SM_REMIND, -1 }, { NULL } };
 static MENUITEM SHelp[] = { { "Apex Show &Help", SM_HELP, -1 }, { "-" }, { "&About Apex Show", SM_ABOUT, -1 }, { NULL } };
 static MENU SMenu[] = { { "&File", SFile }, { "&Edit", SEdit }, { "&View", SView }, { "&Insert", SInsert }, { "F&ormat", SFormat },
     { "Sli&de Show", SShow }, { "&Help", SHelp }, { NULL } };
@@ -742,7 +742,15 @@ void SlideShow(WIN *w, int From)
 
 /* ------------------------------------------------------------------ commands */
 BOOL SClose(WIN *w);
+void SCommand0(WIN *w, int Id);
+/* (the Extensions' commands first) */
 void SCommand(WIN *w, int Id)
+{
+    if (Id == SM_REMIND) { char p[96]; _fstrcpy(p, S(w)->Path); CalRemindDoc(w, p); return; }
+    SCommand0(w, Id);
+}
+
+void SCommand0(WIN *w, int Id)
 {
     SHOW FAR *sh = S(w);
     SLIDE FAR *s = &sh->S[sh->Cur];
@@ -1103,6 +1111,7 @@ void OpenShow(const char *Path)
     w->MinW = 360; w->MinH = 280;
     w->Focus = -1;
     STitle(w);
+    if (!ExtPresent) SShow[1].Text = NULL;          /* (the reminder: Apex Office 97 Extensions') */
     WinShow(w);
     if (Path) { SLoad(w, Path); return; }
     Flush();
@@ -1116,4 +1125,20 @@ void OpenShow(const char *Path)
     return;
 nomem:
     MessageBox(NULL, "Apex Show", "There isn't enough memory to open another presentation.", ICO_ERROR, MB_OK);
+}
+
+/* a presentation's first slide (Office Manager's preview) */
+BOOL ShowPeek(const char *Path, char *Title, char *Body, int *Design, int *Slides)
+{
+    FILE *f = fopen(Path, "rb");
+    char sig[4];
+    WORD n, d;
+    static SLIDE s;
+    if (!f) return FALSE;
+    if (fread(sig, 1, 4, f) != 4 || memcmp(sig, "ASH1", 4) || fread(&n, 2, 1, f) != 1 || fread(&d, 2, 1, f) != 1 || fread(&s, sizeof(SLIDE), 1, f) != 1) { fclose(f); return FALSE; }
+    fclose(f);
+    strncpy(Title, s.Title, 79); Title[79] = 0;
+    strncpy(Body, s.Body, 199); Body[199] = 0;
+    *Design = d < NDESIGNS ? d : 0; *Slides = n;
+    return TRUE;
 }

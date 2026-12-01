@@ -24,11 +24,22 @@ static char ProductId[32];
 static void DeskPaint(WIN *w) { DeskDraw(); (void)w; }
 
 /* ------------------------------------------------------------------ the Start menu */
-enum { OS_WRITE = 3000, OS_BOOKS, OS_SHOW, OS_MAIL, OS_BASE, OS_OPEN, OS_BACK, OS_HELP };
+enum { OS_WRITE = 3000, OS_BOOKS, OS_SHOW, OS_MAIL, OS_BASE, OS_OPEN, OS_BACK, OS_HELP, OS_MGR, OS_CAL, OS_XCALC, OS_TIMER };
 static MENUITEM StartItems[] = {
     { "Apex &Write", OS_WRITE, ICO_WRITE, NULL, MF_BIG }, { "Apex &Books", OS_BOOKS, ICO_BOOKS, NULL, MF_BIG },
     { "Apex &Show", OS_SHOW, ICO_SHOW, NULL, MF_BIG }, { "Apex &Mail", OS_MAIL, ICO_MAIL, NULL, MF_BIG },
     { "Apex B&ase", OS_BASE, ICO_BASE, NULL, MF_BIG }, { "-", 0, -1, NULL, 0 },
+    { "&Open Office Document...", OS_OPEN, ICO_FOLDEROPEN, NULL, MF_BIG }, { "Apex Office &Help", OS_HELP, ICO_HELP, NULL, MF_BIG },
+    { "-", 0, -1, NULL, 0 }, { "&Close Apex Office", OS_BACK, ICO_SHUTDOWN, NULL, MF_BIG }, { NULL } };
+
+/* with the Extensions: theirs too */
+static MENUITEM XStartItems[] = {
+    { "Office &Manager", OS_MGR, ICO_XMGR, NULL, MF_BIG }, { "-", 0, -1, NULL, 0 },
+    { "Apex &Write", OS_WRITE, ICO_WRITE, NULL, MF_BIG }, { "Apex &Books", OS_BOOKS, ICO_BOOKS, NULL, MF_BIG },
+    { "Apex &Show", OS_SHOW, ICO_SHOW, NULL, MF_BIG }, { "Apex &Mail", OS_MAIL, ICO_MAIL, NULL, MF_BIG },
+    { "Apex B&ase", OS_BASE, ICO_BASE, NULL, MF_BIG }, { "-", 0, -1, NULL, 0 },
+    { "Apex &Calendar", OS_CAL, ICO_XCAL, NULL, MF_BIG }, { "Apex Ca&lc", OS_XCALC, ICO_XCALC, NULL, MF_BIG }, { "Apex &Timer", OS_TIMER, ICO_XTIMER, NULL, MF_BIG },
+    { "-", 0, -1, NULL, 0 },
     { "&Open Office Document...", OS_OPEN, ICO_FOLDEROPEN, NULL, MF_BIG }, { "Apex Office &Help", OS_HELP, ICO_HELP, NULL, MF_BIG },
     { "-", 0, -1, NULL, 0 }, { "&Close Apex Office", OS_BACK, ICO_SHUTDOWN, NULL, MF_BIG }, { NULL } };
 
@@ -38,7 +49,7 @@ static void ShowStart(void)
     WIN *p;
     if (StartOpen()) { CloseMenus(); return; }
     CloseMenus();
-    p = PopupMenu(TaskbarWin, StartItems, 2, 0, 22);
+    p = PopupMenu(TaskbarWin, ExtPresent ? XStartItems : StartItems, 2, 0, 22);
     if (!p) return;
     p->R.y = ScreenH - TASKH - p->R.h + 3;
     WinLayout(p);
@@ -85,6 +96,10 @@ static void StartCommand(int Id)
     case OS_SHOW: OpenShow(NULL); break;
     case OS_MAIL: OpenMail(); break;
     case OS_BASE: OpenBase(NULL); break;
+    case OS_MGR: OpenManager(); break;
+    case OS_CAL: OpenCalendar(); break;
+    case OS_XCALC: OpenXCalc(); break;
+    case OS_TIMER: OpenTimer(); break;
     case OS_HELP: OfficeHelp(NULL, "Apex Office 97"); break;
     case OS_OPEN: {
         static char p[96] = "";
@@ -109,7 +124,9 @@ static void TaskCommand(WIN *w, int Id) { StartCommand(Id); (void)w; }
 
 static void TaskTimer(WIN *w)
 {
+    static DWORD lastCal;
     if (TaskClockTick()) Invalidate(MkRect(w->R.x + w->R.w - 70, w->R.y, 70, w->R.h));
+    if (ExtPresent && Ticks() - lastCal >= 1092UL && !OpenMenu) { lastCal = Ticks(); CalTick(); }      /* (Apex Calendar's reminders, once a minute) */
     TaskbarAutoHide();
 }
 
@@ -119,8 +136,9 @@ void OfficeTaskbar(void) { if (TaskbarWin) InvalidateWin(TaskbarWin); }
    buttons, one a program, at the top right of the screen */
 static WIN *ShortBar;
 static int ShortHot = -1;
-static const int ShortIcons[] = { ICO_OFFICE, ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE };
-static const int ShortIds[] = { 0, OS_WRITE, OS_BOOKS, OS_SHOW, OS_MAIL, OS_BASE };
+static const int ShortIcons[] = { ICO_OFFICE, ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE, ICO_XMGR, ICO_XCAL, ICO_XCALC, ICO_XTIMER };
+static const int ShortIds[] = { 0, OS_WRITE, OS_BOOKS, OS_SHOW, OS_MAIL, OS_BASE, OS_MGR, OS_CAL, OS_XCALC, OS_TIMER };
+#define NSHORT (ExtPresent ? 10 : 6)
 static const char *ShortTips[] = { "Apex Office 97", "New Apex Write document", "New Apex Books workbook",
                                    "New Apex Show presentation", "Apex Mail", "New Apex Base database" };
 
@@ -130,7 +148,7 @@ static void ShortPaint(WIN *w)
     int i;
     FillRect(r.x, r.y, r.w, r.h, Sc.Face);
     Bevel(r.x, r.y, r.w, r.h, FALSE);
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < NSHORT; i++) {
         int x = r.x + 4 + i * 26 + (i > 0) * 6, y = r.y + 4;
         if (i == ShortHot && i > 0) Bevel1(x - 2, y - 2, 24, 24, (MouseButtons & 1) != 0);
         DrawPic(&Icon16[ShortIcons[i]], x + 2, y + 2);
@@ -141,7 +159,7 @@ static void ShortPaint(WIN *w)
 static void ShortMouse(WIN *w, int Ev, int x, int y)
 {
     int i = x < 30 ? 0 : (x - 10) / 26;
-    if (y < 0 || y > w->R.h || i > 5) i = -1;
+    if (y < 0 || y > w->R.h || i >= NSHORT) i = -1;
     if (i != ShortHot) { ShortHot = i; InvalidateWin(w); }
     if (Ev == M_UP && i > 0) StartCommand(ShortIds[i]);
     if (Ev == M_DOWN || Ev == M_UP) InvalidateWin(w);
@@ -305,7 +323,7 @@ int main(int argc, char **argv)
     TaskbarWin = WinCreate("Taskbar", -1, 0, ScreenH - TASKH, ScreenW, TASKH, WS_TOPMOST | WS_NOTASK);
     TaskbarWin->Paint = TaskPaint; TaskbarWin->Mouse = TaskMouse; TaskbarWin->Timer = TaskTimer; TaskbarWin->Command = TaskCommand;
     WinShow(TaskbarWin);
-    ShortBar = WinCreate("Office Shortcut Bar", -1, ScreenW - 176, 0, 172, 28, WS_TOPMOST | WS_NOTASK);
+    ShortBar = WinCreate("Office Shortcut Bar", -1, ScreenW - 18 - NSHORT * 26, 0, 14 + NSHORT * 26, 28, WS_TOPMOST | WS_NOTASK);
     ShortBar->Paint = ShortPaint; ShortBar->Mouse = ShortMouse; ShortBar->Timer = ShortTimer;
     WinShow(ShortBar);
     TaskbarPlace();                     /* (Taskbar Properties: on top or not, tucked away or not) */
@@ -324,7 +342,13 @@ int main(int argc, char **argv)
         else if (!stricmp(open, "/SHOW")) OpenShow(NULL);
         else if (!stricmp(open, "/MAIL")) OpenMail();
         else if (!stricmp(open, "/BASE")) OpenBase(NULL);
+        else if (!stricmp(open, "/MANAGER")) OpenManager();
+        else if (!stricmp(open, "/CALENDAR")) OpenCalendar();
+        else if (!stricmp(open, "/XCALC")) OpenXCalc();
+        else if (!stricmp(open, "/TIMER")) OpenTimer();
+        else if (ExtPresent) OpenManager(); else OpenWrite(NULL);
     } else if (open && open[0]) OpenByName(open);
+    else if (ExtPresent) OpenManager();
     else OpenWrite(NULL);
     /* the loop: until Close Apex Office, or the last program closes */
     {

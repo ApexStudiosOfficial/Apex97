@@ -46,11 +46,11 @@ static void IdxLoad(void)
 /* LZSS (as tools/mkassets.py packs it) from the file into Out */
 static BOOL Unpack(FILE *f, DWORD PLen, BYTE FAR *Out, WORD FLen)
 {
-    static BYTE ring[4096];
+    BYTE FAR *ring = ResLendRing();
     static BYTE in[512];
     int pos = 0, flags = 0, bits = 0, have = 0, at = 0;
     WORD done = 0;
-    memset(ring, 0, sizeof(ring));
+    _fmemset(ring, 0, 4096);
 #define NEXT() (at < have ? in[at++] : ((have = (int)fread(in, 1, (size_t)MIN((DWORD)sizeof(in), PLen), f)) <= 0 ? -1 : (PLen -= have, at = 1, in[0])))
     while (done < FLen) {
         int b;

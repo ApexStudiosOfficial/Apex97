@@ -87,6 +87,19 @@ static BOOL ArRemove(PROG *p)
             line[strcspn(line, "\r\n")] = 0;
             if (!strncmp(line, "File=", 5)) { _dos_setfileattr(line + 5, _A_NORMAL); remove(line + 5); }
             if (!strncmp(line, "Dir=", 4) && nd < 8) strcpy(dirs[nd++], line + 4);
+            if (!strncmp(line, "Restore=", 8)) {       /* a file it replaced: the one kept (.OLD) goes back */
+                char old[96], *e;
+                strcpy(old, line + 8); e = strrchr(old, '.'); if (e) strcpy(e, ".OLD");
+                if (!access(old, 0)) { remove(line + 8); rename(old, line + 8); }
+            }
+            if (!strncmp(line, "Menu=", 5)) {          /* its entry on the Programs menu */
+                int i;
+                StartUserLoad();
+                for (i = 0; i < NUser; i++) if (!stricmp(UserName_[i], line + 5)) {
+                    for (; i < NUser - 1; i++) { strcpy(UserName_[i], UserName_[i + 1]); strcpy(UserPath[i], UserPath[i + 1]); }
+                    NUser--; StartUserSave(); break;
+                }
+            }
         }
         fclose(u);
         for (i = nd - 1; i >= 0; i--) Empty(dirs[i]);

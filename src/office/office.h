@@ -33,6 +33,24 @@ void OpenMail(void);
 void OpenBase(const char *Path);
 void OpenByName(const char *Path);      /* by the file's kind */
 
+/* ------------------------------------------------------------------ Apex Office 97 Extensions (their own disk:
+   Setup puts in an OFFICE97.EXE with them inside; without them, noext.c answers for them) */
+extern BOOL ExtPresent;                 /* the Extensions are in this OFFICE97.EXE */
+void OpenCalendar(void);                /* Apex Calendar */
+void OpenXCalc(void);                   /* Apex Calc (with Apex Books) */
+void OpenTimer(void);                   /* Apex Timer */
+void OpenManager(void);                 /* Office Manager */
+void CalTick(void);                     /* once a minute: any reminder that's due */
+void CalRemindDoc(WIN *Owner, const char *Path);    /* "Remind Me to Finish...": a reminder for a document */
+/* what the Extensions need from the programs (obooks.c, owrite.c, oshow.c, obase.c) */
+WIN *BooksTop(void);                    /* the Apex Books window in front, or NULL */
+int BooksSelection(WIN *w, double *Vals, int Max, char *Range, int *Count);   /* the numbers selected (how many); Range "B2:B6" */
+BOOL BooksPlace(WIN *w, const char *Src);           /* into the cell below (or right of) the selection */
+BOOL WritePeek(const char *Path, char FAR *Out, unsigned Max);         /* a document's start, as text */
+BOOL BooksPeek(const char *Path, char (*Cells)[6][14], int Rows);        /* a worksheet's top left, as shown */
+BOOL ShowPeek(const char *Path, char *Title, char *Body, int *Design, int *Slides);
+BOOL BasePeek(const char *Path, char *Out, int Max);                   /* its tables and how many records */
+
 /* ------------------------------------------------------------------ the document fonts (OFONTS.RES) */
 enum { FACE_SANS, FACE_SERIF, FACE_MONO, NFACES };
 #define ST_BOLD   1

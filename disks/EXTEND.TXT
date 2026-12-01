@@ -1,0 +1,42 @@
+APEX OFFICE 97 EXTENSIONS
+=========================
+
+Four programs that work with Apex Office 97, in the same style:
+
+  Office Manager  where the Office programs start from: a button for each,
+                  and a look at your documents before you open them
+  Apex Calendar   events and reminders; a reminder can be to finish a
+                  document, and opens it in its Office program
+  Apex Calc       a calculator with a paper tape that works with Apex Books:
+                  it adds up (or averages ...) the numbers you've selected
+                  and puts the answer in the cell below them
+  Apex Timer      a timer for the desk, with its own bell
+
+WHAT YOU NEED
+
+  Apex97 and Apex Office 97, installed.
+
+TO INSTALL
+
+  1. Start Apex97 and log on.
+  2. Put the Apex Office 97 Extensions disk in drive A.
+  3. Click Start, then Run. Type A:\SETUP and click OK.
+  4. Follow the instructions on the screen.
+
+  Setup puts the Extensions into Apex Office 97's folder, with a new
+  Apex Office 97 program that has them inside (the old one is kept, and
+  goes back if you remove the Extensions with Add/Remove Programs).
+
+  Then: Start, Programs, Apex Office 97 has Office Manager, Apex Calendar,
+  Apex Calc and Apex Timer. In Apex Office, the Office Shortcut Bar has a
+  button for each. Apex Books: Data, Apex Calc. Apex Write, Books and Show:
+  "Remind Me to Finish..." (Tools, Data, Slide Show menus).
+
+  Reminders come up while Apex Office or Apex97 is running.
+
+COPYING
+
+  Apex Office 97 Extensions is free software; you can redistribute it
+  and/or modify it under the terms of the GNU General Public License as
+  published by the Free Software Foundation; either version 2 of the
+  License, or (at your option) any later version. See COPYING.

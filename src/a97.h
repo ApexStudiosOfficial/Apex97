@@ -171,6 +171,7 @@ enum {
     ICO_WRITE, ICO_BOOKS, ICO_SHOW, ICO_MAIL, ICO_BASE, ICO_AWD, ICO_ABK, ICO_ASH, ICO_ABS, ICO_OFFICE, ICO_INBOX,
     ICO_CALENDAR, ICO_CONTACTS, ICO_TASKS, ICO_SENT, ICO_OUTBOX, ICO_TABLE, ICO_QUERY, ICO_FORM, ICO_REPORT,
     ICO_WIZARD, ICO_TEMPLATE,
+    ICO_XCAL, ICO_XCALC, ICO_XTIMER, ICO_XMGR,      /* Apex Office 97 Extensions: Calendar, Calc, Timer, Office Manager */
     ICO_COUNT
 };
 extern PIC Icon32[ICO_COUNT], Icon16[ICO_COUNT], Icon48[ICO_COUNT];   /* (48: Apex Plus! 97's large icons, when they're on) */
@@ -194,6 +195,7 @@ BOOL PackLoad(const char *Name, PACKPIC *p);
 void PackFree(PACKPIC *p);
 BOOL PackRow(PACKPIC *p, int Y, BYTE *Out);    /* row Y (quickest going down) */
 void PackForget(void);
+BYTE FAR *ResLendRing(void);          /* (the picture loader's 4 KB, for another unpacker between pictures) */
 
 /* ------------------------------------------------------------------ settings (APEX97.INI) */
 typedef struct {

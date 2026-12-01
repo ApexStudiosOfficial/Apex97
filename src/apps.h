@@ -48,6 +48,8 @@ BOOL HxPath(char *Out);                     /* HX's loader, if Windows program s
 void RunProgram(const char *Path);         /* a DOS program, or a Windows one through HX */
 void OpenOffice(const char *Path);          /* an Apex Office 97 document (or NULL: which program is in Tag) */
 BOOL OfficeInstalled(void);
+BOOL OfficeExtensions(char *Dir);            /* Apex Office 97 Extensions installed (Dir: the Office folder, or NULL) */
+void RemindCheck(void);                     /* (remind.c, once a minute) Apex Calendar's reminders that are due */
 void OfficeRun(const char *Exe, const char *Arg);    /* shell.c: hands the screen to Apex Office 97, then back */
 extern char FAR *Clipboard;
 extern unsigned ClipLen;           /* leaves the desktop for a DOS program, then comes back */

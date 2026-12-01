@@ -1393,3 +1393,27 @@ void OpenBase(const char *Path)
         if (StartPick == 2) DbCommand(w, DB_OPENDB); else StartNew(w, StartPick == 1);
     }
 }
+
+/* a database's tables and their records (Office Manager's preview), a line each */
+BOOL BasePeek(const char *Path, char *Out, int Max)
+{
+    FILE *f = fopen(Path, "r");
+    static char line[400];
+    char tname[24] = "";
+    int rows = 0, fields = 0, n = 0;
+    if (!f) return FALSE;
+    Out[0] = 0;
+    if (!fgets(line, sizeof(line), f) || strncmp(line, "ABS1", 4)) { fclose(f); return FALSE; }
+    for (;;) {
+        BOOL more = fgets(line, sizeof(line), f) != NULL;
+        if (!more || !strncmp(line, "TABLE\t", 6)) {
+            if (tname[0] && n + 60 < Max) n += sprintf(Out + n, "Table %s: %d field%s, %d record%s\n", tname, fields, fields == 1 ? "" : "s", rows, rows == 1 ? "" : "s");
+            if (!more) break;
+            sscanf(line + 6, "%23[^\t\n]", tname); rows = fields = 0;
+        } else if (!strncmp(line, "FIELD\t", 6)) fields++;
+        else if (!strncmp(line, "ROW", 3)) rows++;
+        else if (!strncmp(line, "QUERY\t", 6) && n + 40 < Max) { char q[24] = ""; sscanf(line + 6, "%23[^\t\n]", q); n += sprintf(Out + n, "Query %s\n", q); }
+    }
+    fclose(f);
+    return TRUE;
+}

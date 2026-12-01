@@ -98,8 +98,10 @@ static void __interrupt __far TimerTick(void)
    flag. Pressed again while it's up, it's a restart. Every other key goes on to the BIOS. */
 static void __interrupt __far KeyboardInt(void)
 {
-    BYTE sc = (BYTE)inp(0x60), sh = *(BYTE __far *)MK_FP(0x40, 0x17);
-    if ((sc == 0x53 || sc == 0xE0) && (sh & 0x0C) == 0x0C && !CtrlAltDel) {     /* (the grey Del's E0 too: the BIOS mustn't see it) */
+    /* (the port's read only with Ctrl and Alt down: on some machines - QEMU's, for one - reading it takes the
+       byte, and the BIOS would get the next one, a grey key coming twice) */
+    BYTE sh = *(BYTE __far *)MK_FP(0x40, 0x17), sc = (sh & 0x0C) == 0x0C && !CtrlAltDel ? (BYTE)inp(0x60) : 0;
+    if (sc == 0x53 || sc == 0xE0) {     /* (the grey Del's E0 too: the BIOS mustn't see it) */
         BYTE a = (BYTE)inp(0x61);
         outp(0x61, a | 0x80); outp(0x61, a);           /* (taken: the XT way of saying so; harmless on an AT) */
         if (sc == 0x53) CtrlAltDel = TRUE;

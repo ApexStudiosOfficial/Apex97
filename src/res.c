@@ -106,7 +106,10 @@ typedef struct {
     BYTE Ring[4096];
     int Pos, Flags, Bits, CopyLeft, CopyFrom;
 } LZ;
-static LZ LoadZ;                 /* (one for the screens and pictures loaded whole: they're never at once) */
+static LZ LoadZ;                 /* (one for the screens and pictures loaded whole: they're never at once; and for a
+                                    wallpaper's rows as they're drawn - which starts again after a load) */
+#define PackZ LoadZ
+static PACKPIC *PackOf;
 static int LzGet(LZ *z) { if (z->F) return fgetc(z->F); return z->MemPos < z->MemLen ? z->Mem[z->MemPos++] : -1; }
 
 static void LzByte(LZ *z, BYTE b) { z->Ring[z->Pos] = b; z->Pos = (z->Pos + 1) & 4095; }
@@ -174,12 +177,13 @@ static void LogoPalette(void)
 
 /* a start-up or shut-down screen: from HomeDir; at 800 x 600 the larger one (LOGO8.SYS...) fills the
    screen. */
+static BYTE Scratch[1280];         /* (a row, while a picture's read or drawn: one at a time) */
 BOOL ShowLogo(const char *Name)
 {
     static PICHDR h;
     LZ *zp = &LoadZ;
-    static BYTE row[640], out[1280];
-    static WORD xmap[1280];
+    BYTE FAR *row, FAR *out;            /* (made for the while: the logo's shown seldom) */
+    WORD FAR *xmap;
     FILE *f = NULL;
     int y, i, dy, vw, vh;
     char alt[16], *dot;
@@ -190,6 +194,9 @@ BOOL ShowLogo(const char *Name)
     if (!f && dot && ScreenW >= 800) { strcpy(alt, Name); dot = strchr(alt, '.'); memmove(dot + 1, dot, strlen(dot) + 1); *dot = '8'; f = PicOpen(alt, &h); }
     if (!f) f = PicOpen(Name, &h);
     if (!f) return FALSE;
+    if ((row = (BYTE FAR *)_fmalloc(640 + 1280 + 1280 * 2)) == NULL) { fclose(f); return FALSE; }
+    out = row + 640; xmap = (WORD FAR *)(row + 640 + 1280);
+    PackOf = NULL;
     memset(zp, 0, sizeof(*zp));
     zp->F = f;
     LogoHdr = h;
@@ -205,9 +212,10 @@ BOOL ShowLogo(const char *Name)
         while (y < sy) { if (!LzRead(zp, row, h.W)) { sy = -1; break; } y++; }
         if (sy < 0) break;
         for (i = 0; i < ScreenW && i < 1280; i++) out[i] = row[xmap[i]];
-        BlitRow(0, dy, ScreenW, (BYTE FAR *)out, FALSE);
+        BlitRow(0, dy, ScreenW, out, FALSE);
     }
     fclose(f);
+    _ffree(row);
     LogoBar = h.Flags & 1;
     for (i = 0; i < 16; i++) { BarPal[i][0] = h.Pal[(240 + i) * 3]; BarPal[i][1] = h.Pal[(240 + i) * 3 + 1]; BarPal[i][2] = h.Pal[(240 + i) * 3 + 2]; }
     LogoLevel = 16; LogoStep = 0;
@@ -228,6 +236,7 @@ BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
     memset(p, 0, sizeof(*p));
     if (!f) return FALSE;
     if (Shrink < 1) Shrink = 1;
+    PackOf = NULL;
     memset(zp, 0, sizeof(*zp));
     zp->F = f;
     w = h.W / Shrink;
@@ -235,7 +244,7 @@ BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
     p->BandRows = (int)(60000L / w);
     for (y = 0; y < p->H * Shrink; y++) {
         int yy = y / Shrink, band = yy / p->BandRows, i;
-        static BYTE row[640];
+        BYTE *row = Scratch;
         if (band >= 16) break;
         if (!p->Band[band]) {
             p->Band[band] = (BYTE FAR *)_fmalloc((size_t)MIN(p->BandRows, p->H - band * p->BandRows) * w);   /* (the last band: only the rows left) */
@@ -252,7 +261,7 @@ BOOL BigLoadEx(const char *Name, BIGPIC *p, int Shrink)
 
 void BigDraw(BIGPIC *p, int x, int y)
 {
-    static BYTE wide[1280];
+    BYTE *wide = Scratch;
     int j, i;
     for (j = MAX(Clip.y, y); j < MIN(Clip.y + Clip.h, y + p->H * p->Scale); j++) {
         int sy = (j - y) / p->Scale;
@@ -278,7 +287,7 @@ BOOL PackLoad(const char *Name, PACKPIC *p)
     fseek(f, start, SEEK_SET);
     if (len <= 0 || len > 65000L || (p->Data = (BYTE FAR *)_fmalloc((size_t)len)) == NULL) { fclose(f); return FALSE; }
     {
-        static BYTE buf[1024];
+        BYTE *buf = Scratch;
         long done = 0;
         while (done < len) {
             size_t n = fread(buf, 1, (size_t)MIN(1024L, len - done), f);
@@ -291,14 +300,12 @@ BOOL PackLoad(const char *Name, PACKPIC *p)
     p->W = h.W; p->H = h.H; p->Len = (WORD)len;
     return TRUE;
 }
-static LZ PackZ;
 static int PackY;
-static PACKPIC *PackOf;
 void PackFree(PACKPIC *p) { if (PackOf == p) PackOf = NULL; if (p->Data) _ffree(p->Data); memset(p, 0, sizeof(*p)); }
 /* row Y of the picture into Out (W bytes): quickest going down a row or more at a time */
 BOOL PackRow(PACKPIC *p, int Y, BYTE *Out)
 {
-    static BYTE skip[640];
+    BYTE *skip = Scratch;
     if (!p->Data || Y < 0 || Y >= p->H) return FALSE;
     if (PackOf != p || Y < PackY) {      /* from the start again */
         memset(&PackZ, 0, sizeof(PackZ));
@@ -311,6 +318,8 @@ BOOL PackRow(PACKPIC *p, int Y, BYTE *Out)
     return TRUE;
 }
 void PackForget(void) { PackOf = NULL; }
+/* (the loader's 4 KB ring, lent to another unpacker - Apex Office's fonts - between pictures) */
+BYTE FAR *ResLendRing(void) { PackOf = NULL; return LoadZ.Ring; }
 
 void BigFree(BIGPIC *p)
 {

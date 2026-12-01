@@ -39,6 +39,7 @@ static int IndexOf(WIN *w)
 }
 
 static BOOL Exists(WIN *w) { return IndexOf(w) >= 0; }
+BOOL WinExists(WIN *w) { return IndexOf(w) >= 0; }
 static BOOL Shown(WIN *w) { return w->Visible && !w->Minimized; }
 
 static void Insert(WIN *w)

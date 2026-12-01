@@ -926,13 +926,14 @@ void Ellipse(int x, int y, int w, int h, BYTE c, BOOL Filled)
 /* scanline flood fill, inside Area (screen coordinates) */
 void FloodFill(int x, int y, BYTE c, RECT Area)
 {
-    static int stack[1200][2];
+    int (FAR *stack)[2];                /* (made when it's wanted: Paint's alone) */
     int sp = 0;
     BYTE old;
     RECT keep = Clip;
     if (!RectHit(&Area, x, y)) return;
     old = GetPixel(x, y);
     if (old == c) return;
+    if ((stack = (int (FAR *)[2])_fmalloc(1200 * 2 * sizeof(int))) == NULL) return;
     SetClip(Area);
     stack[sp][0] = x; stack[sp][1] = y; sp++;
     while (sp > 0) {
@@ -956,6 +957,7 @@ void FloodFill(int x, int y, BYTE c, RECT Area)
         }
     }
     Clip = keep;
+    _ffree(stack);
 }
 
 /* ------------------------------------------------------------------ pictures */
@@ -1458,6 +1460,9 @@ int KeyRead(void)
     if (!_bios_keybrd(_NKEYBRD_READY)) return 0;
     k = _bios_keybrd(_NKEYBRD_READ);
     if ((k & 0xFF) == 0xE0) k &= 0xFF00;       /* the grey keys */
+    /* (Shift with an arrow key: some BIOSes give the keypad's digit, as if Num Lock were on - it's the arrow,
+       with Shift, that's meant: a selection made with the keys) */
+    else if ((k >> 8) >= 0x47 && (k >> 8) <= 0x53 && (k >> 8) != 0x4A && (k >> 8) != 0x4E && (KeyShift() & 3) && !(KeyShift() & 0x20)) k &= 0xFF00;
     return (int)k;
 }
 

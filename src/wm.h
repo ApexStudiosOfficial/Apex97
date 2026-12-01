@@ -112,7 +112,8 @@ extern RECT WorkArea;           /* the screen without the taskbar */
 WIN *WinCreate(const char *Title, int Icon, int x, int y, int w, int h, int Flags);
 void WinLayout(WIN *w);
 void WinShow(WIN *w);
-void WinRelayer(WIN *w);        /* after a change of WS_TOPMOST / WS_DESKTOP */
+void WinRelayer(WIN *w);
+BOOL WinExists(WIN *w);         /* still open */        /* after a change of WS_TOPMOST / WS_DESKTOP */
 void WinClose(WIN *w);          /* asks Close() first */
 void WinDestroy(WIN *w);
 void WinActivate(WIN *w);
