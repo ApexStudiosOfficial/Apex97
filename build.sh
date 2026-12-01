@@ -19,7 +19,7 @@ echo "  pictures and fonts"
 python3 -W ignore tools/mkassets.py $OUT >/dev/null
 python3 tools/mksounds.py $OUT >/dev/null
 python3 -W ignore tools/mkoffice.py $OUT >/dev/null
-CFLAGS="-q -bt=dos -ml -3 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big arrays in far segments of their own; -fpi: the maths chip if there is one, else emulated (a 386SX has none)
+CFLAGS="-q -bt=dos -ml -2 -ox -s -zp1 -wx -fpi -zt=128 -i=src"      # -zt: big arrays in far segments of their own; -fpi: the maths chip if there is one, else emulated (a 386SX has none)
 COMMON="gfx wm res sound drv crash"
 DESK="desk"                         # the desktop as it looks: Apex97 and the programs it hands over to
 ROOT="shell"                        # (Apex97 itself: always in memory)
