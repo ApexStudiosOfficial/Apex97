@@ -223,11 +223,11 @@ static void TypePaint(WIN *w)
     RECT c = w->Client;
     int i;
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
-    DrawText(&FontUi, c.x + 14, c.y + 12, "To choose the type of installation you want, click one of the buttons.", Sc.Text);
+    DrawTextWrap(&FontUi, MkRect(c.x + 14, c.y + 12, c.w - 28, 30), "To choose the type of installation you want, click one of the buttons.", Sc.Text, TRUE);
     for (i = 0; i < 3; i++) {
         int y = c.y + 40 + i * 56;
         DrawText(&FontBold, c.x + 90, y + 4, name[i], Sc.Text);
-        DrawText(&FontUi, c.x + 90, y + 22, desc[i], Sc.Text);
+        DrawTextWrap(&FontUi, MkRect(c.x + 90, y + 20, c.w - 104, 34), desc[i], Sc.Text, TRUE);     /* (wrapped: inside the box) */
     }
 }
 static int TypeDialog(void)
@@ -254,25 +254,26 @@ static void CustomPaint(WIN *w)
     RECT c = w->Client;
     char s[80];
     FillRect(c.x, c.y, c.w, c.h, Sc.Face);
-    DrawText(&FontUi, c.x + 14, c.y + 10, "In the Options list, select the parts you want installed; clear the ones you don't.", Sc.Text);
+    DrawTextWrap(&FontUi, MkRect(c.x + 14, c.y + 8, c.w - 28, 34), "In the Options list, select the parts you want installed; clear the ones you don't.", Sc.Text, TRUE);
     sprintf(s, "Space required on %c:   %lu K", Dest[0], Total / 1024 + 64);
-    DrawText(&FontUi, c.x + 14, c.y + c.h - 54, s, Sc.Text);
+    DrawText(&FontUi, c.x + 14, c.y + c.h - 50, s, Sc.Text);
     sprintf(s, "Space available on %c:   %lu K", Dest[0], FreeKB());
-    DrawText(&FontUi, c.x + 14, c.y + c.h - 36, s, Sc.Text);
+    DrawText(&FontUi, c.x + 14, c.y + c.h - 32, s, Sc.Text);
 }
 static int CustomDialog(void)
 {
-    WIN *w = Dlg("Apex Office 97 - Custom", 440, 250);
+    /* each part on a row of its own: its box and name, then what it is, beneath (one line each, never running together) */
+    WIN *w = Dlg("Apex Office 97 - Custom", 440, 384);
     int i;
     w->Paint = CustomPaint;
-    AddCtrl(w, CT_GROUP, 0, 12, 30, 416, 150, "Options");
+    AddCtrl(w, CT_GROUP, 0, 12, 40, 416, 7 * 38 + 22, "Options");
     for (i = 0; i < 7; i++) {
-        CTRL *c = AddCtrl(w, CT_CHECK, 30 + i, 24, 48 + i * 18, 170, 18, CompNames[i]);
+        CTRL *c = AddCtrl(w, CT_CHECK, 30 + i, 24, 56 + i * 38, 390, 18, CompNames[i]);
         c->Value = Comp[i];
-        AddCtrl(w, CT_LABEL, 0, 200, 50 + i * 18, 220, 16, CompDesc[i]);
+        AddCtrl(w, CT_LABEL, 0, 44, 56 + i * 38 + 18, 370, 16, CompDesc[i])->Flags |= CF_FIT;
     }
-    AddCtrl(w, CT_BUTTON, R_NEXT, 244, 222, 90, 24, "&Continue")->Flags |= CF_DEFAULT;
-    AddCtrl(w, CT_BUTTON, R_BACK, 340, 222, 90, 24, "< &Back");
+    AddCtrl(w, CT_BUTTON, R_NEXT, 244, 356, 90, 24, "&Continue")->Flags |= CF_DEFAULT;
+    AddCtrl(w, CT_BUTTON, R_BACK, 340, 356, 90, 24, "< &Back");
     WinShow(w);
     (void)CompIcon;
     return RunModal(w);

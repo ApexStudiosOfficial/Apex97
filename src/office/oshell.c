@@ -221,7 +221,7 @@ void OfficeAbout(WIN *Owner, const char *Program, int Icon)
     char text[480];
     sprintf(text, "%s\nPart of Apex Office 97, version " OFFICE_VERSION "\n\n"
                   "This product is licensed to:\n    %s\n    %s\n\nProduct ID: %s\n\n"
-                  "Copyright (C) 2026 Apex Studios.\nFree software under the GNU GPL.\nFree memory: %lu KB",
+                  "Copyright (C) 1997 Apex Studios.\nFree software under the GNU GPL.\nFree memory: %lu KB",
             Program, RegName[0] ? RegName : "(no name)", RegOrg, OfficeProductId(), OfficeFree() / 1024);
     MessageBox(Owner, Program, text, Icon, MB_OK);
 }

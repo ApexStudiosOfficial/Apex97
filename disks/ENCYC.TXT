@@ -20,4 +20,4 @@ Run, and type A:\SETUP). It goes in C:\APEXENC and onto the Programs menu.
 To remove it: Control Panel, Add/Remove Programs.
 
 Apex Encyclopedia is free software under the GNU General Public License,
-version 2 or later. Copyright (C) 2026 Apex Studios.
+version 2 or later. Copyright (C) 1997 Apex Studios.

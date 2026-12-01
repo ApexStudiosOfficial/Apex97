@@ -114,7 +114,7 @@ void AppAbout(WIN *Owner)
 {
     char text[400];
     sprintf(text, "%s\nVersion 1.0, for Apex97\n\nThis product is licensed to:\n    %s\n\n"
-                  "Copyright (C) 2026 Apex Studios.\nFree software under the GNU GPL.\nFree memory: %lu KB",
+                  "Copyright (C) 1997 Apex Studios.\nFree software under the GNU GPL.\nFree memory: %lu KB",
             App.Name, UserName[0] ? UserName : "(no name)", FreeMem() / 1024);
     MessageBox(Owner, App.Name, text, App.Icon, MB_OK);
 }

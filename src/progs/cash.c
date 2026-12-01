@@ -445,7 +445,7 @@ void TrCommand(WIN *w, int Id)
     if (Id == ID_OK) {
         int y, m, d;
         long amt;
-        if (!ParseDate(FindCtrl(w, 10)->Buf, &y, &m, &d)) { MessageBox(w, "Apex Cash", "Type the date as month/day/year, such as 12/1/2026.", ICO_WARN, MB_OK); return; }
+        if (!ParseDate(FindCtrl(w, 10)->Buf, &y, &m, &d)) { MessageBox(w, "Apex Cash", "Type the date as month/day/year, such as 12/1/1997.", ICO_WARN, MB_OK); return; }
         if (!ParseMoney(FindCtrl(w, 13)->Buf, &amt) || amt == 0) { MessageBox(w, "Apex Cash", "Type the amount, such as 42.50.", ICO_WARN, MB_OK); return; }
         if (amt < 0) amt = -amt;
         Ed.Y = y; Ed.M = (BYTE)m; Ed.D = (BYTE)d;

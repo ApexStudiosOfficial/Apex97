@@ -18,4 +18,4 @@ and type A:\SETUP). It goes in C:\APEXGAME and onto the Programs menu.
 To remove it: Control Panel, Add/Remove Programs.
 
 Apex Entertainment Pack is free software under the GNU General Public
-License, version 2 or later. Copyright (C) 2026 Apex Studios.
+License, version 2 or later. Copyright (C) 1997 Apex Studios.

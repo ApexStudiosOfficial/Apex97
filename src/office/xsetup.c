@@ -180,8 +180,8 @@ static void ShowPage(int p)
     case P_LICENSE:
         strcpy(Heading, "License Agreement");
         strcpy(BodyBuf, "Please read the following. To install, you must accept it.");
-        { CTRL *c = AddCtrl(w, CT_LABEL, 0, LX, 74, w->Client.w - LX - 14, 160, ""); c->Long = (char *)License; c->Flags |= CF_SUNKEN; }
-        AddCtrl(w, CT_CHECK, ID_ACCEPT, LX, 244, 280, 18, "I &accept the agreement")->Value = Accepted;
+        { CTRL *c = AddCtrl(w, CT_LABEL, 0, LX, 70, w->Client.w - LX - 14, 184, ""); c->Long = (char *)License; c->Flags |= CF_SUNKEN; }
+        AddCtrl(w, CT_CHECK, ID_ACCEPT, LX, 262, 280, 18, "I &accept the agreement")->Value = Accepted;
         Buttons(w, TRUE, Accepted, "&Next >");
         break;
     case P_FOLDER:

@@ -184,9 +184,9 @@ static void Rebuild(void)
         strcpy(Heading, "Setup Options");
         strcpy(Body, "Choose how you'd like Apex97 set up.");
         c = AddCtrl(Wiz, CT_CHECK, ID_AUTO, x, 74, 280, 18, "&Start Apex97 when the computer starts"); c->Value = AutoStart;
-        AddCtrl(Wiz, CT_LABEL, 0, x + 18, 94, 262, 30, "Like Windows 95: the computer goes straight to the desktop. You can still use APEX-DOS.");
+        AddCtrl(Wiz, CT_LABEL, 0, x + 18, 94, 262, 30, "The computer goes straight to the Apex97 desktop. You can still use APEX-DOS.");
         c = AddCtrl(Wiz, CT_CHECK, ID_DOCS, x, 134, 280, 18, "Make a &My Documents folder (C:\\MYDOCS)"); c->Value = MakeDocs;
-        c = AddCtrl(Wiz, CT_CHECK, ID_SOUNDS, x, 160, 280, 18, "&Play sounds (Sound Blaster or the PC speaker)"); c->Value = Sounds;
+        c = AddCtrl(Wiz, CT_CHECK, ID_SOUNDS, x, 160, 280, 18, "&Play sounds (Sound Blaster or PC speaker)"); c->Value = Sounds;
         Buttons(TRUE, "&Next >", TRUE, TRUE);
         break;
     case PG_ANALYZE:

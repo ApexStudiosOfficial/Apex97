@@ -353,7 +353,7 @@ void OpenAbout(WIN *Owner, const char *Program, int Icon)
     int86(0x12, &r, &r);
     kb = r.x.ax;
     sprintf(text, "%s\nApex97 version " APEX97_VERSION "\n\nApex97 runs on APEX-DOS, which is based on FreeDOS.\n"
-                  "Copyright (C) 2026 Apex Studios. Free software under the GNU GPL.\n\n"
+                  "Copyright (C) 1997 Apex Studios. Free software under the GNU GPL.\n\n"
                   "Conventional memory: %u KB\nFree for programs: %lu KB", Program, kb, FreeMemory() / 1024);
     MessageBox(Owner, Program, text, Icon, MB_OK);
 }

@@ -169,7 +169,7 @@ void DateCommand(WIN *w, int Id)
         if (sscanf(FindCtrl(w, 10)->Buf, "%u/%u/%u", &m, &d, &y) == 3 && m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1980 && y <= 2099) {
             dd.month = (BYTE)m; dd.day = (BYTE)d; dd.year = (WORD)y;
             _dos_setdate(&dd);
-        } else { MessageBox(w, "Date/Time", "Type the date as month/day/year, such as 11/29/2026.", ICO_WARN, MB_OK); return; }
+        } else { MessageBox(w, "Date/Time", "Type the date as month/day/year, such as 11/29/1997.", ICO_WARN, MB_OK); return; }
         if (sscanf(FindCtrl(w, 11)->Buf, "%u:%u %3s", &h, &mi, ap) >= 2 && mi < 60) {
             if (toupper(ap[0]) == 'P' && h < 12) h += 12;
             if (toupper(ap[0]) == 'A' && h == 12) h = 0;

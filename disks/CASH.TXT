@@ -24,4 +24,4 @@ menu. Each person who logs on to Apex97 has accounts of their own.
 To remove it: Control Panel, Add/Remove Programs.
 
 Apex Cash is free software under the GNU General Public License, version 2 or
-later. Copyright (C) 2026 Apex Studios.
+later. Copyright (C) 1997 Apex Studios.
